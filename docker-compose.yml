@@ -1,0 +1,24 @@
+# Local development database. These credentials are for this machine only;
+# deployed environments get their own DATABASE_URL.
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: darsi
+      POSTGRES_PASSWORD: darsi
+      POSTGRES_DB: darsi
+    ports:
+      # Bound to localhost only, so the database isn't reachable from the network.
+      - "127.0.0.1:5432:5432"
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql/18/,
+      # so the volume is mounted one level up from older images' /data path.
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U darsi -d darsi"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db-data:
