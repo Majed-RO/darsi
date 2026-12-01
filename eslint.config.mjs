@@ -1,18 +1,217 @@
+import { builtinModules } from "node:module";
+
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import prettier from "eslint-config-prettier/flat";
+import betterTailwindcss from "eslint-plugin-better-tailwindcss";
 
-const eslintConfig = defineConfig([
+// The project's layer rules, explained in docs/adr/002. Each rule has a test
+// in eslint.config.test.ts that proves it fires, so change both together.
+
+// Pure code: the shared rules, and the content root (the sample content here).
+const PURE_FILES = ["domain/**", "content-sample/**"];
+const CONTENT_FILES = ["content-sample/**/*.{ts,tsx}"];
+const CLIENT_FILES = ["client/**"];
+const PRACTICE_APP_FILES = ["app/(student)/(practice)/**"];
+
+/** A regex that matches an import of our own layers, by alias or relative path. */
+const layer = (...names) => `^(@/|(\\.{1,2}/)+)(${names.join("|")})(/|$)`;
+
+const PURE = "domain/ and the content root must stay pure (ADR 002)";
+
+const pureImports = [
+  {
+    regex: "^(@prisma/|prisma$|@/prisma(/|$))",
+    message: `${PURE}: no database access.`,
+  },
+  {
+    regex: "^(next|react|react-dom)(/|$)",
+    message: `${PURE}: no framework code.`,
+  },
+  {
+    regex: "^@clerk/",
+    message: `${PURE}: no authentication code.`,
+  },
+  {
+    regex: "^(openai|ai|@ai-sdk|@anthropic-ai|@openrouter)(/|$)",
+    message: `${PURE}: no AI clients.`,
+  },
+  {
+    regex: `^(node:.*|${builtinModules.join("|")})$`,
+    message: `${PURE}: no Node.js built-in modules.`,
+  },
+  {
+    regex: layer("server", "client", "app", "ui"),
+    message: `${PURE}: it may not import the other layers.`,
+  },
+];
+
+const pureGlobals = [
+  ...[
+    "window",
+    "document",
+    "navigator",
+    "location",
+    "localStorage",
+    "sessionStorage",
+    "indexedDB",
+    "caches",
+    "fetch",
+    "XMLHttpRequest",
+    "self",
+  ].map((name) => ({
+    name,
+    message: `${PURE}: no browser APIs. Pass what you need in as an argument.`,
+  })),
+  {
+    name: "process",
+    message: `${PURE}: read settings outside and pass them in.`,
+  },
+  {
+    name: "crypto",
+    message: `${PURE}: use the seeded random generator that is passed in.`,
+  },
+];
+
+const readsTheClock = `${PURE}: time is passed in as an argument (\`now\`).`;
+
+const SERVER = layer("server");
+
+export default defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Override default ignores of eslint-config-next.
+
+  {
+    name: "darsi/pure",
+    files: PURE_FILES,
+    rules: {
+      "no-restricted-imports": ["error", { patterns: pureImports }],
+      "no-restricted-globals": ["error", ...pureGlobals],
+      "no-restricted-properties": [
+        "error",
+        { object: "Date", property: "now", message: readsTheClock },
+        {
+          object: "Math",
+          property: "random",
+          message: `${PURE}: use the seeded random generator that is passed in.`,
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "NewExpression[callee.name='Date'][arguments.length=0]",
+          message: readsTheClock,
+        },
+        {
+          selector: "CallExpression[callee.name='Date'][arguments.length=0]",
+          message: readsTheClock,
+        },
+      ],
+    },
+  },
+
+  {
+    name: "darsi/content",
+    files: CONTENT_FILES,
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: layer("domain"),
+              allowTypeImports: true,
+              message:
+                "The content root may import only types from domain/ (ADR 002).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    name: "darsi/client",
+    files: CLIENT_FILES,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: SERVER,
+              message:
+                "client/ runs in the browser and may not import server/ (ADR 002).",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  {
+    name: "darsi/practice-app",
+    files: PRACTICE_APP_FILES,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: SERVER,
+              message:
+                "The practice app talks to the server only through the sync endpoint (ADR 002).",
+            },
+          ],
+        },
+      ],
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ExpressionStatement[directive='use server']",
+          message:
+            "No Server Actions in the practice app: a copy cached on a phone would break after the next deployment (ADR 002).",
+        },
+      ],
+    },
+  },
+
+  {
+    name: "darsi/right-to-left",
+    files: ["**/*.{ts,tsx}"],
+    plugins: { "better-tailwindcss": betterTailwindcss },
+    settings: { "better-tailwindcss": { entryPoint: "app/globals.css" } },
+    rules: {
+      // ms-*, pe-*, inset-s-*, text-start... instead of ml-*, pr-*, left-*, text-left.
+      // Only left and right flip in a right-to-left page, so the rule's
+      // top/bottom and width/height suggestions (mt-4 → mbs-4, w-full →
+      // inline-full) are switched off.
+      "better-tailwindcss/enforce-logical-properties": [
+        "error",
+        {
+          ignore: [
+            "^-?(scroll-)?[mp][tb]-",
+            "^(top|bottom)-",
+            "^border-[tb](-|$)",
+            "^(min-|max-)?[wh]-",
+          ],
+        },
+      ],
+    },
+  },
+
+  // Turns off the formatting rules that Prettier handles. Keep it last.
+  prettier,
+
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Ours:
+    "private/**",
+    "coverage/**",
   ]),
 ]);
-
-export default eslintConfig;
