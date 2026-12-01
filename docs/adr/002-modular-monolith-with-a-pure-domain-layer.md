@@ -31,8 +31,8 @@ Darsi is **one Next.js application**, organized as a modular monolith. Its top-l
 
 The rules that matter most are **enforced by ESLint** in `eslint.config.mjs`, not only by convention:
 
-- `domain/` and the content root may not import Prisma, Next.js, React, Clerk, the server, the client, Node's built-in modules or an AI client, and may not use browser globals.
-- `domain/` and the content root may not read the clock or create randomness: no `Date.now()`, no `new Date()` without arguments, no `Math.random()`, no `crypto` random values.
+- `domain/` and the content root may not import Prisma, Next.js, React, Clerk, the server, the client, Node's built-in modules or an AI client, may not use dynamic `import()`, and may not use browser globals or reach globals through `globalThis`.
+- `domain/` and the content root may not read the clock or create randomness: no `Date.now()`, no `new Date()` without arguments, no `performance` or `Temporal.Now`, no `Math.random()`, no `crypto` random values.
 - The content root may import only types from `domain/`.
 - `client/` may not import `server/`.
 - The practice app may not use Server Actions or import `server/`. It talks to the server only through the sync endpoint, so a copy of the app cached on a phone keeps working after a new deployment.

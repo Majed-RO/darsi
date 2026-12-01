@@ -58,12 +58,27 @@ describe("domain/ and the content root stay pure", () => {
     });
 
     it.each([
+      [
+        "a Node built-in",
+        'export const load = () => import("node:fs/promises");',
+      ],
+      [
+        "another domain module",
+        'export const load = () => import("./attempt");',
+      ],
+    ])("forbids dynamic imports, even of %s", async (_, code) => {
+      await expectRule(file, code, "no-restricted-syntax");
+    });
+
+    it.each([
       ["localStorage", 'export const x = localStorage.getItem("k");'],
       ["window", "export const w = window.innerWidth;"],
       ["indexedDB", 'export const r = indexedDB.open("darsi");'],
       ["fetch", 'export const p = fetch("/api/sync");'],
       ["process.env", "export const e = process.env.NODE_ENV;"],
       ["crypto randomness", "export const id = crypto.randomUUID();"],
+      ["globalThis", "export const id = globalThis.crypto.randomUUID();"],
+      ["global", "export const t = global.setTimeout;"],
     ])("forbids the %s global", async (_, code) => {
       await expectRule(file, code, "no-restricted-globals");
     });
@@ -81,6 +96,21 @@ describe("domain/ and the content root stay pure", () => {
       ],
       ["new Date()", "export const d = new Date();", "no-restricted-syntax"],
       ["Date()", "export const s = Date();", "no-restricted-syntax"],
+      [
+        "performance.now()",
+        "export const t = performance.now();",
+        "no-restricted-globals",
+      ],
+      [
+        "globalThis.Date.now()",
+        "export const t = globalThis.Date.now();",
+        "no-restricted-globals",
+      ],
+      [
+        "Temporal.Now",
+        "export const t = Temporal.Now.instant();",
+        "no-restricted-properties",
+      ],
     ])(
       "forbids reading the clock or randomness with %s",
       async (_, code, ruleId) => {

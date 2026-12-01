@@ -72,6 +72,16 @@ const pureGlobals = [
     name: "crypto",
     message: `${PURE}: use the seeded random generator that is passed in.`,
   },
+  {
+    name: "performance",
+    message: `${PURE}: time is passed in as an argument (\`now\`).`,
+  },
+  // Reaching a global through the global object (globalThis.Date.now(),
+  // globalThis.crypto) would get around every other rule here.
+  ...["globalThis", "global"].map((name) => ({
+    name,
+    message: `${PURE}: no access to the global object.`,
+  })),
 ];
 
 const readsTheClock = `${PURE}: time is passed in as an argument (\`now\`).`;
@@ -91,6 +101,7 @@ export default defineConfig([
       "no-restricted-properties": [
         "error",
         { object: "Date", property: "now", message: readsTheClock },
+        { object: "Temporal", property: "Now", message: readsTheClock },
         {
           object: "Math",
           property: "random",
@@ -106,6 +117,12 @@ export default defineConfig([
         {
           selector: "CallExpression[callee.name='Date'][arguments.length=0]",
           message: readsTheClock,
+        },
+        {
+          // no-restricted-imports checks only static imports. Pure code has
+          // no reason to load a module later, so every import() is refused.
+          selector: "ImportExpression",
+          message: `${PURE}: no dynamic imports. Import what you need statically.`,
         },
       ],
     },
