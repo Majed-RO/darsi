@@ -1,0 +1,19 @@
+name: Task
+description: A piece of work that will become one pull request
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: What this work adds or changes, in a few sentences.
+    validations:
+      required: true
+  - type: textarea
+    id: done
+    attributes:
+      label: Done when
+      description: How we'll know it's finished.
+      placeholder: |
+        - [ ] ...
+    validations:
+      required: false

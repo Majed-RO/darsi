@@ -1,0 +1,78 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: "Be concise and specific. Explain why a change is needed, and suggest the fix. Skip praise and style nitpicks that Prettier or ESLint already cover."
+early_access: false
+
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!pnpm-lock.yaml"
+    - "!**/*.ico"
+  path_instructions:
+    - path: "domain/**"
+      instructions: |
+        Pure rules shared by the phone and the server.
+        - No I/O imports: no Prisma, Next.js, React, Clerk, Node built-ins, browser APIs or AI clients.
+        - Time (`now`) and randomness (a seeded generator) are passed in; no Date.now(), new Date() without arguments, Math.random() or crypto randomness.
+        - Every exported rule has unit tests, with names that describe the rule.
+    - path: "content-sample/**"
+      instructions: |
+        Sample teaching content.
+        - Original text only; nothing copied from official curricula or other third-party materials.
+        - Every item template has a property test.
+        - Nothing names a subject or grade outside its own folder.
+        - Imports only types from `domain/`.
+    - path: "client/**"
+      instructions: |
+        Browser-only code for the offline practice app.
+        - No imports from `server/`.
+        - Each student's queue and data on the phone are kept separate and never shown to another student.
+    - path: "{app/api/sync,server/sync}/**"
+      instructions: |
+        The sync endpoint.
+        - The student session, the request origin and the student's ownership of every attempt are checked.
+        - Every attempt is validated with Zod and checked again on the server; nothing from the phone is trusted.
+        - Inserts are idempotent: sending the same attempt twice stores it once.
+    - path: "server/**"
+      instructions: |
+        Use cases.
+        - Every query is scoped by the caller's workspace or student, taken from the session, never from IDs sent by the browser.
+        - Every use case has an isolation test that tries to reach another tenant's data.
+        - No student names or answers in logs.
+    - path: "app/**"
+      instructions: |
+        Routes stay thin: parse the input, call one use case, render.
+        - UI text comes from `messages/ar.ts`; the UI is Arabic, right to left.
+        - Use logical Tailwind classes (ms-*, pe-*, start-*, text-start), not left/right ones.
+        - No Clerk in student routes.
+        - No Server Actions in the practice app (`app/(student)/(practice)/**`).
+    - path: "scripts/content-ai/**"
+      instructions: |
+        The AI content-writing script.
+        - No student data in prompts, and no text from official curricula or other third-party materials.
+        - AI output is validated with Zod and stored as unreviewed drafts.
+    - path: "prisma/migrations/**"
+      instructions: |
+        - Hand-written SQL constraints and triggers each have an integration test.
+        - Migrations are backward compatible: add first, remove in a later PR.
+    - path: "eslint.config.mjs"
+      instructions: |
+        The project's layer rules are enforced here. Every project rule has a test in `eslint.config.test.ts`; a rule change needs a matching test change.
+    - path: "docs/**"
+      instructions: |
+        Architecture Decision Records. Comment only on:
+        - contradictions with the code or with other ADRs
+        - privacy problems (personal or student data, secrets)
+        - security problems
+        Don't comment on wording, grammar, style or formatting.
+
+chat:
+  auto_reply: true

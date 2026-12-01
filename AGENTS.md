@@ -8,7 +8,7 @@ The project's plans and detailed instructions are kept outside this repo. If `pr
 
 ## Working agreement
 
-- **Discussion with the owner is in Arabic**, with technical terms in English where clearer. **Every file is written in English.** The product UI is Arabic, right-to-left.
+- **Discussion with the owner is in English** (Arabic when the owner writes in Arabic or asks for it). **Every file is written in English.** The product UI is Arabic, right-to-left.
 - **The owner must see every code change:** edit code with the editor's edit tools, never with shell scripts, so each change appears as a diff. Files that tools write themselves (scaffolding, lockfiles, generated migrations) are reviewed in the Source Control view instead.
 - **Be direct.** If an idea, scope or timeline seems unrealistic, say so and explain the cost.
 
@@ -31,3 +31,27 @@ The project's plans and detailed instructions are kept outside this repo. If `pr
 - **Data and validation:** Prisma + PostgreSQL (Neon), Zod
 - **Offline:** an installable PWA with a service worker and IndexedDB
 - **Testing, CI and hosting:** Vitest, Playwright, GitHub Actions, Vercel
+
+## Architecture rules
+
+The code is one Next.js app whose top-level folders are layers: `app/` (thin routes), `server/` (use cases and the database), `client/` (browser-only code for the offline practice app), `domain/` (pure rules shared by the phone and the server) and `ui/` (components). What each layer may import is in [ADR 002](docs/adr/002-modular-monolith-with-a-pure-domain-layer.md) and enforced by ESLint; each rule is tested in `eslint.config.test.ts`. In short:
+
+- `domain/` and the content root are pure: no I/O, framework or browser code; time and randomness are passed in.
+- `client/` never imports `server/`, and the practice app has no Server Actions.
+- Use logical Tailwind classes (`ms-*`, `pe-*`, `start-*`, `text-start`), never `left`/`right` ones.
+
+## Commands
+
+Node 24 (`nvm use`) and pnpm (pinned in `package.json`).
+
+| Command | What it does |
+|---|---|
+| `docker compose up -d` | Starts the local PostgreSQL database |
+| `pnpm dev` | Runs the app at http://localhost:3000 |
+| `pnpm lint` | ESLint, including the architecture rules |
+| `pnpm typecheck` | TypeScript, with Next.js route types |
+| `pnpm test` | Vitest |
+| `pnpm format` | Formats every file with Prettier |
+| `pnpm build` | Production build |
+
+A pre-commit hook formats and lints the staged files.
