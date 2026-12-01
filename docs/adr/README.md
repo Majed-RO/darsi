@@ -1,0 +1,32 @@
+# Architecture Decision Records
+
+Each significant technical decision is recorded here, in the pull request that first implements it ([ADR 001](001-record-architecture-decisions.md)). Accepted ADRs are never edited, except to mark them superseded.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [001](001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [002](002-modular-monolith-with-a-pure-domain-layer.md) | A modular monolith with a pure domain layer | Accepted |
+| [012](012-license.md) | License the code under FSL-1.1-ALv2 | Accepted |
+
+Numbers are reserved in advance for decisions that are already known, so the list has gaps until the pull requests that implement them are merged.
+
+## Template
+
+```markdown
+# ADR NNN: <decision, as a short phrase>
+
+- **Status:** Proposed | Accepted | Superseded by ADR-NNN
+- **Date:** YYYY-MM-DD
+
+## Context
+
+What problem or force makes a decision necessary, and what constraints apply.
+
+## Decision
+
+What was decided, stated plainly.
+
+## Consequences
+
+What becomes easier and what becomes harder, including the trade-offs accepted.
+```
