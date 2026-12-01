@@ -183,6 +183,7 @@ describe("Tailwind classes work right to left", () => {
     ["pr-4", "padding"],
     ["left-0", "position"],
     ["text-left", "text alignment"],
+    ["md:ml-2", "with a variant"],
   ])("forbids the physical class %s (%s)", async (className) => {
     await expectRule(
       "ui/example.tsx",
@@ -206,10 +207,17 @@ describe("Tailwind classes work right to left", () => {
     );
   });
 
-  it("allows top, bottom, width and height classes, which don't flip", async () => {
+  it("allows top, bottom and size classes, which don't flip", async () => {
     await expectNoProjectRule(
       "ui/example.tsx",
-      'export const C = () => <div className="mt-4 pb-2 top-0 border-b h-12 w-full max-w-md" />;',
+      'export const C = () => <div className="mt-4 pb-2 -top-1 border-b h-12 w-full max-w-md size-8" />;',
+    );
+  });
+
+  it("allows them with variants too", async () => {
+    await expectNoProjectRule(
+      "ui/example.tsx",
+      'export const C = () => <div className="md:mt-4 hover:w-full [&_svg]:size-4" />;',
     );
   });
 });

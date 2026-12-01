@@ -185,16 +185,19 @@ export default defineConfig([
     rules: {
       // ms-*, pe-*, inset-s-*, text-start... instead of ml-*, pr-*, left-*, text-left.
       // Only left and right flip in a right-to-left page, so the rule's
-      // top/bottom and width/height suggestions (mt-4 → mbs-4, w-full →
-      // inline-full) are switched off.
+      // top/bottom and size suggestions (mt-4 → mbs-4, w-full → inline-full,
+      // size-8 → block-8 inline-8) are switched off. The rule matches the
+      // whole class, variants included, so each pattern starts at the
+      // beginning or after a variant's colon (md:mt-4).
       "better-tailwindcss/enforce-logical-properties": [
         "error",
         {
           ignore: [
-            "^-?(scroll-)?[mp][tb]-",
-            "^(top|bottom)-",
-            "^border-[tb](-|$)",
-            "^(min-|max-)?[wh]-",
+            "(^|:)!?-?(scroll-)?[mp][tb]-",
+            "(^|:)!?-?(top|bottom)-",
+            "(^|:)!?border-[tb](-|$)",
+            "(^|:)!?(min-|max-)?[wh]-",
+            "(^|:)!?size-",
           ],
         },
       ],
