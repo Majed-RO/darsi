@@ -1,10 +1,14 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { db } from "@/server/db";
 
 // The tests in a file run in order, so the last two show that the rows one
 // test writes are gone when the next test starts.
 describe("the integration test database", () => {
+  beforeAll(async () => {
+    await db.$executeRaw`create table if not exists probe (id integer)`;
+  });
+
   it("is this worker's own database", async () => {
     const [row] = await db.$queryRaw<
       { name: string }[]
@@ -13,7 +17,6 @@ describe("the integration test database", () => {
   });
 
   it("keeps the rows a test writes while that test runs", async () => {
-    await db.$executeRaw`create table if not exists probe (id integer)`;
     await db.$executeRaw`insert into probe values (1)`;
     const [row] = await db.$queryRaw<
       { count: bigint }[]

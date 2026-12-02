@@ -11,6 +11,10 @@ import {
 } from "./database-target.ts";
 
 const vercelEnv = process.env.VERCEL_ENV;
+// Both URLs are required in a deployed build. On Neon, migrations must use the
+// direct (unpooled) connection: the pooler runs in transaction mode and can't
+// hold the session lock that `prisma migrate deploy` takes. The fallback to
+// DATABASE_URL in prisma.config.ts is only for local and CI databases.
 const problems = deploymentDatabaseProblems(vercelEnv, {
   DATABASE_URL: process.env.DATABASE_URL,
   DATABASE_URL_UNPOOLED: process.env.DATABASE_URL_UNPOOLED,

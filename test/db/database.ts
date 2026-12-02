@@ -20,11 +20,27 @@ export function databaseUrl(name: string): string {
   return url.toString();
 }
 
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]", "::1"];
+
+/**
+ * The first host in a connection string that isn't this machine, if any.
+ * The `pg` client also reads hosts from a `host` query parameter, which
+ * replaces the URL's host, so those count too.
+ */
+export function remoteHost(connectionString: string): string | undefined {
+  const url = new URL(connectionString);
+  const hosts = [
+    url.hostname,
+    ...url.searchParams.getAll("host").flatMap((value) => value.split(",")),
+  ];
+  return hosts.find((host) => !LOCAL_HOSTS.includes(host));
+}
+
 export function assertLocalServer(): void {
-  const { hostname } = new URL(adminUrl);
-  if (!["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+  const remote = remoteHost(adminUrl);
+  if (remote !== undefined) {
     throw new Error(
-      `Integration tests create and drop databases, so they only run against a local server, not "${hostname}".`,
+      `Integration tests create and drop databases, so they only run against a local server, not "${remote}".`,
     );
   }
 }

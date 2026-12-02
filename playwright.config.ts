@@ -29,7 +29,9 @@ export default defineConfig({
     // real one. CI builds in an earlier step; locally this builds first.
     command: ci ? "pnpm start" : "pnpm build && pnpm start",
     url: `http://localhost:${port}`,
-    reuseExistingServer: !ci,
+    // Never reuse a running server: it could be `pnpm dev`, not a production
+    // build. If the port is taken, the run fails and says so.
+    reuseExistingServer: false,
     timeout: 180_000,
   },
 });
