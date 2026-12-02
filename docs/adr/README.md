@@ -6,6 +6,7 @@ Each significant technical decision is recorded here, in the pull request that f
 |---|---|---|
 | [001](001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [002](002-modular-monolith-with-a-pure-domain-layer.md) | A modular monolith with a pure domain layer | Accepted |
+| [003](003-postgresql-on-neon-with-prisma.md) | PostgreSQL on Neon, with Prisma | Accepted |
 | [012](012-license.md) | License the code under FSL-1.1-ALv2 | Accepted |
 
 Numbers are reserved in advance for decisions that are already known, so the list has gaps until the pull requests that implement them are merged.
