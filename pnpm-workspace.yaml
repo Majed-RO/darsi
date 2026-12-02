@@ -1,3 +1,6 @@
 allowBuilds:
+  # Prisma downloads its migration engine when installed.
+  "@prisma/engines": true
+  prisma: true
   sharp: false
   unrs-resolver: false

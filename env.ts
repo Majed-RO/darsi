@@ -11,6 +11,12 @@ const schema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
+  // The app's connection to PostgreSQL (pooled on Neon). Migrations use
+  // DATABASE_URL_UNPOOLED instead when it's set (prisma.config.ts).
+  DATABASE_URL: z.url({
+    protocol: /^postgres(ql)?$/,
+    error: "must be a postgresql:// connection string",
+  }),
 });
 
 export type Env = z.infer<typeof schema>;

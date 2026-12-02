@@ -1,0 +1,12 @@
+// The database schema. Tables arrive with the features that need them, each
+// change as a migration in prisma/migrations. Connection settings are in
+// prisma.config.ts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "./generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+}
