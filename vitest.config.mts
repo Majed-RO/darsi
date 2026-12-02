@@ -1,13 +1,60 @@
-import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
+
+import { configDefaults, defineConfig } from "vitest/config";
+
+const root = fileURLToPath(new URL("./", import.meta.url));
+const exclude = [...configDefaults.exclude, ".next/**", "private/**"];
 
 export default defineConfig({
+  resolve: {
+    alias: [
+      { find: /^@\//, replacement: root },
+      // See test/stubs/server-only.ts.
+      { find: "server-only", replacement: `${root}test/stubs/server-only.ts` },
+    ],
+  },
   test: {
-    include: ["**/*.test.ts"],
-    exclude: ["**/node_modules/**", ".next/**", "private/**"],
-    env: {
-      // env.ts validates the environment when it's imported. Unit tests never
-      // connect to a database, so this points nowhere (port 1 refuses).
-      DATABASE_URL: "postgresql://unit-tests@localhost:1/unit_tests",
+    coverage: {
+      provider: "v8",
+      include: [
+        "app/**",
+        "client/**",
+        "domain/**",
+        "server/**",
+        "ui/**",
+        "scripts/**",
+        "env.ts",
+      ],
+      exclude: ["**/*.test.ts"],
+      // Only the pure rules have an enforced threshold; the rest is reported.
+      thresholds: {
+        "domain/**": { lines: 90, branches: 90, functions: 90, statements: 90 },
+      },
     },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: ["**/*.test.ts"],
+          exclude: [...exclude, "**/*.int.test.ts"],
+          env: {
+            // env.ts validates the environment when it's imported. Unit tests
+            // never connect to a database, so this points nowhere (port 1).
+            DATABASE_URL: "postgresql://unit-tests@localhost:1/unit_tests",
+          },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          include: ["**/*.int.test.ts"],
+          exclude,
+          globalSetup: ["test/db/global-setup.ts"],
+          setupFiles: ["test/db/worker-setup.ts"],
+        },
+      },
+    ],
   },
 });
