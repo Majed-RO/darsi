@@ -42,16 +42,20 @@ The code is one Next.js app whose top-level folders are layers: `app/` (thin rou
 
 ## Commands
 
-Node 24 (`nvm use`) and pnpm (pinned in `package.json`).
+Node 24 (`nvm use`) and pnpm (pinned in `package.json`). Copy `.env.example` to `.env.local` once.
 
 | Command | What it does |
 |---|---|
-| `docker compose up -d` | Starts the local PostgreSQL database |
+| `docker compose up -d` | Starts the local PostgreSQL database (needed by `dev`, `test:int` and `test:e2e`) |
 | `pnpm dev` | Runs the app at http://localhost:3000 |
 | `pnpm lint` | ESLint, including the architecture rules |
 | `pnpm typecheck` | TypeScript, with Next.js route types |
-| `pnpm test` | Vitest |
+| `pnpm test` | Unit tests (`*.test.ts`); add `--coverage` for the coverage report |
+| `pnpm test:int` | Integration tests (`*.int.test.ts`) against the local database, one database per worker |
+| `pnpm test:e2e` | Playwright on a production build (run `pnpm exec playwright install chromium` once) |
+| `pnpm db:migrate` | Creates and applies a migration after a schema change |
+| `pnpm db:seed` | Fills the local database with synthetic data |
 | `pnpm format` | Formats every file with Prettier |
 | `pnpm build` | Production build |
 
-A pre-commit hook formats and lints the staged files.
+A pre-commit hook formats and lints the staged files. CI runs the same checks on every pull request, and Vercel's build checks that it uses the right database before migrating (ADR 003).

@@ -1,0 +1,25 @@
+name: PR title
+
+# Pull requests are squash-merged, so the title becomes the commit on main.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  pr-title:
+    name: PR title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the Conventional Commits format
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|test|refactor|docs|content|ci|build|chore|perf)(\([a-z0-9-]+\))?!?: [^ ].*[^.]$'
+          if printf '%s' "$TITLE" | grep -Eq "$pattern"; then
+            echo "The PR title follows Conventional Commits."
+          else
+            echo "::error::The PR title must look like \"feat(students): add PIN sign-in\": a type, an optional scope, a colon, and a summary without a final period."
+            exit 1
+          fi
