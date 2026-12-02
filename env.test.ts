@@ -33,11 +33,15 @@ describe("parseEnv", () => {
   });
 
   it("never repeats a setting's value in the error", () => {
+    // A made-up password on a reserved test host.
+    const password = "not-a-real-password";
     expect(() =>
-      parseEnv({ DATABASE_URL: "mysql://owner:s3cret@example.com/darsi" }),
+      parseEnv({
+        DATABASE_URL: `mysql://owner:${password}@db.example.test/darsi`,
+      }),
     ).toThrow(
       expect.objectContaining({
-        message: expect.not.stringContaining("s3cret"),
+        message: expect.not.stringContaining(password),
       }),
     );
   });

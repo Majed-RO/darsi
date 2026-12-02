@@ -6,8 +6,11 @@ import {
   deploymentDatabaseProblems,
 } from "./database-target.ts";
 
+// A made-up password on a reserved test host, to prove that messages never
+// repeat it.
+const PASSWORD = "not-a-real-password";
 const url = (database: string) =>
-  `postgresql://owner:s3cret@ep-example.eu-central-1.aws.neon.tech/${database}?sslmode=require`;
+  `postgresql://owner:${PASSWORD}@db.example.test/${database}?sslmode=require`;
 
 const both = (database: string) => ({
   DATABASE_URL: url(database),
@@ -82,7 +85,7 @@ describe("deploymentDatabaseProblems", () => {
 
   it("never repeats a password in its messages", () => {
     const problems = deploymentDatabaseProblems("preview", both("darsi_prod"));
-    expect(problems.join("\n")).not.toContain("s3cret");
+    expect(problems.join("\n")).not.toContain(PASSWORD);
   });
 });
 
