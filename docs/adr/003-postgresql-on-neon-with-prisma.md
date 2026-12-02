@@ -28,4 +28,4 @@ The production database will hold real students' data. That data must never be c
 - Two Neon projects and two sets of connection strings are more to set up than one.
 - A failing migration fails the deployment, which keeps a half-migrated database from serving traffic.
 - Neon's free tier suspends idle databases, so the first request after a pause is slower.
-- The Prisma client is generated on every install (`postinstall`), and isn't committed.
+- The Prisma client isn't committed. It's generated on every install (`postinstall`) and again at the start of every Vercel build, because Vercel reuses cached dependencies and then skips `postinstall`.
