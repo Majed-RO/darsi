@@ -30,7 +30,9 @@ async function expectNoProjectRule(filePath: string, code: string) {
   expect(
     errors.filter(
       (error) =>
-        error.includes("ADR 002") || error.startsWith("better-tailwindcss/"),
+        error.includes("ADR 002") ||
+        error.startsWith("better-tailwindcss/") ||
+        error.startsWith("react/jsx-no-literals:"),
     ),
   ).toEqual([]);
 }
@@ -53,6 +55,7 @@ describe("domain/ and the content root stay pure", () => {
       ["server/ by alias", 'import { db } from "@/server/db";'],
       ["client/ by relative path", 'import { store } from "../client/store";'],
       ["ui/", 'import { Button } from "@/ui/button";'],
+      ["UI text from messages/", 'import { ar } from "@/messages/ar";'],
     ])("forbids importing %s", async (_, code) => {
       await expectRule(file, code, "no-restricted-imports");
     });
@@ -203,6 +206,34 @@ describe("the practice app has no Server Actions", () => {
     await expectNoProjectRule(
       "app/(teacher)/classes/actions.ts",
       '"use server";\nexport async function createClass() {}',
+    );
+  });
+});
+
+describe("UI text comes from messages/ar.ts", () => {
+  const files = ["app/page.tsx", "ui/example.tsx"];
+
+  describe.each(files)("in %s", (file) => {
+    it.each([
+      ["as a child", "export const C = () => <h1>دَرْسي</h1>;"],
+      ["in braces", 'export const C = () => <h1>{"دَرْسي"}</h1>;'],
+      ["in a template literal", "export const C = () => <h1>{`دَرْسي`}</h1>;"],
+    ])("forbids text written %s", async (_, code) => {
+      await expectRule(file, code, "react/jsx-no-literals");
+    });
+
+    it("allows text from the messages file, spaces and props", async () => {
+      await expectNoProjectRule(
+        file,
+        'import { ar } from "@/messages/ar";\nexport const C = () => <h1 className="font-bold" dir="rtl">{ar.app.name}{" "}{ar.app.name}</h1>;',
+      );
+    });
+  });
+
+  it("leaves code outside app/ and ui/ alone", async () => {
+    await expectNoProjectRule(
+      "e2e/example.tsx",
+      "export const C = () => <h1>دَرْسي</h1>;",
     );
   });
 });

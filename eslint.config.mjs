@@ -45,6 +45,10 @@ const pureImports = [
     regex: layer("server", "client", "app", "ui"),
     message: `${PURE}: it may not import the other layers.`,
   },
+  {
+    regex: layer("messages"),
+    message: `${PURE}: no UI text. Return a code and let the UI choose the words (ADR 010).`,
+  },
 ];
 
 const pureGlobals = [
@@ -190,6 +194,22 @@ export default defineConfig([
           message:
             "No Server Actions in the practice app: a copy cached on a phone would break after the next deployment (ADR 002).",
         },
+      ],
+    },
+  },
+
+  {
+    // All UI text lives in messages/ar.ts (ADR 010). This refuses text written
+    // straight into JSX, as a child (<h1>دَرْسي</h1>) or in braces
+    // (<h1>{"دَرْسي"}</h1>). Props aren't checked, so class names and hrefs
+    // pass. Text in props (aria-label, alt) or inside an expression
+    // ({ok ? "نعم" : "لا"}) isn't caught either, and is left to review.
+    name: "darsi/ui-text",
+    files: ["app/**/*.tsx", "ui/**/*.tsx"],
+    rules: {
+      "react/jsx-no-literals": [
+        "error",
+        { noStrings: true, ignoreProps: true },
       ],
     },
   },
