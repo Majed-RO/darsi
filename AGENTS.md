@@ -39,6 +39,8 @@ The code is one Next.js app whose top-level folders are layers: `app/` (thin rou
 - `domain/` and the content root are pure: no I/O, framework or browser code; time and randomness are passed in.
 - `client/` never imports `server/`, and the practice app has no Server Actions.
 - Use logical Tailwind classes (`ms-*`, `pe-*`, `start-*`, `text-start`), never `left`/`right` ones.
+- All UI text lives in `messages/ar.ts`; lint refuses text written straight into JSX in `app/` and `ui/` ([ADR 010](docs/adr/010-arabic-right-to-left-first.md)).
+- Every number on screen goes through `ui/number-text.tsx` (Arabic-Indic digits, isolated right to left, so -5 is drawn "٥-", minus on the right, as in the school books), and typed digits go through `toWesternDigits` before they're checked ([ADR 011](docs/adr/011-digits-and-negative-numbers.md)).
 
 ## Commands
 
