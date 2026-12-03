@@ -1,13 +1,59 @@
 import { expect, test } from "@playwright/test";
 
+import { ar } from "@/messages/ar";
+
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 
-test("the home page loads on a phone, with no serious accessibility problems", async ({
+const pages = [
+  { path: "/", heading: ar.app.name },
+  { path: "/teacher", heading: ar.teacher.title },
+  { path: "/sign-in", heading: ar.studentSignIn.title },
+  { path: "/practice", heading: ar.practice.title },
+];
+
+for (const { path, heading } of pages) {
+  test(`${path} loads in Arabic, right to left, with no serious accessibility problems`, async ({
+    page,
+  }) => {
+    await page.goto(path);
+
+    await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+    await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(heading);
+    await expectNoSeriousA11yProblems(page);
+  });
+}
+
+test("the home page leads to the student and teacher pages", async ({
   page,
 }) => {
   await page.goto("/");
+  await expect(page).toHaveTitle(ar.app.name);
 
-  await expect(page).toHaveTitle("Darsi");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expectNoSeriousA11yProblems(page);
+  await page.getByRole("link", { name: ar.home.studentEntrance }).click();
+  await expect(page).toHaveURL("/sign-in");
+
+  await page.goto("/");
+  await page.getByRole("link", { name: ar.home.teacherEntrance }).click();
+  await expect(page).toHaveURL("/teacher");
+});
+
+test("the web app manifest and its icons are served", async ({ request }) => {
+  const response = await request.get("/manifest.webmanifest");
+  expect(response.ok()).toBe(true);
+
+  const manifest = (await response.json()) as {
+    lang: string;
+    dir: string;
+    start_url: string;
+    icons: { src: string }[];
+  };
+  expect(manifest).toMatchObject({
+    lang: "ar",
+    dir: "rtl",
+    start_url: "/practice",
+  });
+  for (const { src } of manifest.icons) {
+    expect((await request.get(src)).ok(), src).toBe(true);
+  }
 });
