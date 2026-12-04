@@ -3,14 +3,17 @@ import type { Metadata } from "next";
 import { ar } from "@/messages/ar";
 import { NumberText } from "@/ui/number-text";
 
+import { StorageCheck } from "./storage-check";
+
 export const metadata: Metadata = { title: ar.practice.title };
 
 // -5 to 5.
 const NUMBER_LINE = Array.from({ length: 11 }, (_, i) => i - 5);
 
-// The practice app: a static page the service worker will cache, so it opens
+// The practice app: a static page the service worker caches, so it opens
 // offline. Until the practice screen exists, it shows a number line, which
-// checks the font, the Arabic-Indic digits and the minus sign on a real phone.
+// checks the font, the Arabic-Indic digits and the minus sign on a real phone,
+// and whether the phone's storage is protected.
 export default function Practice() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">
@@ -41,6 +44,7 @@ export default function Practice() {
         </div>
       </section>
       <p className="text-muted-foreground">{ar.common.comingSoon}</p>
+      <StorageCheck />
     </main>
   );
 }

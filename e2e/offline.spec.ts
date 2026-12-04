@@ -3,7 +3,11 @@ import { expect, test } from "@playwright/test";
 import { mayBeCached } from "@/client/cache-rules";
 import { ar } from "@/messages/ar";
 
-import { cachedPaths, waitForOfflineCopy } from "./helpers/offline";
+import {
+  cachedPaths,
+  seedWaitingAnswers,
+  waitForOfflineCopy,
+} from "./helpers/offline";
 
 // Offline is simulated with Playwright's offline mode for the whole browser
 // context, as on a phone in airplane mode.
@@ -25,8 +29,34 @@ test("after one visit, the practice app opens offline from the phone's copy", as
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     ar.practice.title,
   );
+  // The page's JavaScript runs: the sync line says the phone is offline.
+  await expect(page.getByRole("status")).toContainText(ar.sync.offline);
   // Everything the page needs (JavaScript, CSS, fonts, icons) is on the phone.
   expect(failed).toEqual([]);
+
+  await context.setOffline(false);
+  await expect(page.getByRole("status")).not.toContainText(ar.sync.offline);
+});
+
+test("the waiting answers' count is shown, and survives reopening offline", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/practice");
+  await waitForOfflineCopy(page);
+  await seedWaitingAnswers(page, "student-synthetic-1", 3);
+  await page.reload();
+
+  const status = page.getByRole("status");
+  await expect(status).toContainText("٣");
+  await expect(status).toContainText(ar.sync.waiting.few);
+
+  await context.setOffline(true);
+  await page.reload();
+
+  await expect(status).toContainText(ar.sync.offline);
+  await expect(status).toContainText("٣");
+  await expect(status).toContainText(ar.sync.waiting.few);
 });
 
 test("offline, a page that was never saved doesn't open", async ({
