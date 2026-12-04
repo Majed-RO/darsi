@@ -21,9 +21,10 @@ Several constraints shape how:
   - The worker is type-checked with its own `tsconfig.json`, because a worker has different globals from a page.
 - **Only the practice app is cached.**
   - The worker is registered with the scope `/practice`, so it never controls the sign-in or teacher pages.
-  - It precaches only the `/practice` page (prerendered HTML), Next.js's static files (JavaScript, CSS and fonts), the web app manifest and the icons, and serves those from the phone.
+  - It precaches only the `/practice` page, Next.js's static files (JavaScript, CSS and fonts), the web app manifest and the icons, and serves those from the phone.
+  - The static files and icons are found by file patterns. The page and the manifest are listed by URL, with the build ID as their version, because where Next.js writes generated pages depends on the build: on Vercel, its build adapter uses another folder layout, where a file pattern would quietly find nothing.
   - Every other request goes to the network as if there were no worker. There is no runtime caching.
-  - `client/cache-rules.ts` holds the allowlist. The build fails if the precache list holds anything else, and an end-to-end test checks what the browser actually keeps.
+  - `client/cache-rules.ts` holds the allowlist and what's required. The build fails if the precache list holds anything else or misses the page, the manifest or the static files, and an end-to-end test checks what the browser actually keeps.
   - Query parameters are ignored when matching, except Next.js's `_rsc`, which marks a request for server data.
 - **The practice app is one page.** Its screens (lessons, diagnostic, practice, progress) switch inside `/practice`. The address changes with `history.pushState` (for example `/practice?skill=…`), which Next.js supports without a server request, so every screen works offline and the Android back button still works.
 - **Updates wait for the next opening.** The worker doesn't skip waiting: after a deployment, the new version downloads in the background and takes over once every practice page is closed, never under an open page. The old version's files are removed then.
@@ -47,7 +48,8 @@ Several constraints shape how:
 - The offline copy works with Turbopack and `cacheComponents`, and Next.js's rendering is untouched.
 - A sign-in or teacher page can't be served from the phone. The scope and the allowlist each guarantee it, and both the build and the tests check it.
 - The phone precaches all of Next.js's static files, including the teacher pages' code, because the build doesn't say which file belongs to which page. That's about 350 KB compressed today, mostly files the page loads anyway. It grows with the app and should be revisited if it gets large.
-- A deployment reaches a phone at its second opening: the first downloads the new version, the next one uses it.
+- A deployment reaches a phone at its second opening: the first downloads the new version, the next one uses it. The page (about 3 KB) is downloaded again with every deployment, and the static files only when they change.
+- Local and CI builds have no build adapter, so the end-to-end tests don't see Vercel's layout; the build's check of the list is what catches a page missing there.
 - The build has a second step, and its output only exists in production builds. Serwist's config function deletes `public/sw.js` when it's loaded, so only the build should load `serwist.config.ts`.
 - "Online" isn't proof that the server answers: a phone on Wi-Fi without internet counts as online. The sync itself will show when the server can't be reached.
 - Changes made in another tab aren't announced to the sync line. A phone normally has one.
