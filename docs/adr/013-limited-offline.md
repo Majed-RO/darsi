@@ -1,0 +1,54 @@
+# ADR 013: Limited offline: the service worker and the phone-side store
+
+- **Status:** Accepted
+- **Date:** 2026-12-04
+
+## Context
+
+Students practise on phones whose connection drops. Once the practice app has been opened with a connection, it must open again without one, and no answer may be lost. Signing in, the teacher pages and the very first opening still need a connection.
+
+Several constraints shape how:
+
+- **The build:** Next.js 16 builds with Turbopack, and Darsi uses `cacheComponents`. Serwist, the maintained successor of `next-pwa`, has two Next.js integrations. Its webpack plugin needs `next build --webpack`. Its Turbopack package serves the worker from a route handler, and its maintainer says it doesn't handle `cacheComponents`, recommending "configurator mode" instead ([serwist/serwist#360](https://github.com/serwist/serwist/issues/360)).
+- **Navigation:** moving from one Next.js page to another fetches the new page's server data, which fails offline.
+- **Pages that must stay fresh:** the sign-in and teacher pages depend on who is signed in, so they must always come from the server, never from a copy on the phone.
+- **Storage:** browsers may clear a site's IndexedDB when the phone runs low on space, unless the site has persistent storage.
+
+## Decision
+
+- **Serwist builds the service worker after `next build` (configurator mode).**
+  - `pnpm build` runs `next build`, then `serwist build serwist.config.ts`, which bundles `client/service-worker/sw.ts` into `public/sw.js` (git-ignored) with the list of files to precache, read from the finished build.
+  - The worker is type-checked with its own `tsconfig.json`, because a worker has different globals from a page.
+- **Only the practice app is cached.**
+  - The worker is registered with the scope `/practice`, so it never controls the sign-in or teacher pages.
+  - It precaches only the `/practice` page (prerendered HTML), Next.js's static files (JavaScript, CSS and fonts), the web app manifest and the icons, and serves those from the phone.
+  - Every other request goes to the network as if there were no worker. There is no runtime caching.
+  - `client/cache-rules.ts` holds the allowlist. The build fails if the precache list holds anything else, and an end-to-end test checks what the browser actually keeps.
+  - Query parameters are ignored when matching, except Next.js's `_rsc`, which marks a request for server data.
+- **The practice app is one page.** Its screens (lessons, diagnostic, practice, progress) switch inside `/practice`. The address changes with `history.pushState` (for example `/practice?skill=…`), which Next.js supports without a server request, so every screen works offline and the Android back button still works.
+- **Updates wait for the next opening.** The worker doesn't skip waiting: after a deployment, the new version downloads in the background and takes over once every practice page is closed, never under an open page. The old version's files are removed then.
+- **No worker in development.** `pnpm dev` doesn't register one, and it removes any worker left from a production run on the same address.
+- **The phone-side store is IndexedDB, through `idb`** (`client/store.ts`). `idb` is a small typed wrapper (about 1 KB) over the browser's API.
+  - The database `darsi` has two stores:
+    - `attempts`, keyed by the ID the phone gives each answer, with an index on student and status;
+    - `device`, which holds the current student.
+  - Each answer is `waiting` (only on this phone) or `synced` (the server has it), and belongs to one student. A student's queue is that student's waiting answers.
+  - Saving the same answer twice keeps it once, and a synced answer never goes back to waiting. Marking answers as synced only changes the named student's answers.
+  - Changes are announced within the page, so the screen updates.
+  - Each new database version adds a step to `upgrade`. Until the app has real users, a step may clear the stores instead of migrating them.
+- **Persistent storage** is requested (`navigator.storage.persist()`) each time the practice app opens. Chrome decides without asking the user.
+- **The sync line** at the top of the practice app shows whether the phone is offline (`navigator.onLine`) and how many of the current student's answers are waiting. The counted word follows Arabic's plural forms, picked by `messages/plural.ts`.
+- **Tests:**
+  - unit tests of the store with `fake-indexeddb`, of the allowlist and of the plural forms;
+  - end-to-end tests on a production build with Playwright's offline mode: the page must come from the service worker with no failed request, and a control proves that a page that was never saved doesn't open.
+
+## Consequences
+
+- The offline copy works with Turbopack and `cacheComponents`, and Next.js's rendering is untouched.
+- A sign-in or teacher page can't be served from the phone. The scope and the allowlist each guarantee it, and both the build and the tests check it.
+- The phone precaches all of Next.js's static files, including the teacher pages' code, because the build doesn't say which file belongs to which page. That's about 350 KB compressed today, mostly files the page loads anyway. It grows with the app and should be revisited if it gets large.
+- A deployment reaches a phone at its second opening: the first downloads the new version, the next one uses it.
+- The build has a second step, and its output only exists in production builds. Serwist's config function deletes `public/sw.js` when it's loaded, so only the build should load `serwist.config.ts`.
+- "Online" isn't proof that the server answers: a phone on Wi-Fi without internet counts as online. The sync itself will show when the server can't be reached.
+- Changes made in another tab aren't announced to the sync line. A phone normally has one.
+- If configurator mode stops working with a future Next.js, a hand-written worker with the same allowlist can replace it. The registration, the allowlist and the tests stay.

@@ -10,6 +10,7 @@ Each significant technical decision is recorded here, in the pull request that f
 | [010](010-arabic-right-to-left-first.md) | Arabic, right to left first, with all UI text in one file | Accepted |
 | [011](011-digits-and-negative-numbers.md) | Digits and negative numbers | Accepted |
 | [012](012-license.md) | License the code under FSL-1.1-ALv2 | Accepted |
+| [013](013-limited-offline.md) | Limited offline: the service worker and the phone-side store | Accepted |
 
 Numbers are reserved in advance for decisions that are already known, so the list has gaps until the pull requests that implement them are merged.
 
