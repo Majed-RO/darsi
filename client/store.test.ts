@@ -151,17 +151,23 @@ describe("the current student", () => {
 });
 
 describe("onStoreChange", () => {
-  it("calls the listener after each change, until it stops listening", async () => {
+  it("calls the listener after each change, with what changed, until it stops listening", async () => {
     const listener = vi.fn();
     const stop = onStoreChange(listener);
 
     await addAnswer(store, answer(AHMAD, 1));
     await markSynced(store, AHMAD, [answer(AHMAD, 1).id]);
     await setCurrentStudent(store, AHMAD);
-    expect(listener).toHaveBeenCalledTimes(3);
+    await setCurrentStudent(store, undefined);
+    expect(listener.mock.calls).toEqual([
+      ["answers"],
+      ["answers"],
+      ["student"],
+      ["student"],
+    ]);
 
     stop();
     await addAnswer(store, answer(AHMAD, 2));
-    expect(listener).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenCalledTimes(4);
   });
 });

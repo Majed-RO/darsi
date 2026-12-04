@@ -96,7 +96,7 @@ export async function addAnswer(
     });
   }
   await tx.done;
-  notifyChange();
+  notifyChange("answers");
 }
 
 /** A student's answers that the server doesn't have yet, oldest first. */
@@ -141,7 +141,7 @@ export async function markSynced(
     }
   }
   await tx.done;
-  notifyChange();
+  notifyChange("answers");
 }
 
 /** The student signed in on this phone, if any. */
@@ -162,21 +162,29 @@ export async function setCurrentStudent(
   } else {
     await store.put("device", studentId, "currentStudentId");
   }
-  notifyChange();
+  notifyChange("student");
 }
+
+/**
+ * What changed: "answers" when answers are saved or synced, "student" when
+ * another student signs in or the student signs out.
+ */
+export type StoreChange = "answers" | "student";
 
 // Changes made on this page, for the parts of the screen that show the store
 // (the waiting count). Changes from another tab aren't announced.
-const listeners = new Set<() => void>();
+const listeners = new Set<(change: StoreChange) => void>();
 
 /** Calls `listener` after every change to the store; returns a way to stop. */
-export function onStoreChange(listener: () => void): () => void {
+export function onStoreChange(
+  listener: (change: StoreChange) => void,
+): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
 }
 
-function notifyChange(): void {
-  for (const listener of listeners) listener();
+function notifyChange(change: StoreChange): void {
+  for (const listener of listeners) listener(change);
 }
