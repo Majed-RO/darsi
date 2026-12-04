@@ -1,6 +1,8 @@
 allowBuilds:
   # Prisma downloads its migration engine when installed.
   "@prisma/engines": true
+  # Serwist's build uses esbuild; its script checks the platform's binary.
+  esbuild: true
   prisma: true
   sharp: false
   unrs-resolver: false
