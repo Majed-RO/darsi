@@ -1,0 +1,13 @@
+{
+  // The service worker runs in a worker, not a page: it has the worker's
+  // globals (self, caches, clients) and no DOM. The main tsconfig leaves this
+  // folder out, and `pnpm typecheck` checks it with this one.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["esnext", "webworker"],
+    "types": [],
+    "plugins": []
+  },
+  "include": ["**/*.ts"],
+  "exclude": []
+}
