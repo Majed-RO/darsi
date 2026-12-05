@@ -42,16 +42,20 @@ export async function makeWorkspace(
   };
 }
 
-/** A class in the teacher's workspace. */
+/**
+ * A class in the teacher's workspace. A test of their order gives each one a
+ * `createdAt`: two classes made one after the other can share a millisecond.
+ */
 export async function makeClass(
   teacher: Teacher,
-  overrides: { name?: string; grade?: number } = {},
+  overrides: { name?: string; grade?: number; createdAt?: Date } = {},
 ): Promise<{ id: string; name: string; grade: number }> {
   return db.class.create({
     data: {
       workspaceId: teacher.workspaceId,
       name: overrides.name ?? `Class ${++sequence}`,
       grade: overrides.grade ?? 7,
+      createdAt: overrides.createdAt,
     },
     select: { id: true, name: true, grade: true },
   });

@@ -59,10 +59,19 @@ describe("createClass", () => {
 describe("listClasses", () => {
   it("lists the teacher's classes, oldest first", async () => {
     const teacher = await makeWorkspace();
-    const first = await makeClass(teacher, { name: "First", grade: 5 });
-    const second = await makeClass(teacher, { name: "Second", grade: 7 });
+    // Stored newest first, so the order can only come from the times.
+    const newer = await makeClass(teacher, {
+      name: "Newer",
+      grade: 7,
+      createdAt: new Date("2026-09-02T08:00:00Z"),
+    });
+    const older = await makeClass(teacher, {
+      name: "Older",
+      grade: 5,
+      createdAt: new Date("2026-09-01T08:00:00Z"),
+    });
 
-    expect(await listClasses(teacher)).toEqual([first, second]);
+    expect(await listClasses(teacher)).toEqual([older, newer]);
   });
 
   it("is empty for a new teacher", async () => {
