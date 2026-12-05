@@ -1,5 +1,5 @@
 import { db } from "@/server/db";
-import { Prisma } from "@/prisma/generated/client/client";
+import { isUniqueViolation } from "@/server/db-errors";
 
 /** A teacher as Darsi knows them: their user and the workspace they own. */
 export type TeacherIdentity = {
@@ -92,11 +92,4 @@ export async function ensureWorkspace(
     if (!winner) throw error;
     return winner;
   }
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === "P2002"
-  );
 }
