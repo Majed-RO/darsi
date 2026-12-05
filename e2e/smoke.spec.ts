@@ -4,9 +4,9 @@ import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 
+// The teacher pages need a Clerk session: e2e/teacher-sign-in.spec.ts.
 const pages = [
   { path: "/", heading: ar.app.name },
-  { path: "/teacher", heading: ar.teacher.title },
   { path: "/sign-in", heading: ar.studentSignIn.title },
   { path: "/practice", heading: ar.practice.title },
 ];
@@ -35,7 +35,8 @@ test("the home page leads to the student and teacher pages", async ({
 
   await page.goto("/");
   await page.getByRole("link", { name: ar.home.teacherEntrance }).click();
-  await expect(page).toHaveURL("/teacher");
+  // Signed out, the teacher pages start at their sign-in page.
+  await expect(page).toHaveURL(/^[^?]*\/teacher\/sign-in(\?|$)/);
 });
 
 test("the web app manifest and its icons are served", async ({ request }) => {
