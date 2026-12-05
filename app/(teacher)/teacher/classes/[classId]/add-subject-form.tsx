@@ -1,0 +1,65 @@
+"use client";
+
+import { useActionState } from "react";
+
+import { ar } from "@/messages/ar";
+import { Button } from "@/ui/button";
+import { Label } from "@/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/ui/native-select";
+
+import type { AddSubjectFormState } from "../../class-forms";
+
+const text = ar.teacher.class;
+
+export type ContentChoice = { value: string; label: string };
+
+/**
+ * Adds a subject to the class, chosen from the content the class doesn't
+ * have yet. The action has the class's ID bound to it by the page.
+ */
+export function AddSubjectForm({
+  action,
+  choices,
+}: {
+  action: (
+    previous: AddSubjectFormState,
+    formData: FormData,
+  ) => Promise<AddSubjectFormState>;
+  choices: ContentChoice[];
+}) {
+  const [state, formAction, pending] = useActionState(action, {});
+
+  return (
+    <form action={formAction} noValidate className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="subject-content">{text.subjectLabel}</Label>
+        <NativeSelect
+          id="subject-content"
+          name="content"
+          required
+          className="w-full"
+          defaultValue=""
+          aria-invalid={state.error ? true : undefined}
+          aria-describedby={state.error ? "subject-content-error" : undefined}
+        >
+          <NativeSelectOption value="" disabled>
+            {text.subjectPlaceholder}
+          </NativeSelectOption>
+          {choices.map(({ value, label }) => (
+            <NativeSelectOption key={value} value={value}>
+              {label}
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+        {state.error && (
+          <p id="subject-content-error" className="text-sm text-destructive">
+            {text.errors[state.error]}
+          </p>
+        )}
+      </div>
+      <Button type="submit" size="lg" disabled={pending} className="self-start">
+        {text.add}
+      </Button>
+    </form>
+  );
+}
