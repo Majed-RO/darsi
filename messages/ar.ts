@@ -10,6 +10,8 @@ export const ar = {
   },
   common: {
     comingSoon: "هذه الصفحة قيد الإعداد.",
+    // Between two parts of one label: "الرياضيات، الصف السابع".
+    separator: "، ",
   },
   home: {
     studentEntrance: "دخول الطلاب",
@@ -23,6 +25,60 @@ export const ar = {
       title: "هذا الحساب غير مسموح له",
       body: "دَرْسي مفتوح لمعلّمين محدَّدين فقط، وهذا الحساب ليس منهم. سجّل الخروج، ثم ادخل بحساب آخر.",
     },
+    // The teacher's home: their classes, and a form for a new one.
+    classes: {
+      title: "صفوفي",
+      empty: "لا توجد صفوف بعد. أنشئ صفك الأول من النموذج أدناه.",
+      newClass: "صف جديد",
+      nameLabel: "اسم الصف",
+      namePlaceholder: "مثال: سابع أ",
+      gradeLabel: "الصف الدراسي",
+      gradePlaceholder: "اختر الصف الدراسي",
+      create: "إنشاء الصف",
+      errors: {
+        name: "اكتب اسمًا قصيرًا للصف.",
+        grade: "اختر الصف الدراسي.",
+      },
+    },
+    // One class: its subjects, and a form to add one.
+    class: {
+      title: "الصف",
+      back: "العودة إلى صفوفي",
+      subjects: "المواد",
+      noSubjects: "لم تُضَف أي مادة إلى هذا الصف بعد.",
+      addSubject: "إضافة مادة",
+      subjectLabel: "المادة",
+      subjectPlaceholder: "اختر المادة",
+      add: "إضافة المادة",
+      allAdded: "أُضيفت إلى هذا الصف كل المواد المتاحة حاليًا.",
+      unavailableSubject: "مادة لم تعد متاحة",
+      errors: {
+        "unknown-content": "اختر مادة من القائمة.",
+        "already-added": "هذه المادة موجودة في الصف من قبل.",
+      },
+    },
+  },
+  // Grades as schools name them, from the first to the twelfth.
+  grades: [
+    "الصف الأول",
+    "الصف الثاني",
+    "الصف الثالث",
+    "الصف الرابع",
+    "الصف الخامس",
+    "الصف السادس",
+    "الصف السابع",
+    "الصف الثامن",
+    "الصف التاسع",
+    "الصف العاشر",
+    "الصف الحادي عشر",
+    "الصف الثاني عشر",
+  ],
+  // Any address that doesn't exist, or belongs to another teacher: both get
+  // the same page, so it never tells whether something exists.
+  notFound: {
+    title: "الصفحة غير موجودة",
+    body: "لم نجد هذه الصفحة. ربما تغيّر رابطها، أو أنها ليست من صفحاتك.",
+    home: "العودة إلى الصفحة الرئيسية",
   },
   // Clerk's sign-in screen. Clerk brings its own Arabic translation; these are
   // the texts on our screen that it leaves in English or words differently.
