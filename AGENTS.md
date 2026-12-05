@@ -38,6 +38,7 @@ The code is one Next.js app whose top-level folders are layers: `app/` (thin rou
 
 - `domain/` and the content root are pure: no I/O, framework or browser code; time and randomness are passed in.
 - `client/` never imports `server/`, and the practice app has no Server Actions.
+- Clerk is imported only in `app/(teacher)/`, `server/auth/` and `proxy.ts`, so student pages never load it. Every teacher page and Server Action gets the teacher from `requireTeacher()`, never from an ID sent by the browser ([ADR 004](docs/adr/004-clerk-for-teachers-with-an-allowlist.md)).
 - Use logical Tailwind classes (`ms-*`, `pe-*`, `start-*`, `text-start`), never `left`/`right` ones.
 - All UI text lives in `messages/ar.ts`; lint refuses text written straight into JSX in `app/` and `ui/` ([ADR 010](docs/adr/010-arabic-right-to-left-first.md)).
 - Every number on screen goes through `ui/number-text.tsx` (Arabic-Indic digits, isolated right to left, so -5 is drawn "٥-", minus on the right, as in the school books), and typed digits go through `toWesternDigits` before they're checked ([ADR 011](docs/adr/011-digits-and-negative-numbers.md)).
@@ -54,10 +55,20 @@ Node 24 (`nvm use`) and pnpm (pinned in `package.json`). Copy `.env.example` to 
 | `pnpm typecheck` | TypeScript, with Next.js route types |
 | `pnpm test` | Unit tests (`*.test.ts`); add `--coverage` for the coverage report |
 | `pnpm test:int` | Integration tests (`*.int.test.ts`) against the local database, one database per worker |
-| `pnpm test:e2e` | Playwright on a production build (run `pnpm exec playwright install chromium` once) |
+| `pnpm test:e2e` | Playwright on a production build (run `pnpm exec playwright install chromium` once). Needs the keys of a Clerk development instance in `.env.local`; it creates its test users there |
 | `pnpm db:migrate` | Creates and applies a migration after a schema change |
 | `pnpm db:seed` | Fills the local database with synthetic data |
 | `pnpm format` | Formats every file with Prettier |
 | `pnpm build` | Production build |
 
 A pre-commit hook formats and lints the staged files. CI runs the same checks on every pull request, and Vercel's build checks that it uses the right database before migrating (ADR 003).
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

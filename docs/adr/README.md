@@ -7,6 +7,7 @@ Each significant technical decision is recorded here, in the pull request that f
 | [001](001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
 | [002](002-modular-monolith-with-a-pure-domain-layer.md) | A modular monolith with a pure domain layer | Accepted |
 | [003](003-postgresql-on-neon-with-prisma.md) | PostgreSQL on Neon, with Prisma | Accepted |
+| [004](004-clerk-for-teachers-with-an-allowlist.md) | Clerk for teacher sign-in, with an email allowlist in the app | Accepted |
 | [010](010-arabic-right-to-left-first.md) | Arabic, right to left first, with all UI text in one file | Accepted |
 | [011](011-digits-and-negative-numbers.md) | Digits and negative numbers | Accepted |
 | [012](012-license.md) | License the code under FSL-1.1-ALv2 | Accepted |

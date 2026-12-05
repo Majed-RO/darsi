@@ -1,10 +1,20 @@
+import { existsSync } from "node:fs";
+
 import { defineConfig, devices } from "@playwright/test";
+
+import { TEST_ALLOWLIST } from "./e2e/helpers/teachers.ts";
+
+// Locally, Clerk's keys are in .env.local, which Next.js reads for the server
+// but Playwright doesn't read for the global setup. In CI they come from the
+// job's environment. Variables already set are kept.
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
 
 const port = 3000;
 const ci = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: "e2e",
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: ci,
   // CI retries a failed test once and keeps its trace. A test that passes
@@ -33,5 +43,7 @@ export default defineConfig({
     // build. If the port is taken, the run fails and says so.
     reuseExistingServer: false,
     timeout: 180_000,
+    // The test teachers replace whatever allowlist .env.local holds.
+    env: { TEACHER_EMAILS: TEST_ALLOWLIST },
   },
 });

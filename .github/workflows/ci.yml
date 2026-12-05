@@ -100,6 +100,17 @@ jobs:
   e2e:
     name: E2E
     runs-on: ubuntu-latest
+    # Teacher sign-in needs the keys of Clerk's development instance, and pull
+    # requests from forks get no secrets, so their E2E job is skipped.
+    # Dependabot's pull requests read Dependabot's own secrets, which hold the
+    # same two keys.
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    env:
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ secrets.CLERK_PUBLISHABLE_KEY }}
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY }}
+      # The build needs an allowlist; the server under test gets the test
+      # teachers' list from playwright.config.ts.
+      TEACHER_EMAILS: teacher-a+clerk_test@example.com,teacher-b+clerk_test@example.com
     services:
       postgres:
         image: postgres:18
