@@ -31,6 +31,7 @@ async function expectNoProjectRule(filePath: string, code: string) {
     errors.filter(
       (error) =>
         error.includes("ADR 002") ||
+        error.includes("ADR 004") ||
         error.startsWith("better-tailwindcss/") ||
         error.startsWith("react/jsx-no-literals:"),
     ),
@@ -206,6 +207,45 @@ describe("the practice app has no Server Actions", () => {
     await expectNoProjectRule(
       "app/(teacher)/classes/actions.ts",
       '"use server";\nexport async function createClass() {}',
+    );
+  });
+});
+
+describe("Clerk stays in the teacher pages", () => {
+  const clerkImports = [
+    'import { SignIn } from "@clerk/nextjs";',
+    'import { auth } from "@clerk/nextjs/server";',
+    'import { arSA } from "@clerk/localizations";',
+  ];
+
+  describe.each([
+    "app/(student)/(practice)/practice/page.tsx",
+    "app/(student)/sign-in/page.tsx",
+    "app/page.tsx",
+    "client/store.ts",
+    "ui/example.tsx",
+    "server/classes/create-class.ts",
+  ])("in %s", (file) => {
+    it.each(clerkImports)("forbids %s", async (code) => {
+      await expectRule(file, code, "@typescript-eslint/no-restricted-imports");
+    });
+  });
+
+  it.each([
+    "app/(teacher)/teacher/page.tsx",
+    "app/(teacher)/layout.tsx",
+    "server/auth/current-teacher.ts",
+    "proxy.ts",
+    "e2e/teacher-sign-in.spec.ts",
+  ])("allows Clerk in %s", async (file) => {
+    await expectNoProjectRule(file, clerkImports.join("\n"));
+  });
+
+  it("keeps the practice app's own import rule working beside it", async () => {
+    await expectRule(
+      "app/(student)/(practice)/practice/page.tsx",
+      'import { db } from "@/server/db";\nimport { SignIn } from "@clerk/nextjs";',
+      "no-restricted-imports",
     );
   });
 });

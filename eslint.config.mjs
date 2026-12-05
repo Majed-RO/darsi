@@ -14,6 +14,14 @@ const PURE_FILES = ["domain/**", "content-sample/**"];
 const CONTENT_FILES = ["content-sample/**/*.{ts,tsx}"];
 const CLIENT_FILES = ["client/**"];
 const PRACTICE_APP_FILES = ["app/(student)/(practice)/**"];
+// Where Clerk may be imported: the teacher pages, the teacher check, the
+// proxy that runs Clerk on the teacher pages, and the E2E tests that sign in.
+const CLERK_FILES = [
+  "app/(teacher)/**",
+  "server/auth/**",
+  "proxy.ts",
+  "e2e/**",
+];
 
 /** A regex that matches an import of our own layers, by alias or relative path. */
 const layer = (...names) => `^(@/|(\\.{1,2}/)+)(${names.join("|")})(/|$)`;
@@ -193,6 +201,33 @@ export default defineConfig([
           selector: "ExpressionStatement[directive='use server']",
           message:
             "No Server Actions in the practice app: a copy cached on a phone would break after the next deployment (ADR 002).",
+        },
+      ],
+    },
+  },
+
+  {
+    // Clerk is loaded only on the teacher pages (ADR 004), so the student
+    // pages and the practice app, which phones cache, never download it.
+    // This is @typescript-eslint's copy of no-restricted-imports: when two
+    // configs set the same rule for a file, the later one replaces the
+    // earlier one's options, so reusing the core rule here would switch off
+    // the client and practice-app rules above. Pure files are skipped: their
+    // own rule already refuses Clerk, and the content rule uses this one.
+    name: "darsi/clerk",
+    files: ["**/*.{ts,tsx}"],
+    ignores: [...CLERK_FILES, ...PURE_FILES],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: "^@clerk/",
+              message:
+                "Clerk is loaded only on the teacher pages: import it in app/(teacher)/, server/auth/ or proxy.ts (ADR 004).",
+            },
+          ],
         },
       ],
     },
