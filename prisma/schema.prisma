@@ -10,3 +10,42 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+// A teacher: a copy of the Clerk identity, created at the first sign-in, and
+// only for an email on the teacher allowlist (server/auth). The email is
+// stored in lowercase.
+model User {
+  id          String       @id @default(cuid(2))
+  clerkUserId String       @unique
+  name        String
+  email       String
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+}
+
+// The tenant. Everything a teacher creates belongs to a workspace, and every
+// query is scoped by the signed-in teacher's workspace.
+model Workspace {
+  id          String       @id @default(cuid(2))
+  name        String
+  createdAt   DateTime     @default(now())
+  memberships Membership[]
+}
+
+// Who belongs to which workspace. A workspace has one owner for now; more
+// roles come with several teachers per school.
+model Membership {
+  id          String         @id @default(cuid(2))
+  workspaceId String
+  userId      String
+  role        MembershipRole
+  workspace   Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
+}
+
+enum MembershipRole {
+  OWNER
+}
