@@ -23,6 +23,16 @@ const CLERK_FILES = [
   "e2e/**",
 ];
 
+const CLERK =
+  "Clerk is loaded only on the teacher pages: import it in app/(teacher)/, server/auth/ or proxy.ts (ADR 004).";
+
+// The import rules only check `import … from`, so a dynamic import() is
+// refused separately.
+const clerkDynamicImport = {
+  selector: "ImportExpression[source.value=/^@clerk/]",
+  message: CLERK,
+};
+
 /** A regex that matches an import of our own layers, by alias or relative path. */
 const layer = (...names) => `^(@/|(\\.{1,2}/)+)(${names.join("|")})(/|$)`;
 
@@ -180,6 +190,29 @@ export default defineConfig([
   },
 
   {
+    // Clerk is loaded only on the teacher pages (ADR 004), so the student
+    // pages and the practice app, which phones cache, never download it.
+    //
+    // When two configs set the same rule for a file, the later one replaces
+    // the earlier one's options. So the static imports use
+    // @typescript-eslint's copy of no-restricted-imports, leaving the client
+    // and practice-app rules alone. Dynamic imports need no-restricted-syntax,
+    // which the practice-app config sets again after this one, so that config
+    // repeats clerkDynamicImport. Pure files are skipped: their own rules
+    // already refuse Clerk and every dynamic import.
+    name: "darsi/clerk",
+    files: ["**/*.{ts,tsx}"],
+    ignores: [...CLERK_FILES, ...PURE_FILES],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        { patterns: [{ regex: "^@clerk/", message: CLERK }] },
+      ],
+      "no-restricted-syntax": ["error", clerkDynamicImport],
+    },
+  },
+
+  {
     name: "darsi/practice-app",
     files: PRACTICE_APP_FILES,
     rules: {
@@ -202,33 +235,8 @@ export default defineConfig([
           message:
             "No Server Actions in the practice app: a copy cached on a phone would break after the next deployment (ADR 002).",
         },
-      ],
-    },
-  },
-
-  {
-    // Clerk is loaded only on the teacher pages (ADR 004), so the student
-    // pages and the practice app, which phones cache, never download it.
-    // This is @typescript-eslint's copy of no-restricted-imports: when two
-    // configs set the same rule for a file, the later one replaces the
-    // earlier one's options, so reusing the core rule here would switch off
-    // the client and practice-app rules above. Pure files are skipped: their
-    // own rule already refuses Clerk, and the content rule uses this one.
-    name: "darsi/clerk",
-    files: ["**/*.{ts,tsx}"],
-    ignores: [...CLERK_FILES, ...PURE_FILES],
-    rules: {
-      "@typescript-eslint/no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            {
-              regex: "^@clerk/",
-              message:
-                "Clerk is loaded only on the teacher pages: import it in app/(teacher)/, server/auth/ or proxy.ts (ADR 004).",
-            },
-          ],
-        },
+        // Set again here, because this config replaces darsi/clerk's options.
+        clerkDynamicImport,
       ],
     },
   },

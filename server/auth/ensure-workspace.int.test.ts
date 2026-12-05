@@ -6,14 +6,18 @@ import { makeClerkId, makeWorkspace } from "@/test/factories";
 
 import { ensureWorkspace } from "./ensure-workspace";
 
-/** Waits until some query in this database is blocked on a lock. */
-async function untilBlockedOnLock(client: Client): Promise<void> {
+/**
+ * Waits until some query in this database is blocked on a lock. It asks
+ * through `db`, where each query is its own transaction: PostgreSQL keeps
+ * pg_stat_activity frozen for the rest of a transaction, so asking from
+ * inside one would keep seeing its first answer.
+ */
+async function untilBlockedOnLock(): Promise<void> {
   for (let attempt = 0; attempt < 200; attempt++) {
-    const { rows } = await client.query<{ waiting: number }>(
-      `select count(*)::int as waiting from pg_stat_activity
-       where datname = current_database() and wait_event_type = 'Lock'`,
-    );
-    if (rows[0]!.waiting > 0) return;
+    const [row] = await db.$queryRaw<{ waiting: number }[]>`
+      select count(*)::int as waiting from pg_stat_activity
+      where datname = current_database() and wait_event_type = 'Lock'`;
+    if (row!.waiting > 0) return;
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
   throw new Error("No query was blocked on a lock.");
@@ -68,7 +72,7 @@ describe("ensureWorkspace", () => {
         name: "Loser",
         email: "teacher@example.com",
       });
-      await untilBlockedOnLock(winner);
+      await untilBlockedOnLock();
       await winner.query("commit");
 
       expect(await loser).toEqual({

@@ -16,14 +16,17 @@ async function ensureUser(
     Authorization: `Bearer ${secretKey}`,
     "Content-Type": "application/json",
   };
-  const found = await fetch(
-    `${CLERK_API}/users?email_address=${encodeURIComponent(email)}`,
-    { headers },
-  );
-  if (!found.ok) {
-    throw new Error(`Looking up ${email} in Clerk failed: ${found.status}`);
-  }
-  if (((await found.json()) as unknown[]).length > 0) return;
+  const exists = async () => {
+    const found = await fetch(
+      `${CLERK_API}/users?email_address=${encodeURIComponent(email)}`,
+      { headers },
+    );
+    if (!found.ok) {
+      throw new Error(`Looking up ${email} in Clerk failed: ${found.status}`);
+    }
+    return ((await found.json()) as unknown[]).length > 0;
+  };
+  if (await exists()) return;
 
   // Users created through Clerk's API have a verified email.
   const created = await fetch(`${CLERK_API}/users`, {
@@ -35,7 +38,9 @@ async function ensureUser(
       skip_password_requirement: true,
     }),
   });
-  if (!created.ok) {
+  // Another run (CI on another pull request) may have created the same user
+  // a moment ago; Clerk then refuses the second one, and there's nothing to do.
+  if (!created.ok && !(await exists())) {
     throw new Error(
       `Creating ${email} in Clerk failed: ${created.status} ${await created.text()}`,
     );

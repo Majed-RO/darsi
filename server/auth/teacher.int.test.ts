@@ -140,6 +140,23 @@ describe("resolveTeacher", () => {
     });
   });
 
+  it("gives each of two teachers only their own workspace", async () => {
+    const first = await makeWorkspace({ email: "teacher@example.com" });
+    const second = await makeWorkspace({ email: "second@example.com" });
+    expect(first.workspaceId).not.toBe(second.workspaceId);
+
+    for (const teacher of [first, second]) {
+      const { clerkUserId } = await db.user.findUniqueOrThrow({
+        where: { id: teacher.userId },
+      });
+      const check = await resolveTeacher(clerkUserId, {
+        allowlist,
+        loadProfile: clerkReturns(allowedProfile),
+      });
+      expect(check).toEqual({ allowed: true, teacher });
+    }
+  });
+
   it("refuses a known teacher whose email was taken off the allowlist, and keeps their data", async () => {
     const teacher = await makeWorkspace({ email: "removed@example.com" });
     const user = await db.user.findUniqueOrThrow({

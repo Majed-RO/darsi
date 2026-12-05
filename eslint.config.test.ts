@@ -229,6 +229,14 @@ describe("Clerk stays in the teacher pages", () => {
     it.each(clerkImports)("forbids %s", async (code) => {
       await expectRule(file, code, "@typescript-eslint/no-restricted-imports");
     });
+
+    it("forbids a dynamic import of Clerk", async () => {
+      await expectRule(
+        file,
+        'export const load = () => import("@clerk/nextjs");',
+        "no-restricted-syntax",
+      );
+    });
   });
 
   it.each([
@@ -237,8 +245,11 @@ describe("Clerk stays in the teacher pages", () => {
     "server/auth/current-teacher.ts",
     "proxy.ts",
     "e2e/teacher-sign-in.spec.ts",
-  ])("allows Clerk in %s", async (file) => {
-    await expectNoProjectRule(file, clerkImports.join("\n"));
+  ])("allows Clerk in %s, statically or dynamically", async (file) => {
+    await expectNoProjectRule(
+      file,
+      `${clerkImports.join("\n")}\nexport const load = () => import("@clerk/nextjs");`,
+    );
   });
 
   it("keeps the practice app's own import rule working beside it", async () => {
@@ -247,6 +258,17 @@ describe("Clerk stays in the teacher pages", () => {
       'import { db } from "@/server/db";\nimport { SignIn } from "@clerk/nextjs";',
       "no-restricted-imports",
     );
+  });
+
+  it("refuses both Server Actions and a dynamic Clerk import in the practice app", async () => {
+    const errors = await errorsFor(
+      "app/(student)/(practice)/practice/page.tsx",
+      '"use server";\nexport const load = () => import("@clerk/nextjs");',
+    );
+    expect(errors.some((error) => error.includes("No Server Actions"))).toBe(
+      true,
+    );
+    expect(errors.some((error) => error.includes("ADR 004"))).toBe(true);
   });
 });
 

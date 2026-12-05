@@ -19,7 +19,7 @@ Several constraints shape how:
 - **Clerk signs teachers in**, with an email address and a one-time code: no passwords and no social sign-in. Sign-up is invite-only in Clerk's dashboard, where teacher accounts are created, so Darsi has no sign-up page. Darsi uses Clerk's development instance for now.
 - **An allowlist in the app decides who is a teacher.** `TEACHER_EMAILS` (comma-separated, compared in lowercase) is validated in `env.ts`. `resolveTeacher()` in `server/auth` checks it on every request:
   - a known teacher's stored email must still be on the list, so taking an email off the list locks that person out at once;
-  - at a first sign-in, Clerk is asked for the profile. A verified email on the list gets a user, a workspace and an owner membership; anyone else sees a "not allowed" page, and nothing is stored.
+  - at a first sign-in, Clerk is asked for the profile. A verified primary email on the list gets a user, a workspace and an owner membership; anyone else sees a "not allowed" page, and nothing is stored. Other addresses on the Clerk account aren't considered: a teacher signs in with one email, and that's the one stored.
 - **The first sign-in creates its rows in one transaction.** `ensureWorkspace()` makes the user, the workspace and the membership with one nested create. If the same teacher's first requests arrive together, the unique `clerkUserId` lets one commit; the other rolls back whole, so no empty workspace is left behind, and returns the first one's workspace.
 - **Clerk stays in the teacher pages:**
   - `ClerkProvider` is in `app/(teacher)/layout.tsx`, not in the root layout;
@@ -42,4 +42,4 @@ Several constraints shape how:
 - A few things stay in English: Clerk's "Secured by Clerk" and "Development mode" marks, and its emails.
 - The service worker precaches all of Next.js's static files (ADR 013), so Clerk's client code for the teacher pages (about 50 KB compressed) is also downloaded on a student's phone, though it never runs there. Precaching only the practice app's own files will fix that.
 - Pull requests from forks skip the end-to-end tests, and Dependabot's pull requests need their own copy of the two secrets.
-- Moving to Clerk's production instance needs a domain and new keys; nothing else changes.
+- Moving to Clerk's production instance needs a domain and new keys, and the teacher accounts created there again, since sign-up stays invite-only. Clerk gives those accounts new user IDs, so each stored `clerkUserId` must be updated to the new one, matched by email, before the teachers sign in. Otherwise a teacher's first sign-in would create a second, empty workspace beside their real one.
