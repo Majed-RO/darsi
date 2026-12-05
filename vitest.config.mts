@@ -14,6 +14,14 @@ export default defineConfig({
     ],
   },
   test: {
+    // env.ts validates the environment when it's imported. Tests never
+    // contact Clerk (a teacher is passed in directly), so these are
+    // placeholders in Clerk's key formats, and teachers use example.com.
+    env: {
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_placeholder",
+      CLERK_SECRET_KEY: "sk_test_placeholder",
+      TEACHER_EMAILS: "teacher@example.com",
+    },
     coverage: {
       provider: "v8",
       include: [

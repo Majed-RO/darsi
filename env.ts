@@ -17,6 +17,25 @@ const schema = z.object({
     protocol: /^postgres(ql)?$/,
     error: "must be a postgresql:// connection string",
   }),
+  // Clerk, for teacher sign-in (ADR 004). Clerk reads both itself; they're
+  // checked here so a missing key fails at startup.
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z
+    .string()
+    .regex(/^pk_(test|live)_/, "must be a Clerk publishable key (pk_…)"),
+  CLERK_SECRET_KEY: z
+    .string()
+    .regex(/^sk_(test|live)_/, "must be a Clerk secret key (sk_…)"),
+  // The teacher allowlist: comma-separated emails. Only these become teachers,
+  // whoever else Clerk lets sign in (server/auth). Compared in lowercase.
+  TEACHER_EMAILS: z
+    .string()
+    .transform((list) =>
+      list
+        .split(",")
+        .map((email) => email.trim().toLowerCase())
+        .filter((email) => email !== ""),
+    )
+    .pipe(z.array(z.email()).min(1, "must list at least one email")),
 });
 
 export type Env = z.infer<typeof schema>;
