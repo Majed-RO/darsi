@@ -21,6 +21,7 @@ model User {
   email       String
   createdAt   DateTime     @default(now())
   memberships Membership[]
+  subjects    Subject[]
 }
 
 // The tenant. Everything a teacher creates belongs to a workspace, and every
@@ -30,6 +31,7 @@ model Workspace {
   name        String
   createdAt   DateTime     @default(now())
   memberships Membership[]
+  classes     Class[]
 }
 
 // Who belongs to which workspace. A workspace has one owner for now; more
@@ -48,4 +50,38 @@ model Membership {
 
 enum MembershipRole {
   OWNER
+}
+
+// A group of children, with its subjects inside it (ADR 014). The grade runs
+// from 1 to 12; the migration adds a check, since Prisma can't express one.
+model Class {
+  id          String    @id @default(cuid(2))
+  workspaceId String
+  name        String
+  grade       Int
+  createdAt   DateTime  @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subjects    Subject[]
+
+  @@index([workspaceId])
+}
+
+// One subject taught to a class, pointing to a subject and grade in the
+// content (for example "math", grade 7). A class has each content subject
+// once. The teacher is a user of the class's workspace; a user who still
+// teaches a subject can't be deleted until the subject moves to someone else.
+model Subject {
+  id             String   @id @default(cuid(2))
+  classId        String
+  teacherId      String
+  contentSubject String
+  contentGrade   Int
+  // The order in which the class's subjects are shown.
+  position       Int
+  createdAt      DateTime @default(now())
+  class          Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher        User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+
+  @@unique([classId, contentSubject])
+  @@index([teacherId])
 }
