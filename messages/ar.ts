@@ -17,6 +17,27 @@ export const ar = {
   },
   teacher: {
     title: "مساحة المعلّمين",
+    account: "الحساب:",
+    signOut: "تسجيل الخروج",
+    notAllowed: {
+      title: "هذا الحساب غير مسموح له",
+      body: "دَرْسي مفتوح لمعلّمين محدَّدين فقط، وهذا الحساب ليس منهم. سجّل الخروج، ثم ادخل بحساب آخر.",
+    },
+  },
+  // Clerk's sign-in screen. Clerk brings its own Arabic translation; these are
+  // the texts on our screen that it leaves in English or words differently.
+  teacherSignIn: {
+    title: "دخول المعلّمين",
+    subtitle: "للمتابعة إلى دَرْسي",
+    emailLabel: "البريد الإلكتروني",
+    emailPlaceholder: "اكتب بريدك الإلكتروني",
+    emailFormat: "مثال: name@example.com",
+    resendCode: "لم يصلك الرمز؟ أعد الإرسال",
+    errors: {
+      wrongCode: "الرمز غير صحيح.",
+      required: "هذا الحقل مطلوب.",
+      tooManyRequests: "محاولات كثيرة. حاول مرة أخرى بعد قليل.",
+    },
   },
   studentSignIn: {
     title: "دخول الطلاب",
