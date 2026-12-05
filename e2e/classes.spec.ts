@@ -81,6 +81,7 @@ test("the new class form says what to fix, keeps what was typed, and starts empt
   await expect(nameField).toHaveAttribute("aria-invalid", "true");
   await expectNoSeriousA11yProblems(page);
 
+  // A refused grade keeps the typed name, and a refused name the chosen grade.
   await nameField.fill(name);
   await create.click();
   await expect(page.getByText(text.errors.grade)).toBeVisible();
@@ -88,7 +89,15 @@ test("the new class form says what to fix, keeps what was typed, and starts empt
   await expect(nameField).toHaveValue(name);
   await expect(page).toHaveURL("/teacher");
 
+  await nameField.fill("");
   await gradeField.selectOption({ label: gradeName(7) });
+  await create.click();
+  await expect(page.getByText(text.errors.name)).toBeVisible();
+  await expect(page.getByText(text.errors.grade)).toBeHidden();
+  await expect(gradeField).toHaveValue("7");
+
+  // The grade is still chosen: only the name is needed now.
+  await nameField.fill(name);
   await create.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
 

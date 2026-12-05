@@ -55,6 +55,10 @@ export function NewClassForm({ nameMaxLength }: { nameMaxLength: number }) {
           name="grade"
           required
           className="w-full"
+          // Unlike a text field, a select takes its default only when it
+          // first appears, and the form's reset returns to that. A new key
+          // builds it again, with the grade the server sent back.
+          key={state.values.grade}
           defaultValue={state.values.grade}
           aria-invalid={gradeError || undefined}
           aria-describedby={gradeError ? "class-grade-error" : undefined}
