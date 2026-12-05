@@ -41,3 +41,40 @@ export async function makeWorkspace(
     email,
   };
 }
+
+/** A class in the teacher's workspace. */
+export async function makeClass(
+  teacher: Teacher,
+  overrides: { name?: string; grade?: number } = {},
+): Promise<{ id: string; name: string; grade: number }> {
+  return db.class.create({
+    data: {
+      workspaceId: teacher.workspaceId,
+      name: overrides.name ?? `Class ${++sequence}`,
+      grade: overrides.grade ?? 7,
+    },
+    select: { id: true, name: true, grade: true },
+  });
+}
+
+/** A subject in a class, taught by the teacher. Math, grade 7 by default. */
+export async function makeSubject(
+  teacher: Teacher,
+  classId: string,
+  overrides: {
+    contentSubject?: string;
+    contentGrade?: number;
+    position?: number;
+  } = {},
+): Promise<{ id: string }> {
+  return db.subject.create({
+    data: {
+      classId,
+      teacherId: teacher.userId,
+      contentSubject: overrides.contentSubject ?? "math",
+      contentGrade: overrides.contentGrade ?? 7,
+      position: overrides.position ?? 0,
+    },
+    select: { id: true },
+  });
+}

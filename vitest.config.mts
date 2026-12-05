@@ -24,13 +24,10 @@ export default defineConfig({
     },
     coverage: {
       provider: "v8",
+      // Code files only: a folder's other files (a tsconfig.json, a build
+      // cache) can't be parsed for coverage.
       include: [
-        "app/**",
-        "client/**",
-        "domain/**",
-        "server/**",
-        "ui/**",
-        "scripts/**",
+        "{app,client,domain,messages,server,ui,scripts}/**/*.{ts,tsx}",
         "env.ts",
       ],
       exclude: ["**/*.test.ts"],

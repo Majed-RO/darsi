@@ -1,0 +1,98 @@
+// Tenant isolation (ADR 006). For every use case, a teacher from workspace B
+// working with workspace A's IDs gets "not found", and A's data doesn't
+// change. The guard at the end finds every use case in server/ and fails if
+// one has no case here, so a new use case can't ship without one.
+import { globSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { describe, expect, it } from "vitest";
+
+import type { Teacher } from "@/server/auth/teacher";
+import { db } from "@/server/db";
+import { makeClass, makeSubject, makeWorkspace } from "@/test/factories";
+
+import { createClass, getClass, listClasses } from "./classes/classes";
+import { addSubject } from "./classes/subjects";
+
+/** Runs with two workspaces: `a` owns the data, `b` tries to reach it. */
+type IsolationCase = (a: Teacher, b: Teacher) => Promise<void>;
+
+/** One case for each use case, named after it. */
+const cases: Record<string, IsolationCase> = {
+  // server/classes
+  async createClass(a, b) {
+    await makeClass(a, { name: "A's class" });
+    const created = await createClass(b, { name: "B's class", grade: 5 });
+    expect(await listClasses(a)).toEqual([
+      expect.objectContaining({ name: "A's class" }),
+    ]);
+    const stored = await db.class.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    expect(stored.workspaceId).toBe(b.workspaceId);
+  },
+  async listClasses(a, b) {
+    await makeClass(a);
+    expect(await listClasses(b)).toEqual([]);
+  },
+  async getClass(a, b) {
+    const aClass = await makeClass(a);
+    await makeSubject(a, aClass.id);
+    expect(await getClass(b, aClass.id)).toBeUndefined();
+  },
+  async addSubject(a, b) {
+    const aClass = await makeClass(a);
+    expect(
+      await addSubject(b, aClass.id, {
+        contentSubject: "math",
+        contentGrade: 7,
+      }),
+    ).toEqual({ ok: false, reason: "class-not-found" });
+    expect(await db.subject.count()).toBe(0);
+  },
+};
+
+describe("tenant isolation", () => {
+  for (const [name, check] of Object.entries(cases)) {
+    it(`${name}: a teacher can't reach another workspace's data`, async () => {
+      await check(await makeWorkspace(), await makeWorkspace());
+    });
+  }
+});
+
+const SERVER = fileURLToPath(new URL(".", import.meta.url));
+
+/**
+ * The names of the use cases: every function exported by a feature folder
+ * of server/ (server/<feature>/). Helpers stay unexported, or live outside
+ * the feature folders. server/auth/ is left out: it finds the signed-in
+ * teacher from Clerk's session, and takes no ID from the browser.
+ */
+async function findUseCases(): Promise<string[]> {
+  const files = globSync("*/**/*.ts", { cwd: SERVER }).filter(
+    (file) => !file.startsWith("auth/") && !file.endsWith(".test.ts"),
+  );
+  const names: string[] = [];
+  for (const file of files) {
+    const exported: Record<string, unknown> = await import(join(SERVER, file));
+    for (const [name, value] of Object.entries(exported)) {
+      if (typeof value === "function") names.push(name);
+    }
+  }
+  return names;
+}
+
+describe("the isolation guard", () => {
+  it("finds an isolation case for every use case in server/", async () => {
+    const useCases = await findUseCases();
+    // The search itself works, and no two use cases share a name.
+    expect(useCases).toContain("createClass");
+    expect(new Set(useCases).size).toBe(useCases.length);
+
+    const missing = useCases.filter((name) => !(name in cases));
+    expect(missing, "use cases without an isolation case").toEqual([]);
+    const extra = Object.keys(cases).filter((name) => !useCases.includes(name));
+    expect(extra, "isolation cases for use cases that don't exist").toEqual([]);
+  });
+});
