@@ -10,10 +10,11 @@ Each significant technical decision is recorded here, in the pull request that f
 | [004](004-clerk-for-teachers-with-an-allowlist.md) | Clerk for teacher sign-in, with an email allowlist in the app | Accepted |
 | [006](006-tenant-isolation-by-app-level-scoping.md) | Tenant isolation by app-level scoping, proven by isolation tests | Accepted |
 | [010](010-arabic-right-to-left-first.md) | Arabic, right to left first, with all UI text in one file | Accepted |
-| [011](011-digits-and-negative-numbers.md) | Digits and negative numbers | Accepted |
+| [011](011-digits-and-negative-numbers.md) | Digits and negative numbers | Accepted; for codes and PINs, superseded by 017 |
 | [012](012-license.md) | License the code under FSL-1.1-ALv2 | Accepted |
 | [013](013-limited-offline.md) | Limited offline: the service worker and the phone-side store | Accepted |
 | [014](014-classes-and-subjects.md) | A class is a group of children; subjects point to content | Accepted |
+| [017](017-students-codes-pins-and-deletion.md) | Students: personal sign-in codes, temporary PINs and complete deletion | Accepted |
 
 Numbers are reserved in advance for decisions that are already known, so the list has gaps until the pull requests that implement them are merged.
 
