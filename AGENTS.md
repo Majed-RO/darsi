@@ -42,7 +42,8 @@ The code is one Next.js app whose top-level folders are layers: `app/` (thin rou
 - Every exported function of a `server/<feature>/` folder is a use case: it takes the `Teacher` first, keeps every query inside the teacher's workspace, and answers another workspace's row like a missing one. Each one needs a case in `server/isolation.int.test.ts`, whose guard fails otherwise, so helpers stay unexported or go in a top-level `server/*.ts` file ([ADR 006](docs/adr/006-tenant-isolation-by-app-level-scoping.md)).
 - Use logical Tailwind classes (`ms-*`, `pe-*`, `start-*`, `text-start`), never `left`/`right` ones.
 - All UI text lives in `messages/ar.ts`; lint refuses text written straight into JSX in `app/` and `ui/` ([ADR 010](docs/adr/010-arabic-right-to-left-first.md)).
-- Every number on screen goes through `ui/number-text.tsx` (Arabic-Indic digits, isolated right to left, so -5 is drawn "٥-", minus on the right, as in the school books), and typed digits go through `toWesternDigits` before they're checked ([ADR 011](docs/adr/011-digits-and-negative-numbers.md)).
+- Every number on screen goes through `ui/number-text.tsx` (Arabic-Indic digits, isolated right to left, so -5 is drawn "٥-", minus on the right, as in the school books), and typed digits go through `toWesternDigits` before they're checked ([ADR 011](docs/adr/011-digits-and-negative-numbers.md)). The exception is sign-in codes and PINs, which are codes, not amounts: they go through `ui/code-text.tsx` (Western digits, left to right, [ADR 017](docs/adr/017-students-codes-pins-and-deletion.md)).
+- Every table that holds a student's data references `Student` with `onDelete: Cascade`, so deleting a student removes everything of theirs in one statement; extend the deletion test with each such table ([ADR 017](docs/adr/017-students-codes-pins-and-deletion.md)).
 
 ## Commands
 

@@ -10,10 +10,22 @@ import { describe, expect, it } from "vitest";
 
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
-import { makeClass, makeSubject, makeWorkspace } from "@/test/factories";
+import {
+  makeClass,
+  makeStudent,
+  makeSubject,
+  makeWorkspace,
+} from "@/test/factories";
 
 import { createClass, getClass, listClasses } from "./classes/classes";
 import { addSubject } from "./classes/subjects";
+import {
+  addStudent,
+  deleteStudent,
+  getStudent,
+  listStudents,
+  resetStudentPin,
+} from "./students/students";
 
 /** Runs with two workspaces: `a` owns the data, `b` tries to reach it. */
 type IsolationCase = (a: Teacher, b: Teacher) => Promise<void>;
@@ -50,6 +62,46 @@ const cases: Record<string, IsolationCase> = {
       }),
     ).toEqual({ ok: false, reason: "class-not-found" });
     expect(await db.subject.count()).toBe(0);
+  },
+
+  // server/students
+  async addStudent(a, b) {
+    const aClass = await makeClass(a);
+    expect(await addStudent(b, aClass.id, "ليلى")).toEqual({
+      ok: false,
+      reason: "class-not-found",
+    });
+    expect(await db.student.count()).toBe(0);
+  },
+  async listStudents(a, b) {
+    const aClass = await makeClass(a);
+    await makeStudent(aClass.id);
+    expect(await listStudents(b, aClass.id)).toEqual([]);
+  },
+  async getStudent(a, b) {
+    const student = await makeStudent((await makeClass(a)).id);
+    expect(await getStudent(b, student.id)).toBeUndefined();
+  },
+  async resetStudentPin(a, b) {
+    const student = await makeStudent((await makeClass(a)).id);
+    const before = await db.student.findUniqueOrThrow({
+      where: { id: student.id },
+    });
+    expect(await resetStudentPin(b, student.id)).toEqual({
+      ok: false,
+      reason: "student-not-found",
+    });
+    expect(
+      await db.student.findUniqueOrThrow({ where: { id: student.id } }),
+    ).toEqual(before);
+  },
+  async deleteStudent(a, b) {
+    const student = await makeStudent((await makeClass(a)).id);
+    expect(await deleteStudent(b, student.id)).toEqual({
+      ok: false,
+      reason: "student-not-found",
+    });
+    expect(await db.student.count()).toBe(1);
   },
 };
 

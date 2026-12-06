@@ -1,37 +1,21 @@
 import { randomUUID } from "node:crypto";
 
 import { clerk } from "@clerk/testing/playwright";
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { ar } from "@/messages/ar";
 import { gradeName } from "@/messages/grades";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
+import { createClass, signIn } from "./helpers/classes";
 import { TEST_USERS } from "./helpers/teachers";
 
 // Journey 1, second part: the teacher creates a class and adds its Math
 // subject. Journey 8: another teacher who opens that class's address gets the
-// not-found page. The test teachers' data stays in the local database between
-// runs, so every class gets a name of its own.
+// not-found page.
 
 const text = ar.teacher.classes;
 const MATH_7 = ["الرياضيات", gradeName(7)].join(ar.common.separator);
-
-async function signIn(page: Page, email: string): Promise<void> {
-  await page.goto("/teacher/sign-in");
-  await clerk.signIn({ page, emailAddress: email });
-  await page.goto("/teacher");
-}
-
-/** Creates a class from the teacher's home; resolves with its name. */
-async function createClass(page: Page): Promise<string> {
-  const name = `سابع ${randomUUID().slice(0, 8)}`;
-  await page.getByLabel(text.nameLabel).fill(name);
-  await page.getByLabel(text.gradeLabel).selectOption({ label: gradeName(7) });
-  await page.getByRole("button", { name: text.create }).click();
-  await expect(page).toHaveURL(/\/teacher\/classes\/[a-z0-9]+$/);
-  return name;
-}
 
 test("a teacher creates a class, adds its Math subject, and finds it on the home page", async ({
   page,

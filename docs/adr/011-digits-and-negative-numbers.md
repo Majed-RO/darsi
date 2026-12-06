@@ -1,6 +1,6 @@
 # ADR 011: Digits and negative numbers
 
-- **Status:** Accepted
+- **Status:** Accepted; for sign-in codes and PINs, superseded by [ADR 017](017-students-codes-pins-and-deletion.md)
 - **Date:** 2026-12-03
 
 ## Context
