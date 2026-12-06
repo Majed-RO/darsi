@@ -42,7 +42,9 @@ export function AddStudentForm({
 
   if (slip) return <StudentSlip slip={slip} onDone={done} />;
 
-  const error = editedAnswer === state ? undefined : state.error;
+  // While the name is being checked again, the last refusal is no longer the
+  // answer, so it's hidden until the new one arrives.
+  const error = pending || editedAnswer === state ? undefined : state.error;
   return (
     <form action={formAction} noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
