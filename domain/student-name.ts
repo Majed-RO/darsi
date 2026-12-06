@@ -51,6 +51,29 @@ export function cleanStudentName(typed: string): string {
     .trim();
 }
 
+export type ParsedStudentName =
+  | { ok: true; name: string; key: string }
+  | {
+      ok: false;
+      /** `empty` also covers a name that is only spaces or marks. */
+      error: "empty" | "too-long";
+    };
+
+/**
+ * A typed name, cleaned, with its key, or why it isn't a name: it's empty
+ * (only spaces or marks count as empty), or longer than
+ * `STUDENT_NAME_MAX_LENGTH` once cleaned.
+ */
+export function parseStudentName(typed: string): ParsedStudentName {
+  const name = cleanStudentName(typed);
+  const key = studentNameKey(name);
+  if (key === "") return { ok: false, error: "empty" };
+  if (name.length > STUDENT_NAME_MAX_LENGTH) {
+    return { ok: false, error: "too-long" };
+  }
+  return { ok: true, name, key };
+}
+
 /**
  * The form two names are compared in: names with the same key are the same
  * name. It ignores spaces, punctuation, vowel marks, the tatweel, the letter

@@ -1,7 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { cleanStudentName, studentNameKey } from "./student-name";
+import {
+  cleanStudentName,
+  parseStudentName,
+  STUDENT_NAME_MAX_LENGTH,
+  studentNameKey,
+} from "./student-name";
 
 /** Text like a typed name: Arabic and Latin letters, marks, spaces, digits. */
 const typedName = fc.string({
@@ -42,6 +47,38 @@ describe("cleanStudentName", () => {
         expect(cleanStudentName(clean)).toBe(clean);
       }),
     );
+  });
+});
+
+describe("parseStudentName", () => {
+  it("gives the cleaned name and its key", () => {
+    expect(parseStudentName("  أحمد   م. ")).toEqual({
+      ok: true,
+      name: "أحمد م.",
+      key: studentNameKey("أحمد م."),
+    });
+  });
+
+  it.each(["", "   ", "َّ", "ـــ", "...", "‏"])(
+    "refuses %j as empty",
+    (typed) => {
+      expect(parseStudentName(typed)).toEqual({ ok: false, error: "empty" });
+    },
+  );
+
+  it("accepts a name of the longest length, once cleaned", () => {
+    const longest = "س".repeat(STUDENT_NAME_MAX_LENGTH);
+    expect(parseStudentName(`  ${longest}  `)).toMatchObject({
+      ok: true,
+      name: longest,
+    });
+  });
+
+  it("refuses a longer name", () => {
+    expect(parseStudentName("س".repeat(STUDENT_NAME_MAX_LENGTH + 1))).toEqual({
+      ok: false,
+      error: "too-long",
+    });
   });
 });
 
