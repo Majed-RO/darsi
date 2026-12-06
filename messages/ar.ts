@@ -57,6 +57,62 @@ export const ar = {
         "already-added": "هذه المادة موجودة في الصف من قبل.",
       },
     },
+    // The students section of a class page, and the form to add one.
+    students: {
+      title: "الطلاب",
+      empty: "لا يوجد طلاب في هذا الصف بعد.",
+      codesHint: "بجانب كل طالب رمز دخوله، إن ضاعت بطاقته.",
+      addStudent: "إضافة طالب",
+      nameLabel: "اسم الطالب",
+      nameHint: "الاسم الأول فقط.",
+      add: "إضافة الطالب",
+      errors: {
+        "name-empty": "اكتب اسم الطالب الأول.",
+        "name-too-long": "الاسم طويل. اكتب الاسم الأول فقط.",
+      },
+      // The classmate's name goes between the two parts: "في هذا الصف طالب
+      // اسمه «أحمد». أضف…".
+      nameTaken: {
+        before: "في هذا الصف طالب اسمه «",
+        after:
+          "». أضف إلى الاسم ما يميّزه، مثل الحرف الأول من اسم العائلة: «أحمد م».",
+      },
+    },
+    // The slip the teacher hands to a new student, or after a PIN reset.
+    slip: {
+      title: "بطاقة دخول الطالب",
+      code: "رمز الدخول",
+      pin: "الرمز السري المؤقت",
+      scan: "امسح هذا الرمز بكاميرا هاتف الطالب، أو افتح الرابط على هاتفه:",
+      qrLabel: "رمز QR يفتح صفحة دخول الطالب",
+      once: "لن يظهر هذا الرمز السري المؤقت مرة أخرى. سلّم البطاقة للطالب الآن، وسيختار رمزه السري الخاص عند أول دخول.",
+      done: "تم",
+    },
+    // One student: their code, a PIN reset, and the way to delete them.
+    student: {
+      title: "الطالب",
+      back: "العودة إلى الصف",
+      code: "رمز الدخول",
+      pinTitle: "الرمز السري",
+      pinHint:
+        "لا يعرف الرمز السري إلا الطالب. إن نسيه، أعطه رمزًا مؤقتًا جديدًا.",
+      reset: "إعادة تعيين الرمز السري",
+      resetConfirm:
+        "سيدخل الطالب بالرمز المؤقت الجديد ثم يختار رمزًا سريًا جديدًا، ولن يعمل رمزه الحالي بعد الآن.",
+      resetYes: "نعم، أعطه رمزًا مؤقتًا جديدًا",
+      cancel: "إلغاء",
+      deleteTitle: "حذف الطالب",
+      deleteLink: "حذف الطالب وكل بياناته",
+    },
+    deleteStudent: {
+      title: "حذف الطالب",
+      student: "الطالب:",
+      body: "سيُحذف الطالب وكل بياناته من دَرْسي، ومنها إجاباته وتقدّمه، ولا يمكن التراجع عن ذلك.",
+      phone:
+        "تُحذف بياناته من هاتفه أيضًا في المرة القادمة التي يُفتح فيها دَرْسي على ذلك الهاتف وهو متصل بالإنترنت.",
+      confirm: "احذف الطالب نهائيًا",
+      cancel: "إلغاء",
+    },
   },
   // Grades as schools name them, from the first to the twelfth.
   grades: [

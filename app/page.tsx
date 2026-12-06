@@ -1,6 +1,7 @@
 import Link from "next/link";
 
 import { ar } from "@/messages/ar";
+import { STUDENT_SIGN_IN, TEACHER_HOME } from "@/server/auth/routes";
 import { Button } from "@/ui/button";
 
 export default function Home() {
@@ -12,10 +13,10 @@ export default function Home() {
       </div>
       <nav className="flex flex-col gap-3">
         <Button asChild size="lg" className="h-12 text-base">
-          <Link href="/sign-in">{ar.home.studentEntrance}</Link>
+          <Link href={STUDENT_SIGN_IN}>{ar.home.studentEntrance}</Link>
         </Button>
         <Button asChild size="lg" variant="outline" className="h-12 text-base">
-          <Link href="/teacher">{ar.home.teacherEntrance}</Link>
+          <Link href={TEACHER_HOME}>{ar.home.teacherEntrance}</Link>
         </Button>
       </nav>
     </main>
