@@ -156,11 +156,16 @@ test("a teacher resets a student's PIN, then deletes the student", async ({
   ).toBeVisible();
 
   // A reset still running when the teacher leaves never shows its slip
-  // later: its answer arrives while Next.js keeps the page hidden. The
-  // request is held back, so the teacher leaves before it's answered.
+  // later. React holds the navigation until the reset's answer arrives, then
+  // shows the class page and hides this one, slip and all. The request is
+  // held back until the teacher has tapped "back", so the tap always comes
+  // first.
+  const held = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
   await page.route(studentUrl, async (route) => {
     if (route.request().method() === "POST") {
-      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      held.resolve();
+      await released.promise;
     }
     await route.continue();
   });
@@ -169,9 +174,11 @@ test("a teacher resets a student's PIN, then deletes the student", async ({
   );
   await page.getByRole("button", { name: studentText.reset }).click();
   await page.getByRole("button", { name: studentText.resetYes }).click();
+  await held.promise;
   await page.getByRole("link", { name: studentText.back }).click();
-  await expect(page).toHaveURL(classUrl);
+  released.resolve();
   await answer;
+  await expect(page).toHaveURL(classUrl);
   await page.unroute(studentUrl);
   await page.goBack();
   await expect(page).toHaveURL(studentUrl);
