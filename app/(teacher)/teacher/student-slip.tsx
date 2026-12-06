@@ -15,8 +15,10 @@ const text = ar.teacher.slip;
 /**
  * Shows a slip from a form's answer until the teacher taps "Done", and never
  * again: not when the teacher comes back to the page either. Next.js keeps a
- * page the teacher leaves, hidden, with its state; the cleanup below runs when
- * it's hidden, so the temporary PIN isn't kept on screen for the next visit.
+ * page the teacher leaves, hidden, with its state. The effect below runs when
+ * the page is shown and when it's hidden, before the screen is drawn: a slip
+ * on screen when the teacher leaves, or one that arrived while the page was
+ * hidden (a reset still running when the teacher left), is never shown.
  */
 export function useSlipOnce(
   slip: Slip | undefined,
@@ -26,12 +28,11 @@ export function useSlipOnce(
   useLayoutEffect(() => {
     latest.current = slip;
   });
-  useLayoutEffect(
-    () => () => {
-      setHidden(latest.current);
-    },
-    [],
-  );
+  useLayoutEffect(() => {
+    // Declared after the effect above, so it reads the newest slip.
+    setHidden(latest.current);
+    return () => setHidden(latest.current);
+  }, []);
   return [slip !== hidden ? slip : undefined, () => setHidden(slip)];
 }
 
