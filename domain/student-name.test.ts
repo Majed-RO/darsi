@@ -8,10 +8,14 @@ import {
   studentNameKey,
 } from "./student-name";
 
-/** Text like a typed name: Arabic and Latin letters, marks, spaces, digits. */
+/**
+ * Text like a typed name: Arabic and Latin letters, marks, spaces, digits,
+ * and Korean letter parts, which Unicode joins into syllables.
+ */
 const typedName = fc.string({
   unit: fc.oneof(
     fc.constantFrom(..."ابتثجحخدذرزسشصضطظعغفقكلمنهويءأإآٱىئؤةیکـ"),
+    fc.constantFrom("ᄀ", "ᅡ", "ᆨ"),
     fc.constantFrom("َ", "ُ", "ِ", "ّ", "ْ"),
     fc.constantFrom(" ", " ", "\t", "‏", "⁦", ".", "-"),
     fc.constantFrom(..."AbZ٢2۲"),
@@ -103,6 +107,9 @@ describe("studentNameKey", () => {
     ["‏ليلى‎", "ليلي", "invisible marks"],
     ["أحمد", "احمد", "a hamza typed as a separate mark"],
     ["ﻻرا", "لارا", "the lam-alef ligature"],
+    // Removing the space leaves two letter parts that Unicode joins into one
+    // syllable.
+    ["ᄀ ᅡ", "가", "letters joined once a space is removed"],
   ])("%s and %s are the same name (%s)", (first, second) => {
     expect(studentNameKey(first)).toBe(studentNameKey(second));
   });

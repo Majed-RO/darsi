@@ -81,20 +81,26 @@ export function parseStudentName(typed: string): ParsedStudentName {
  * empty (only spaces or marks, for example) isn't a name.
  */
 export function studentNameKey(name: string): string {
-  return toWesternDigits(
-    name
-      // Removed first, as in cleanStudentName, so that a name and its cleaned
-      // form are normalized alike.
-      .replace(INVISIBLE, "")
-      // Arabic presentation forms (from a pasted PDF, for example) become
-      // plain letters, and a letter typed with a separate hamza or madda
-      // becomes one character.
+  return (
+    toWesternDigits(
+      name
+        // Removed first, as in cleanStudentName, so that a name and its cleaned
+        // form are normalized alike.
+        .replace(INVISIBLE, "")
+        // Arabic presentation forms (from a pasted PDF, for example) become
+        // plain letters, and a letter typed with a separate hamza or madda
+        // becomes one character.
+        .normalize("NFKC")
+        .toLowerCase()
+        .replace(MARKS, "")
+        .replace(TATWEEL, "")
+        .replace(SPACES, "")
+        .replace(PUNCTUATION, "")
+        .replace(LETTERS, (letter) => SAME_LETTER[letter] ?? letter),
+    )
+      // Removing a space or a mark can leave two characters side by side that
+      // Unicode joins into one (the parts of a Korean syllable, for example), so
+      // the key is normalized again; otherwise "ᄀ ᅡ" and "가" would differ.
       .normalize("NFKC")
-      .toLowerCase()
-      .replace(MARKS, "")
-      .replace(TATWEEL, "")
-      .replace(SPACES, "")
-      .replace(PUNCTUATION, "")
-      .replace(LETTERS, (letter) => SAME_LETTER[letter] ?? letter),
   );
 }
