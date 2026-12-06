@@ -7,7 +7,7 @@ import { parseStudentName } from "@/domain/student-name";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
 import { isUniqueViolation } from "@/server/db-errors";
-import { hashPin } from "@/server/pin-hash";
+import { hashPin, verifyPin } from "@/server/pin-hash";
 
 // The students of a teacher's classes. Like every use case, these work only
 // inside the signed-in teacher's workspace (ADR 006): a class or student
@@ -18,6 +18,9 @@ import { hashPin } from "@/server/pin-hash";
 
 /** How many new codes `addStudent` tries before it gives up. */
 const CODE_ATTEMPTS = 5;
+
+/** How many new PINs `resetStudentPin` draws before it gives up. */
+const PIN_ATTEMPTS = 5;
 
 /** The randomness codes and PINs come from; tests pass a fixed one. */
 type Options = { random?: RandomInt };
@@ -153,21 +156,34 @@ export async function getStudent(
  * must replace at the next sign-in. It also clears the lockout and forgets
  * the replaced temporary PIN, so typing that one is now just a wrong PIN. The
  * code doesn't change.
+ *
+ * The new PIN is never one of the student's two old ones: not the PIN the
+ * student chose, which the teacher must never see, and not the temporary PIN
+ * the student replaced, whose old slip would otherwise work again.
  */
 export async function resetStudentPin(
   teacher: Teacher,
   studentId: string,
   { random = secureRandom }: Options = {},
 ): Promise<ResetStudentPinResult> {
+  const inWorkspace = {
+    id: studentId,
+    class: { workspaceId: teacher.workspaceId },
+  };
   const found = await db.student.findFirst({
-    where: { id: studentId, class: { workspaceId: teacher.workspaceId } },
-    select: { id: true },
+    where: inWorkspace,
+    select: { ...SUMMARY, pinHash: true, replacedTempPinHash: true },
   });
   if (!found) return { ok: false, reason: "student-not-found" };
 
-  const temporaryPin = newTemporaryPin(random);
-  const student = await db.student.update({
-    where: { id: found.id },
+  const oldHashes = [found.pinHash, found.replacedTempPinHash].filter(
+    (hash) => hash !== null,
+  );
+  const temporaryPin = await newPinUnlike(oldHashes, random);
+  // Only if the student is still there: another request may have deleted
+  // them since they were read, and that's "not found", not an error.
+  const { count } = await db.student.updateMany({
+    where: inWorkspace,
     data: {
       pinHash: await hashPin(temporaryPin),
       pinIsTemporary: true,
@@ -175,9 +191,9 @@ export async function resetStudentPin(
       failedPinAttempts: 0,
       lockedUntil: null,
     },
-    select: SUMMARY,
   });
-  return { ok: true, slip: toSlip(student, temporaryPin) };
+  if (count === 0) return { ok: false, reason: "student-not-found" };
+  return { ok: true, slip: toSlip(found, temporaryPin) };
 }
 
 /**
@@ -195,6 +211,24 @@ export async function deleteStudent(
   return count === 0
     ? { ok: false, reason: "student-not-found" }
     : { ok: true };
+}
+
+/**
+ * A new temporary PIN that none of `oldHashes` was made from. With 10,000
+ * PINs, a clash is rare, and 5 in a row means the random source is broken.
+ */
+async function newPinUnlike(
+  oldHashes: readonly string[],
+  random: RandomInt,
+): Promise<string> {
+  for (let attempt = 0; attempt < PIN_ATTEMPTS; attempt++) {
+    const pin = newTemporaryPin(random);
+    const matches = await Promise.all(
+      oldHashes.map((hash) => verifyPin(pin, hash)),
+    );
+    if (!matches.includes(true)) return pin;
+  }
+  throw new Error(`No new temporary PIN after ${PIN_ATTEMPTS} attempts`);
 }
 
 function toSlip(student: StudentSummary, temporaryPin: string): Slip {

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { RandomInt } from "@/domain/random";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
-import { verifyPin } from "@/server/pin-hash";
+import { hashPin, verifyPin } from "@/server/pin-hash";
 import { makeClass, makeStudent, makeWorkspace } from "@/test/factories";
 
 import {
@@ -15,16 +15,49 @@ import {
 } from "./students";
 
 /**
- * A fixed random source: `pin` for every PIN (a draw below 10,000), and the
- * `codes` in turn for sign-in codes.
+ * A fixed random source for PINs (draws below 10,000) and sign-in codes.
+ * `pins` is one PIN for every draw, or a list given in turn; the `codes` are
+ * given in turn.
  */
-function fixedRandom(pin: number, ...codes: number[]): RandomInt {
+function fixedRandom(
+  pins: number | readonly number[],
+  ...codes: number[]
+): RandomInt {
+  const pinQueue = typeof pins === "number" ? undefined : [...pins];
   return (max) => {
-    if (max === 10_000) return pin;
-    const code = codes.shift();
-    if (code === undefined) throw new Error("No code left");
-    return code;
+    if (max !== 10_000) return next(codes);
+    return pinQueue ? next(pinQueue) : (pins as number);
   };
+}
+
+function next(queue: number[]): number {
+  const value = queue.shift();
+  if (value === undefined) throw new Error("No random value left");
+  return value;
+}
+
+/** A student whose PIN is their own, as after their first sign-in. */
+async function studentWithOwnPin(
+  teacher: Teacher,
+  classId: string,
+  pins: { temporary: number; own: string },
+): Promise<string> {
+  const added = await addStudent(teacher, classId, "ليلى", {
+    random: fixedRandom(pins.temporary, 48_291_735),
+  });
+  if (!added.ok) throw new Error("not added");
+  const student = await db.student.findUniqueOrThrow({
+    where: { id: added.slip.studentId },
+  });
+  await db.student.update({
+    where: { id: student.id },
+    data: {
+      pinIsTemporary: false,
+      replacedTempPinHash: student.pinHash,
+      pinHash: await hashPin(pins.own),
+    },
+  });
+  return student.id;
 }
 
 async function teacherWithClass(): Promise<{
@@ -221,37 +254,33 @@ describe("getStudent", () => {
 describe("resetStudentPin", () => {
   it("gives a new temporary PIN, clears the lockout and keeps the code", async () => {
     const { teacher, classId } = await teacherWithClass();
-    const added = await addStudent(teacher, classId, "ليلى", {
-      random: fixedRandom(1111, 48_291_735),
+    const id = await studentWithOwnPin(teacher, classId, {
+      temporary: 1111,
+      own: "2222",
     });
-    if (!added.ok) throw new Error("not added");
-    // As after the student chose a PIN and then got locked out.
+    // Then locked out.
     await db.student.update({
-      where: { id: added.slip.studentId },
+      where: { id },
       data: {
-        pinIsTemporary: false,
-        replacedTempPinHash: "not-a-real-pin-hash",
         failedPinAttempts: 5,
         lockedUntil: new Date("2026-12-06T12:00:00Z"),
       },
     });
 
-    const result = await resetStudentPin(teacher, added.slip.studentId, {
-      random: fixedRandom(2222),
+    const result = await resetStudentPin(teacher, id, {
+      random: fixedRandom(3333),
     });
 
     expect(result).toEqual({
       ok: true,
       slip: {
-        studentId: added.slip.studentId,
+        studentId: id,
         displayName: "ليلى",
         signInCode: "48291735",
-        temporaryPin: "2222",
+        temporaryPin: "3333",
       },
     });
-    const stored = await db.student.findUniqueOrThrow({
-      where: { id: added.slip.studentId },
-    });
+    const stored = await db.student.findUniqueOrThrow({ where: { id } });
     expect(stored).toMatchObject({
       signInCode: "48291735",
       pinIsTemporary: true,
@@ -259,8 +288,40 @@ describe("resetStudentPin", () => {
       failedPinAttempts: 0,
       lockedUntil: null,
     });
-    expect(await verifyPin("2222", stored.pinHash)).toBe(true);
-    expect(await verifyPin("1111", stored.pinHash)).toBe(false);
+    expect(await verifyPin("3333", stored.pinHash)).toBe(true);
+    expect(await verifyPin("2222", stored.pinHash)).toBe(false);
+  });
+
+  it("never gives the student's own PIN or the temporary PIN they replaced", async () => {
+    const { teacher, classId } = await teacherWithClass();
+    const id = await studentWithOwnPin(teacher, classId, {
+      temporary: 1111,
+      own: "2222",
+    });
+
+    const result = await resetStudentPin(teacher, id, {
+      random: fixedRandom([1111, 2222, 3333]),
+    });
+
+    expect(result).toMatchObject({ ok: true, slip: { temporaryPin: "3333" } });
+  });
+
+  it("gives up after 5 PINs that are all old ones", async () => {
+    const { teacher, classId } = await teacherWithClass();
+    const id = await studentWithOwnPin(teacher, classId, {
+      temporary: 1111,
+      own: "2222",
+    });
+    const before = await db.student.findUniqueOrThrow({ where: { id } });
+
+    await expect(
+      resetStudentPin(teacher, id, {
+        random: fixedRandom([2222, 1111, 2222, 1111, 2222]),
+      }),
+    ).rejects.toThrow("No new temporary PIN after 5 attempts");
+    expect(await db.student.findUniqueOrThrow({ where: { id } })).toEqual(
+      before,
+    );
   });
 
   it("refuses a student who doesn't exist", async () => {
