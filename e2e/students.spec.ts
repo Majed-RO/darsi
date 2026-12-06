@@ -86,6 +86,13 @@ test("a teacher adds students and gets each one's slip once", async ({
   await expect(nameField).toHaveAttribute("aria-invalid", "true");
   await expectNoSeriousA11yProblems(page);
 
+  // Editing the name clears the refusal, which was about the name before.
+  await nameField.fill("ليلى م");
+  await expect(page.locator("#student-name-error")).toBeHidden();
+  await expect(nameField).not.toHaveAttribute("aria-invalid");
+  await expect(page.getByText(text.nameHint)).toBeVisible();
+
+  // The next refusal shows again.
   await addStudent(page, "  ");
   await expect(page.getByText(text.errors["name-empty"])).toBeVisible();
 
@@ -147,6 +154,31 @@ test("a teacher resets a student's PIN, then deletes the student", async ({
   await expect(
     page.getByRole("button", { name: studentText.reset }),
   ).toBeVisible();
+
+  // A reset still running when the teacher leaves never shows its slip
+  // later: its answer arrives while Next.js keeps the page hidden. The
+  // request is held back, so the teacher leaves before it's answered.
+  await page.route(studentUrl, async (route) => {
+    if (route.request().method() === "POST") {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    await route.continue();
+  });
+  const answer = page.waitForResponse(
+    (response) => response.request().method() === "POST",
+  );
+  await page.getByRole("button", { name: studentText.reset }).click();
+  await page.getByRole("button", { name: studentText.resetYes }).click();
+  await page.getByRole("link", { name: studentText.back }).click();
+  await expect(page).toHaveURL(classUrl);
+  await answer;
+  await page.unroute(studentUrl);
+  await page.goBack();
+  await expect(page).toHaveURL(studentUrl);
+  await expect(
+    page.getByRole("button", { name: studentText.reset }),
+  ).toBeVisible();
+  await expect(page.getByRole("region", { name: slipText.title })).toBeHidden();
 
   // Confirmed, it gives a new slip with the same code.
   await page.getByRole("button", { name: studentText.reset }).click();

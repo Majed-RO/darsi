@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 
 import { ar } from "@/messages/ar";
 import { Button } from "@/ui/button";
@@ -35,10 +35,14 @@ export function AddStudentForm({
     EMPTY_ADD_STUDENT_FORM,
   );
   const [slip, done] = useSlipOnce(state.slip);
+  // The answer the teacher has edited the name since: its refusal was about
+  // the name before the edit, so it's no longer shown. Every answer is a new
+  // object, so the next refusal shows again.
+  const [editedAnswer, setEditedAnswer] = useState<AddStudentFormState>();
 
   if (slip) return <StudentSlip slip={slip} onDone={done} />;
 
-  const error = state.error;
+  const error = editedAnswer === state ? undefined : state.error;
   return (
     <form action={formAction} noValidate className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
@@ -52,6 +56,7 @@ export function AddStudentForm({
           // React resets a form after its action; this puts back what was
           // typed when the server refused it.
           defaultValue={state.name}
+          onChange={() => setEditedAnswer(state)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "student-name-error" : "student-name-hint"}
         />
