@@ -1,6 +1,7 @@
 // Factories for integration tests: each makes exactly the rows a test needs,
 // with synthetic data only. Tables are emptied before every test
 // (test/db/worker-setup.ts), so nothing is shared between tests.
+import { studentNameKey } from "@/domain/student-name";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
 
@@ -80,5 +81,37 @@ export async function makeSubject(
       position: overrides.position ?? 0,
     },
     select: { id: true },
+  });
+}
+
+/**
+ * A student in a class, with a synthetic name, a sign-in code no other test
+ * row uses and a placeholder PIN hash (no PIN matches it). The name key is
+ * computed from the name, as the use case does, unless a test gives one.
+ */
+export async function makeStudent(
+  classId: string,
+  overrides: {
+    displayName?: string;
+    nameKey?: string;
+    signInCode?: string;
+    pinHash?: string;
+    failedPinAttempts?: number;
+    createdAt?: Date;
+  } = {},
+): Promise<{ id: string; displayName: string; signInCode: string }> {
+  const n = ++sequence;
+  const displayName = overrides.displayName ?? `Student ${n}`;
+  return db.student.create({
+    data: {
+      classId,
+      displayName,
+      nameKey: overrides.nameKey ?? studentNameKey(displayName),
+      signInCode: overrides.signInCode ?? String(n).padStart(8, "0"),
+      pinHash: overrides.pinHash ?? "not-a-real-pin-hash",
+      failedPinAttempts: overrides.failedPinAttempts,
+      createdAt: overrides.createdAt,
+    },
+    select: { id: true, displayName: true, signInCode: true },
   });
 }

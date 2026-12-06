@@ -62,6 +62,7 @@ model Class {
   createdAt   DateTime  @default(now())
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   subjects    Subject[]
+  students    Student[]
 
   @@index([workspaceId])
 }
@@ -84,4 +85,36 @@ model Subject {
 
   @@unique([classId, contentSubject])
   @@index([teacherId])
+}
+
+// A student in a class: a first name only, a personal sign-in code and a PIN.
+// A child in two classes has one record in each. Deleting a student deletes
+// everything of theirs: every table that holds a student's data references
+// the student with a cascade. The migration adds checks Prisma can't express.
+model Student {
+  id                  String    @id @default(cuid(2))
+  classId             String
+  // The name as shown: the teacher's spelling, cleaned up
+  // (domain/student-name.ts).
+  displayName         String
+  // The name in the form names are compared in (أحمد and احمد give the same
+  // key), so a class can't have the same name twice. Never empty.
+  nameKey             String
+  // 8 Western digits, unique across Darsi, never changed
+  // (domain/sign-in-code.ts).
+  signInCode          String    @unique
+  // Only hashes are stored, never a PIN. A new student's PIN, and a PIN
+  // after a reset, is temporary until the student chooses their own.
+  pinHash             String
+  pinIsTemporary      Boolean   @default(true)
+  // The temporary PIN the student replaced, so that typing it again can be
+  // told apart from a wrong PIN. A reset clears it.
+  replacedTempPinHash String?
+  failedPinAttempts   Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
+  class               Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+
+  // Also serves queries by class, since classId comes first.
+  @@unique([classId, nameKey])
 }
