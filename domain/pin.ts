@@ -40,8 +40,9 @@ export function isPin(value: string): boolean {
 }
 
 /**
- * A typed PIN as checked, or `undefined` if it isn't one. Digits can be in any
- * script, with spaces anywhere: "١ ٢ ٣ ٤" gives "1234".
+ * A typed PIN as checked, or `undefined` if it isn't one. Digits can be in
+ * any of the three scripts phones type here (Western, Arabic-Indic, Persian;
+ * domain/digits.ts), with spaces anywhere: "١ ٢ ٣ ٤" gives "1234".
  */
 export function parsePin(typed: string): string | undefined {
   const pin = toWesternDigits(typed.replace(SEPARATORS, ""));

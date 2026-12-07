@@ -77,19 +77,52 @@ const DATABASE_NAME = "darsi";
 // Raise it, with a step in `upgrade`, whenever the stores change.
 const VERSION = 2;
 
-/** Opens a new connection to the store, creating it on first use. */
+/**
+ * The store can't be upgraded now: another tab, or the installed app, still
+ * has an older version of Darsi open, which holds the store at its version.
+ * The student must close it (pages made before version 2 don't let go).
+ */
+export class StoreBlockedError extends Error {
+  constructor() {
+    super("The store is open at an older version in another page");
+    this.name = "StoreBlockedError";
+  }
+}
+
+/**
+ * Opens a new connection to the store, creating or upgrading it on first use.
+ * Rejects with `StoreBlockedError` instead of waiting while another page
+ * holds an older version; the upgrade still happens once that page closes.
+ */
 export function openStore(): Promise<Store> {
-  return openDB<DarsiDB>(DATABASE_NAME, VERSION, {
-    upgrade(db, oldVersion) {
-      if (oldVersion < 1) {
-        const attempts = db.createObjectStore("attempts", { keyPath: "id" });
-        attempts.createIndex("by-student-status", ["studentId", "status"]);
-        db.createObjectStore("device");
-      }
-      if (oldVersion < 2) {
-        db.createObjectStore("students", { keyPath: "id" });
-      }
-    },
+  return new Promise((resolve, reject) => {
+    let blocked = false;
+    openDB<DarsiDB>(DATABASE_NAME, VERSION, {
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          const attempts = db.createObjectStore("attempts", { keyPath: "id" });
+          attempts.createIndex("by-student-status", ["studentId", "status"]);
+          db.createObjectStore("device");
+        }
+        if (oldVersion < 2) {
+          db.createObjectStore("students", { keyPath: "id" });
+        }
+      },
+      blocked() {
+        blocked = true;
+        reject(new StoreBlockedError());
+      },
+      // A newer version of Darsi, in another page, wants to upgrade the
+      // store: let go of it. This page's code is now out of date, so its
+      // reads fail until it's reloaded.
+      blocking(_currentVersion, _blockedVersion, event) {
+        (event.target as IDBDatabase).close();
+      },
+    }).then((store) => {
+      // Opened after all, once the other page closed: nobody waits for it.
+      if (blocked) store.close();
+      else resolve(store);
+    }, reject);
   });
 }
 

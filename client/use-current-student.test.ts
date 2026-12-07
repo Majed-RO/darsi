@@ -13,6 +13,7 @@ import {
 } from "./store";
 import {
   type CurrentStudent,
+  UNREADABLE,
   watchCurrentStudent,
 } from "./use-current-student";
 
@@ -86,10 +87,11 @@ describe("watchCurrentStudent", () => {
     expect(show).toHaveBeenCalledTimes(1);
   });
 
-  it("shows unknown when the store can't be read", async () => {
+  it("says so when the store can't be read, apart from still reading", async () => {
     const show = vi.fn<(student: CurrentStudent) => void>();
     stop = watchCurrentStudent(show, () => Promise.reject(new Error("no")));
 
-    await vi.waitFor(() => expect(show).toHaveBeenLastCalledWith(undefined));
+    await vi.waitFor(() => expect(show).toHaveBeenLastCalledWith(UNREADABLE));
+    expect(show).not.toHaveBeenCalledWith(undefined);
   });
 });

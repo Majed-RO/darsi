@@ -14,6 +14,7 @@ import {
   openStore,
   rememberSignIn,
   setCurrentStudent,
+  StoreBlockedError,
   storedStudents,
   waitingAnswers,
   type AttemptRecord,
@@ -263,6 +264,35 @@ describe("a phone that had version 1 of the store", () => {
     expect(await waitingAnswers(store, AHMAD)).toEqual([first]);
     expect(await currentStudentId(store)).toBe(AHMAD);
     expect(await storedStudents(store)).toEqual([]);
+  });
+
+  it("isn't waited for while a page of that version keeps it open", async () => {
+    store.close();
+    globalThis.indexedDB = new IDBFactory();
+    // Like the pages before version 2: no handler lets go of the store.
+    const v1 = await openDB("darsi", 1, {
+      upgrade(db) {
+        db.createObjectStore("attempts", { keyPath: "id" });
+        db.createObjectStore("device");
+      },
+    });
+
+    await expect(openStore()).rejects.toThrow(StoreBlockedError);
+
+    // Once that page closes, the upgrade happens and the store opens.
+    v1.close();
+    store = await openStore();
+    expect(store.version).toBe(2);
+  });
+});
+
+describe("a newer version of the store, in another page", () => {
+  it("gets the store: this page lets go of it", async () => {
+    const newer = await openDB("darsi", store.version + 1);
+
+    expect(newer.version).toBe(store.version + 1);
+    newer.close();
+    await expect(currentStudentId(store)).rejects.toThrow();
   });
 });
 

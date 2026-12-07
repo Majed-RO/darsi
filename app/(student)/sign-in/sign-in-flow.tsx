@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
+import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
 import {
   countWaiting,
@@ -9,6 +10,7 @@ import {
   getStore,
   rememberSignIn,
   setCurrentStudent,
+  StoreBlockedError,
   storedStudents,
   type StoredStudent,
 } from "@/client/store";
@@ -49,12 +51,32 @@ import {
 // It leaves for the practice app with a full page load, not the router's
 // navigation: Next.js would keep this page hidden in memory, with the PINs
 // just typed, and bring it back as it was on the next visit.
+//
+// What signs a student in or out, on the server and on the phone, runs in
+// one tab at a time, so the phone's current student is always the server's.
 
 const text = ar.studentSignIn;
+
+const SIGN_IN_LOCK = "darsi-sign-in";
 
 /** Opens the practice app as a new page (see above). */
 function openPractice() {
   window.location.replace(PRACTICE_HOME);
+}
+
+/** Which message a failure gets: an older Darsi holding the store, or any other. */
+function failure(error: unknown): "blocked" | "failed" {
+  return error instanceof StoreBlockedError ? "blocked" : "failed";
+}
+
+/** The code in the slip's link ("#48291735"), if the address has one. */
+function codeInHash(hash: string): string | undefined {
+  try {
+    return parseSignInCode(decodeURIComponent(hash.slice(1)));
+  } catch {
+    // A broken address ("#%"): there's no code in it.
+    return undefined;
+  }
 }
 
 /** A student on the phone's list, as shown. */
@@ -67,12 +89,12 @@ type ListedStudent = StoredStudent & {
 type PinMessage =
   | { kind: "wrong"; triesLeft: number | undefined }
   | { kind: "locked"; minutesLeft: number }
-  | { kind: "failed" };
+  | { kind: "failed" | "blocked" };
 
 type Step =
   | { kind: "starting" }
   | { kind: "students" }
-  | { kind: "code"; error?: "unknown" | "failed" }
+  | { kind: "code"; error?: "unknown" | "failed" | "blocked" }
   | { kind: "pin"; code: string; displayName: string; message?: PinMessage }
   | {
       kind: "choose";
@@ -111,6 +133,23 @@ export function SignInFlow() {
     });
   }
 
+  /** Checks a PIN on the server, then shows the answer (one tab at a time). */
+  function checkPin(
+    ask: () => Promise<SignInAnswer | ChoosePinAnswer>,
+    student: Student,
+    pin: string,
+    temporaryPin: string,
+    failed: () => void,
+  ) {
+    run(
+      () =>
+        oneTabAtATime(SIGN_IN_LOCK, async () =>
+          answered(await ask(), student, pin, temporaryPin),
+        ),
+      failed,
+    );
+  }
+
   async function lookUp(code: string): Promise<Step> {
     const found = await lookUpCodeAction(code);
     return found.status === "found"
@@ -131,7 +170,7 @@ export function SignInFlow() {
     started.current = true;
 
     const url = new URL(window.location.href);
-    const code = parseSignInCode(decodeURIComponent(url.hash.slice(1)));
+    const code = codeInHash(url.hash);
     const switching = url.searchParams.has("switch");
     if (url.hash || switching) {
       // The code stays out of the browser's history.
@@ -141,34 +180,65 @@ export function SignInFlow() {
     async function begin(): Promise<Step | undefined> {
       if (code !== undefined) return lookUp(code);
       const store = await getStore();
-      if (switching) {
-        await setCurrentStudent(store, undefined);
-      } else if ((await currentStudentId(store)) !== undefined) {
+      const signedOut = await oneTabAtATime(SIGN_IN_LOCK, async () => {
+        if (!switching && (await currentStudentId(store)) !== undefined) {
+          return false;
+        }
+        // Nobody is signed in on this phone now, so nobody is on the server.
+        // The server first: if it can't be reached, the phone keeps its
+        // student, and the practice app still shows who is signed in.
+        await endSessionAction();
+        if (switching) await setCurrentStudent(store, undefined);
+        return true;
+      });
+      if (!signedOut) {
         openPractice();
         return undefined;
       }
-      // Nobody is signed in on this phone now, so nobody is on the server.
-      await endSessionAction();
       return list();
     }
 
     begin().then(
       (next) => next && show(next),
-      () => show({ kind: "code", error: code ? "failed" : undefined }),
+      (error: unknown) => {
+        const reason = failure(error);
+        show({
+          kind: "code",
+          // Without a code or a switch, a lost connection here costs nothing
+          // yet: the code screen still works.
+          error: reason === "blocked" || code || switching ? reason : undefined,
+        });
+      },
     );
     // Runs once: the page reads its address only when it opens.
   }, []);
 
-  /** Saves the student on the phone, then opens the practice app. */
-  async function finish(student: SignedInStudent, pin: string) {
-    await rememberSignIn(await getStore(), {
-      id: student.studentId,
-      signInCode: student.signInCode,
-      displayName: student.displayName,
-      className: student.className,
-      pinLockHash: await hashPinForLock(pin),
-      signedInAt: new Date().toISOString(),
-    });
+  /**
+   * Saves the student on the phone, then opens the practice app. If the phone
+   * can't save them, the PIN screen asks again: the PIN just typed is now
+   * the student's PIN, even when it replaced the temporary one.
+   */
+  async function finish(
+    signedIn: SignedInStudent,
+    pin: string,
+    student: Student,
+  ) {
+    try {
+      await rememberSignIn(await getStore(), {
+        id: signedIn.studentId,
+        signInCode: signedIn.signInCode,
+        displayName: signedIn.displayName,
+        className: signedIn.className,
+        pinLockHash: await hashPinForLock(pin),
+        signedInAt: new Date().toISOString(),
+      });
+    } catch (error) {
+      return show({
+        kind: "pin",
+        ...student,
+        message: { kind: failure(error) },
+      });
+    }
     openPractice();
   }
 
@@ -181,7 +251,7 @@ export function SignInFlow() {
   ) {
     switch (answer.status) {
       case "signed-in":
-        return finish(answer.student, pin);
+        return finish(answer.student, pin, student);
       case "choose-pin":
         return show({ kind: "choose", ...student, temporaryPin });
       case "new-pin-refused":
@@ -253,7 +323,9 @@ export function SignInFlow() {
               ? text.code.unknown
               : step.error === "failed"
                 ? text.failed
-                : undefined
+                : step.error === "blocked"
+                  ? text.blocked
+                  : undefined
           }
           onComplete={(typed) => {
             const code = parseSignInCode(typed);
@@ -281,9 +353,11 @@ export function SignInFlow() {
           pending={pending}
           error={step.message && <PinMessageText message={step.message} />}
           onComplete={(pin) =>
-            run(
-              async () =>
-                answered(await signInAction(step.code, pin), student, pin, pin),
+            checkPin(
+              () => signInAction(step.code, pin),
+              student,
+              pin,
+              pin,
               () => show({ ...step, message: { kind: "failed" } }),
             )
           }
@@ -324,17 +398,17 @@ export function SignInFlow() {
             if (pin !== step.first) {
               return show({ ...step, first: undefined, error: "mismatch" });
             }
-            run(
-              async () =>
-                answered(
-                  await choosePinAction(step.code, step.temporaryPin, pin),
-                  student,
-                  pin,
-                  step.temporaryPin,
-                ),
+            checkPin(
+              () => choosePinAction(step.code, step.temporaryPin, pin),
+              student,
+              pin,
+              step.temporaryPin,
+              // The server wasn't reached, so the temporary PIN still works.
               () => show({ ...step, first: undefined, error: "failed" }),
             );
           }}
+          back={backToStart}
+          backLabel={text.pin.notYou}
         />
       );
     }
@@ -497,6 +571,8 @@ function PinMessageText({ message }: { message: PinMessage }) {
   switch (message.kind) {
     case "failed":
       return text.failed;
+    case "blocked":
+      return text.blocked;
     case "wrong":
       return (
         <span className="inline-flex flex-wrap gap-1">

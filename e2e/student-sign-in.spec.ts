@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { toArabicIndicDigits } from "@/domain/digits";
+import { isEasyPin } from "@/domain/pin";
 import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
@@ -95,12 +96,19 @@ test("a student opens the slip's link, signs in with the temporary PIN and choos
   await expect(
     page.getByRole("heading", { name: text.choose.heading }),
   ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: text.pin.notYou }),
+  ).toBeVisible();
   await expectNoSeriousA11yProblems(page);
   const errors = text.choose.errors;
   await tap(page, "1234");
   await expect(message(page)).toHaveText(errors.easy);
+  // An easy PIN is refused before it's compared with the temporary one, and
+  // the slip's PIN is itself an easy one in 24 draws out of 10,000.
   await tap(page, slip!.pin);
-  await expect(message(page)).toHaveText(errors["same-as-temporary"]);
+  await expect(message(page)).toHaveText(
+    isEasyPin(slip!.pin) ? errors.easy : errors["same-as-temporary"],
+  );
 
   // Typed twice; two different PINs start again.
   const own = ownPin(slip!);
@@ -152,11 +160,13 @@ test("a student types the code on the keypad, or pastes it in Arabic-Indic digit
   const [slip] = await newStudents(page, "سلمى");
   const field = page.getByLabel(text.code.label);
 
-  // A phone that nobody signed in on asks for the code.
-  await page.goto("/sign-in");
+  // A phone that nobody signed in on asks for the code, even from a broken
+  // link.
+  await page.goto("/sign-in#%");
   await expect(
     page.getByRole("heading", { name: text.code.heading }),
   ).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in$/);
   await expectNoSeriousA11yProblems(page);
 
   // An unknown code tells nothing about anyone.

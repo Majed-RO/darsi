@@ -155,6 +155,9 @@ export const ar = {
     title: "دخول الطلاب",
     // Any failure to reach the server: the sign-in pages need a connection.
     failed: "تعذّر الاتصال. تأكّد من اتصالك بالإنترنت وحاول مرة أخرى.",
+    // An older version of Darsi, open in another tab or as the installed
+    // app, keeps the phone's storage from being updated.
+    blocked: "دَرْسي مفتوح في نافذة أخرى أو في التطبيق. أغلقه، ثم حاول مرة أخرى.",
     // Darsi's keypad for codes and PINs.
     keypad: {
       label: "لوحة الأرقام",
@@ -224,6 +227,8 @@ export const ar = {
     student: {
       notYou: "لست أنت؟ بدّل الطالب",
       nobody: "لم يدخل أحد على هذا الجهاز بعد.",
+      // The phone's storage can't be read, so who is signed in isn't known.
+      unreadable: "تعذّرت معرفة الطالب على هذا الجهاز.",
       signIn: "الدخول",
     },
     numberLine: "خط الأعداد",

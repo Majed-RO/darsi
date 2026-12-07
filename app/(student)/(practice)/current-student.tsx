@@ -1,6 +1,6 @@
 "use client";
 
-import { useCurrentStudent } from "@/client/use-current-student";
+import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
 import { ar } from "@/messages/ar";
 
 // Who is practising, always at the top of the practice app, with the way to
@@ -21,10 +21,13 @@ export function CurrentStudent() {
   const text = ar.practice.student;
 
   if (student === undefined) return null;
-  if (student === null) {
+  // Nobody, or not known: the way to sign in is always there.
+  if (student === null || student === UNREADABLE) {
     return (
       <p className="flex flex-wrap items-center gap-x-3 text-sm">
-        <span className="text-muted-foreground">{text.nobody}</span>
+        <span className="text-muted-foreground">
+          {student === null ? text.nobody : text.unreadable}
+        </span>
         <a href={SIGN_IN} className="font-medium underline">
           {text.signIn}
         </a>
