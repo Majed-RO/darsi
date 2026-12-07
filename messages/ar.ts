@@ -179,7 +179,9 @@ export const ar = {
     pin: {
       // Followed by the student's first name: "مرحبًا يا ليلى".
       greeting: "مرحبًا يا",
-      heading: "اكتب رمزك السري",
+      // The page can't tell whether the student still has a temporary PIN:
+      // the code's lookup says nothing about the account.
+      hint: "اكتب رمزك السري. إن كانت هذه أول مرة تدخل فيها، أو أعطاك معلّمك بطاقة دخول جديدة، فاكتب الرمز السري المؤقت المكتوب على البطاقة.",
       label: "الرمز السري",
       notYou: "لست أنت؟",
       wrong: "الرمز السري غير صحيح.",
@@ -203,7 +205,7 @@ export const ar = {
     // The first sign-in, or the first after a reset.
     choose: {
       heading: "اختر رمزًا سريًا خاصًا بك",
-      hint: "لا تخبر به أحدًا. ستكتبه كلّ مرة تفتح فيها دَرْسي.",
+      hint: "تختار رمزك هذه المرة فقط، ولن تختاره من جديد في المرات القادمة. لكن احفظه جيدًا: ستكتبه كلّ مرة تدخل فيها دَرْسي. لا تخبر به أحدًا.",
       label: "الرمز السري الجديد",
       confirmHeading: "اكتب الرمز نفسه مرة أخرى",
       confirmLabel: "تأكيد الرمز السري",

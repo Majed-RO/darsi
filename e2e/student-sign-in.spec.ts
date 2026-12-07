@@ -287,11 +287,13 @@ test("switching student in one tab updates the practice app in another", async (
 test("a phone that names a current student it has no record of opens the sign-in page", async ({
   page,
 }) => {
-  // Like a phone from before the store kept records of students.
+  // Like a phone from before the store kept records of students. The page
+  // has read the store, so it's created, before the test writes to it.
   await page.goto("/practice");
+  const header = page.locator("header");
+  await expect(header.getByText(ar.practice.student.nobody)).toBeVisible();
   await seedWaitingAnswers(page, "student-synthetic-1", 0);
   await page.reload();
-  const header = page.locator("header");
   await expect(header.getByText(ar.practice.student.nobody)).toBeVisible();
 
   // The sign-in page asks for a code instead of sending the phone back.

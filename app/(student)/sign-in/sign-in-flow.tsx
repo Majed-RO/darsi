@@ -352,7 +352,7 @@ export function SignInFlow() {
         <DigitsStep
           key={entry}
           heading={`${text.pin.greeting} ${step.displayName}`}
-          hint={text.pin.heading}
+          hint={text.pin.hint}
           label={text.pin.label}
           length={PIN_LENGTH}
           masked
