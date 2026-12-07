@@ -2,15 +2,18 @@ import type { Metadata } from "next";
 
 import { ar } from "@/messages/ar";
 
+import { SignInFlow } from "./sign-in-flow";
+
 export const metadata: Metadata = { title: ar.studentSignIn.title };
 
-// Student sign-in: server-rendered and online only, never served from the
-// offline cache. A placeholder until student sign-in arrives.
+// Student sign-in: online only, never served from the offline cache. The
+// page itself is static; the steps run in the browser, which reads the code
+// after "#" and the phone's list of students, and asks the server through
+// the page's Server Actions.
 export default function StudentSignIn() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-6">
-      <h1 className="text-2xl font-bold">{ar.studentSignIn.title}</h1>
-      <p className="text-muted-foreground">{ar.common.comingSoon}</p>
+      <SignInFlow />
     </main>
   );
 }

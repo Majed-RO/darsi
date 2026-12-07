@@ -1,3 +1,4 @@
+import { CurrentStudent } from "./current-student";
 import { OfflineSetup } from "./offline-setup";
 import { PracticeStatus } from "./practice-status";
 
@@ -7,7 +8,8 @@ export default function PracticeLayout({ children }: LayoutProps<"/">) {
   return (
     <>
       <OfflineSetup />
-      <header className="mx-auto w-full max-w-md px-6 pt-4">
+      <header className="mx-auto flex w-full max-w-md flex-col gap-1 px-6 pt-4">
+        <CurrentStudent />
         <PracticeStatus />
       </header>
       {children}

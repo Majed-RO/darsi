@@ -5,6 +5,8 @@ export const TEACHER_HOME = "/teacher";
 export const TEACHER_SIGN_IN = "/teacher/sign-in";
 export const TEACHER_NOT_ALLOWED = "/teacher/not-allowed";
 export const STUDENT_SIGN_IN = "/sign-in";
+/** Where a student goes once signed in: the practice app. */
+export const PRACTICE_HOME = "/practice";
 
 /** One of the teacher's classes. */
 export function teacherClassPage(classId: string): string {
