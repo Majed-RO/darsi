@@ -409,7 +409,8 @@ export function SignInFlow() {
               student,
               pin,
               step.temporaryPin,
-              // The server wasn't reached, so the temporary PIN still works.
+              // Typed twice again, the same choice works whether or not the
+              // server stored it before the answer was lost.
               () => show({ ...step, first: undefined, error: "failed" }),
             );
           }}

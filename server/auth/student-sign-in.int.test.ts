@@ -333,6 +333,34 @@ describe("chooseStudentPin", () => {
     expect((await stored(student.id)).pinIsTemporary).toBe(true);
   });
 
+  it("signs the student in when the same choice comes again, its answer lost", async () => {
+    const student = await aStudent({ temporary: TEMPORARY });
+    await chooseStudentPin(CODE, TEMPORARY, OWN);
+    // A wrong PIN since, so the count must start again.
+    await signInStudent(CODE, "9999");
+
+    expect(await chooseStudentPin(CODE, TEMPORARY, OWN)).toMatchObject({
+      status: "signed-in",
+      student: { studentId: student.id },
+    });
+    const after = await stored(student.id);
+    expect(after.failedPinAttempts).toBe(0);
+    expect(await verifyPin(OWN, after.pinHash)).toBe(true);
+    expect(await db.studentSession.count()).toBe(2);
+  });
+
+  it("says a replaced temporary PIN was replaced when the new PIN differs, without counting", async () => {
+    const student = await aStudent({ temporary: TEMPORARY });
+    await chooseStudentPin(CODE, TEMPORARY, OWN);
+
+    expect(await chooseStudentPin(CODE, TEMPORARY, "1357")).toEqual({
+      status: "already-replaced",
+    });
+    const after = await stored(student.id);
+    expect(after.failedPinAttempts).toBe(0);
+    expect(await verifyPin(OWN, after.pinHash)).toBe(true);
+  });
+
   it("refuses when the student already has their own PIN", async () => {
     const student = await aStudent({ own: OWN });
 

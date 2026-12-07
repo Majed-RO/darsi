@@ -111,7 +111,12 @@ export async function signInStudent(
  *
  * Only one request can use a temporary PIN: the replacement happens only if
  * the PIN is still temporary and still this one. Of two requests at the same
- * moment, one gets the session and the other "already-replaced".
+ * moment with different new PINs, one gets the session and the other
+ * "already-replaced".
+ *
+ * The same choice sent again, when the answer to the first was lost on the
+ * way, signs the student in: the temporary PIN was replaced by exactly this
+ * PIN, which signs them in anyway.
  */
 export async function chooseStudentPin(
   typedCode: string,
@@ -128,6 +133,19 @@ export async function chooseStudentPin(
 
   return withLockedStudent(typedCode, async (tx, student) => {
     const refusal = await checkPin(tx, student, temporaryPin, now);
+    if (
+      refusal?.status === "already-replaced" &&
+      (await verifyPin(chosen.pin, student.pinHash))
+    ) {
+      // A right PIN starts the count of wrong ones again (see checkPin).
+      if (student.failedPinAttempts > 0) {
+        await tx.student.update({
+          where: { id: student.id },
+          data: NO_LOCKOUT,
+        });
+      }
+      return signedIn(tx, student, now);
+    }
     if (refusal) return refusal;
     // The student's own PIN typed as the temporary one: there's no
     // temporary PIN left to replace.
