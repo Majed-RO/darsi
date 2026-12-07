@@ -4,7 +4,12 @@ import type { RandomInt } from "@/domain/random";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
 import { hashPin, verifyPin } from "@/server/pin-hash";
-import { makeClass, makeStudent, makeWorkspace } from "@/test/factories";
+import {
+  makeClass,
+  makeStudent,
+  makeStudentSession,
+  makeWorkspace,
+} from "@/test/factories";
 
 import {
   addStudent,
@@ -292,6 +297,31 @@ describe("resetStudentPin", () => {
     expect(await verifyPin("2222", stored.pinHash)).toBe(false);
   });
 
+  it("ends the student's open sessions, and only theirs", async () => {
+    const { teacher, classId } = await teacherWithClass();
+    // A reset compares the new PIN with the old one, so it needs a real hash.
+    const student = await makeStudent(classId, {
+      pinHash: await hashPin("1111"),
+    });
+    const classmate = await makeStudent(classId);
+    const ended = new Date("2026-12-01T08:00:00Z");
+    const now = new Date("2026-12-07T10:00:00Z");
+    const phone = await makeStudentSession(student.id);
+    const tablet = await makeStudentSession(student.id);
+    const old = await makeStudentSession(student.id, { revokedAt: ended });
+    const classmates = await makeStudentSession(classmate.id);
+
+    await resetStudentPin(teacher, student.id, { now });
+
+    const revokedAt = async (id: string) =>
+      (await db.studentSession.findUniqueOrThrow({ where: { id } })).revokedAt;
+    expect(await revokedAt(phone.id)).toEqual(now);
+    expect(await revokedAt(tablet.id)).toEqual(now);
+    // An ended session keeps the time it ended.
+    expect(await revokedAt(old.id)).toEqual(ended);
+    expect(await revokedAt(classmates.id)).toBeNull();
+  });
+
   it("never gives the student's own PIN or the temporary PIN they replaced", async () => {
     const { teacher, classId } = await teacherWithClass();
     const id = await studentWithOwnPin(teacher, classId, {
@@ -346,6 +376,21 @@ describe("deleteStudent", () => {
       { id: classmate.id },
     ]);
     expect(await db.class.count()).toBe(1);
+  });
+
+  it("deletes the student's sessions with them", async () => {
+    const { teacher, classId } = await teacherWithClass();
+    const student = await makeStudent(classId);
+    const classmate = await makeStudent(classId);
+    await makeStudentSession(student.id);
+    await makeStudentSession(student.id, { revokedAt: new Date() });
+    const kept = await makeStudentSession(classmate.id);
+
+    await deleteStudent(teacher, student.id);
+
+    expect(await db.studentSession.findMany({ select: { id: true } })).toEqual([
+      { id: kept.id },
+    ]);
   });
 
   it("refuses a student who doesn't exist, or is already deleted", async () => {

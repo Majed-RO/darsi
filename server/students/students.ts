@@ -153,9 +153,9 @@ export async function getStudent(
 
 /**
  * Gives one of the teacher's students a new temporary PIN, which the student
- * must replace at the next sign-in. It also clears the lockout and forgets
- * the replaced temporary PIN, so typing that one is now just a wrong PIN. The
- * code doesn't change.
+ * must replace at the next sign-in. It also clears the lockout, forgets the
+ * replaced temporary PIN, so typing that one is now just a wrong PIN, and
+ * ends the student's sessions. The code doesn't change.
  *
  * The new PIN is never one of the student's two old ones: not the PIN the
  * student chose, which the teacher must never see, and not the temporary PIN
@@ -164,7 +164,7 @@ export async function getStudent(
 export async function resetStudentPin(
   teacher: Teacher,
   studentId: string,
-  { random = secureRandom }: Options = {},
+  { random = secureRandom, now = new Date() }: Options & { now?: Date } = {},
 ): Promise<ResetStudentPinResult> {
   const inWorkspace = {
     id: studentId,
@@ -180,17 +180,29 @@ export async function resetStudentPin(
     (hash) => hash !== null,
   );
   const temporaryPin = await newPinUnlike(oldHashes, random);
-  // Only if the student is still there: another request may have deleted
-  // them since they were read, and that's "not found", not an error.
-  const { count } = await db.student.updateMany({
-    where: inWorkspace,
-    data: {
-      pinHash: await hashPin(temporaryPin),
-      pinIsTemporary: true,
-      replacedTempPinHash: null,
-      failedPinAttempts: 0,
-      lockedUntil: null,
-    },
+  const pinHash = await hashPin(temporaryPin);
+  const count = await db.$transaction(async (tx) => {
+    // Only if the student is still there: another request may have deleted
+    // them since they were read, and that's "not found", not an error.
+    const { count } = await tx.student.updateMany({
+      where: inWorkspace,
+      data: {
+        pinHash,
+        pinIsTemporary: true,
+        replacedTempPinHash: null,
+        failedPinAttempts: 0,
+        lockedUntil: null,
+      },
+    });
+    // The student is signed out on every phone: the next sign-in needs the
+    // new temporary PIN.
+    if (count > 0) {
+      await tx.studentSession.updateMany({
+        where: { studentId: found.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+    }
+    return count;
   });
   if (count === 0) return { ok: false, reason: "student-not-found" };
   return { ok: true, slip: toSlip(found, temporaryPin) };
