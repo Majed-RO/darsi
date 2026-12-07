@@ -1,6 +1,6 @@
 # ADR 013: Limited offline: the service worker and the phone-side store
 
-- **Status:** Accepted
+- **Status:** Accepted; for changes made in another tab, superseded by [ADR 005](005-student-sign-in.md)
 - **Date:** 2026-12-04
 
 ## Context
