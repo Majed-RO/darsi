@@ -283,3 +283,21 @@ test("switching student in one tab updates the practice app in another", async (
   await expect(currentStudent(other, "هدى")).toBeVisible();
   await expect(status).toHaveText(ar.sync.allSent);
 });
+
+test("a phone that names a current student it has no record of opens the sign-in page", async ({
+  page,
+}) => {
+  // Like a phone from before the store kept records of students.
+  await page.goto("/practice");
+  await seedWaitingAnswers(page, "student-synthetic-1", 0);
+  await page.reload();
+  const header = page.locator("header");
+  await expect(header.getByText(ar.practice.student.nobody)).toBeVisible();
+
+  // The sign-in page asks for a code instead of sending the phone back.
+  await header.getByRole("link", { name: ar.practice.student.signIn }).click();
+  await expect(
+    page.getByRole("heading", { name: text.code.heading }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/sign-in$/);
+});

@@ -6,6 +6,7 @@ import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
 import {
   countWaiting,
+  currentStudent,
   currentStudentId,
   getStore,
   rememberSignIn,
@@ -181,14 +182,19 @@ export function SignInFlow() {
       if (code !== undefined) return lookUp(code);
       const store = await getStore();
       const signedOut = await oneTabAtATime(SIGN_IN_LOCK, async () => {
-        if (!switching && (await currentStudentId(store)) !== undefined) {
+        if (!switching && (await currentStudent(store)) !== undefined) {
           return false;
         }
         // Nobody is signed in on this phone now, so nobody is on the server.
         // The server first: if it can't be reached, the phone keeps its
         // student, and the practice app still shows who is signed in.
         await endSessionAction();
-        if (switching) await setCurrentStudent(store, undefined);
+        // Also forgets a current student the phone has no record of (one
+        // set before the phone kept records), which the practice app shows
+        // as nobody.
+        if ((await currentStudentId(store)) !== undefined) {
+          await setCurrentStudent(store, undefined);
+        }
         return true;
       });
       if (!signedOut) {

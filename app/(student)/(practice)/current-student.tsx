@@ -21,14 +21,19 @@ export function CurrentStudent() {
   const text = ar.practice.student;
 
   if (student === undefined) return null;
-  // Nobody, or not known: the way to sign in is always there.
+  // Nobody, or not known: the way to sign in is always there. When the
+  // student isn't known, it signs out whoever the phone may still name, so
+  // the sign-in page can't send the student straight back here.
   if (student === null || student === UNREADABLE) {
     return (
       <p className="flex flex-wrap items-center gap-x-3 text-sm">
         <span className="text-muted-foreground">
           {student === null ? text.nobody : text.unreadable}
         </span>
-        <a href={SIGN_IN} className="font-medium underline">
+        <a
+          href={student === null ? SIGN_IN : SWITCH_STUDENT}
+          className="font-medium underline"
+        >
           {text.signIn}
         </a>
       </p>
