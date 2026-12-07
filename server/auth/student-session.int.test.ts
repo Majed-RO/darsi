@@ -105,6 +105,8 @@ describe("endStudentSession", () => {
 });
 
 // The checks the migration adds by hand, tested by writing rows directly.
+// Every row gives its own `createdAt`: the database's default is the time of
+// the run, which would be after LATER from that day on.
 describe("StudentSession", () => {
   it("refuses a token hash that isn't a SHA-256 hash in hex", async () => {
     const student = await aStudent();
@@ -112,7 +114,12 @@ describe("StudentSession", () => {
     for (const tokenHash of [newSessionToken(), "ABC", "a".repeat(63)]) {
       await expect(
         db.studentSession.create({
-          data: { studentId: student.id, tokenHash, expiresAt: LATER },
+          data: {
+            studentId: student.id,
+            tokenHash,
+            createdAt: NOW,
+            expiresAt: LATER,
+          },
         }),
       ).rejects.toThrow(/StudentSession_tokenHash_check/);
     }
@@ -137,7 +144,12 @@ describe("StudentSession", () => {
   it("has a token hash no other session has", async () => {
     const student = await aStudent();
     const tokenHash = hashSessionToken(newSessionToken());
-    const data = { studentId: student.id, tokenHash, expiresAt: LATER };
+    const data = {
+      studentId: student.id,
+      tokenHash,
+      createdAt: NOW,
+      expiresAt: LATER,
+    };
     await db.studentSession.create({ data });
 
     const error = await db.studentSession.create({ data }).catch((e) => e);
