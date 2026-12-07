@@ -46,7 +46,8 @@ export function SyncStatus({ online, waiting }: SyncStatusProps) {
   );
 }
 
-function WaitingAnswers({ count }: { count: number }) {
+/** "٣ إجابات بانتظار الإرسال": also on the sign-in page's list of students. */
+export function WaitingAnswers({ count }: { count: number }) {
   const form = arabicPluralForm(count);
   // "إجابة واحدة" and "إجابتان" already say the number.
   const showNumber = form !== "one" && form !== "two";

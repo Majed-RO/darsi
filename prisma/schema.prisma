@@ -92,7 +92,7 @@ model Subject {
 // everything of theirs: every table that holds a student's data references
 // the student with a cascade. The migration adds checks Prisma can't express.
 model Student {
-  id                  String    @id @default(cuid(2))
+  id                  String           @id @default(cuid(2))
   classId             String
   // The name as shown: the teacher's spelling, cleaned up
   // (domain/student-name.ts).
@@ -102,19 +102,37 @@ model Student {
   nameKey             String
   // 8 Western digits, unique across Darsi, never changed
   // (domain/sign-in-code.ts).
-  signInCode          String    @unique
+  signInCode          String           @unique
   // Only hashes are stored, never a PIN. A new student's PIN, and a PIN
   // after a reset, is temporary until the student chooses their own.
   pinHash             String
-  pinIsTemporary      Boolean   @default(true)
+  pinIsTemporary      Boolean          @default(true)
   // The temporary PIN the student replaced, so that typing it again can be
   // told apart from a wrong PIN. A reset clears it.
   replacedTempPinHash String?
-  failedPinAttempts   Int       @default(0)
+  failedPinAttempts   Int              @default(0)
   lockedUntil         DateTime?
-  createdAt           DateTime  @default(now())
-  class               Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdAt           DateTime         @default(now())
+  class               Class            @relation(fields: [classId], references: [id], onDelete: Cascade)
+  sessions            StudentSession[]
 
   // Also serves queries by class, since classId comes first.
   @@unique([classId, nameKey])
+}
+
+// A student signed in on a phone. The phone keeps a random token in a cookie;
+// only the token's hash is stored, so the table can't be used to sign in. A
+// session ends at expiresAt, or earlier when it's revoked: on a PIN reset,
+// when the student switches, or when someone else signs in on the phone.
+model StudentSession {
+  id        String    @id @default(cuid(2))
+  studentId String
+  // SHA-256 of the cookie's token (server/auth/session-token.ts).
+  tokenHash String    @unique
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
 }

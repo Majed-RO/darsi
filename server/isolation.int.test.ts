@@ -13,6 +13,7 @@ import { db } from "@/server/db";
 import {
   makeClass,
   makeStudent,
+  makeStudentSession,
   makeSubject,
   makeWorkspace,
 } from "@/test/factories";
@@ -84,6 +85,7 @@ const cases: Record<string, IsolationCase> = {
   },
   async resetStudentPin(a, b) {
     const student = await makeStudent((await makeClass(a)).id);
+    const session = await makeStudentSession(student.id);
     const before = await db.student.findUniqueOrThrow({
       where: { id: student.id },
     });
@@ -94,6 +96,11 @@ const cases: Record<string, IsolationCase> = {
     expect(
       await db.student.findUniqueOrThrow({ where: { id: student.id } }),
     ).toEqual(before);
+    // The student stays signed in.
+    const stored = await db.studentSession.findUniqueOrThrow({
+      where: { id: session.id },
+    });
+    expect(stored.revokedAt).toBeNull();
   },
   async deleteStudent(a, b) {
     const student = await makeStudent((await makeClass(a)).id);
@@ -118,8 +125,9 @@ const SERVER = fileURLToPath(new URL(".", import.meta.url));
 /**
  * The names of the use cases: every function exported by a feature folder
  * of server/ (server/<feature>/). Helpers stay unexported, or live outside
- * the feature folders. server/auth/ is left out: it finds the signed-in
- * teacher from Clerk's session, and takes no ID from the browser.
+ * the feature folders. server/auth/ is left out: it finds who is signed in,
+ * the teacher from Clerk's session and the student from their sign-in code
+ * and PIN or their session's token, and takes no ID from the browser.
  */
 async function findUseCases(): Promise<string[]> {
   const files = globSync("*/**/*.ts", { cwd: SERVER }).filter(

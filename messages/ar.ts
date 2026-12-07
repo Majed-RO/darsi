@@ -153,9 +153,86 @@ export const ar = {
   },
   studentSignIn: {
     title: "دخول الطلاب",
+    // Any failure to reach the server: the sign-in pages need a connection.
+    failed: "تعذّر الاتصال. تأكّد من اتصالك بالإنترنت وحاول مرة أخرى.",
+    // An older version of Darsi, open in another tab or as the installed
+    // app, keeps the phone's storage from being updated.
+    blocked: "دَرْسي مفتوح في نافذة أخرى أو في التطبيق. أغلقه، ثم حاول مرة أخرى.",
+    // Darsi's keypad for codes and PINs.
+    keypad: {
+      label: "لوحة الأرقام",
+      delete: "احذف آخر رقم",
+    },
+    // The students who signed in on this phone before.
+    students: {
+      heading: "من أنت؟",
+      hint: "اختر اسمك، ثم اكتب رمزك السري.",
+      newCode: "الدخول برمز دخول جديد",
+    },
+    code: {
+      heading: "اكتب رمز الدخول",
+      hint: "تجده على بطاقة الدخول التي أعطاك إياها معلّمك.",
+      label: "رمز الدخول",
+      unknown: "لا يوجد طالب بهذا الرمز. تأكّد من الرمز واكتبه مرة أخرى.",
+      back: "رجوع",
+    },
+    pin: {
+      // Followed by the student's first name: "مرحبًا يا ليلى".
+      greeting: "مرحبًا يا",
+      // The page can't tell whether the student still has a temporary PIN:
+      // the code's lookup says nothing about the account.
+      hint: "اكتب رمزك السري. إن كانت هذه أول مرة تدخل فيها، أو أعطاك معلّمك بطاقة دخول جديدة، فاكتب الرمز السري المؤقت المكتوب على البطاقة.",
+      label: "الرمز السري",
+      notYou: "لست أنت؟",
+      wrong: "الرمز السري غير صحيح.",
+      // Tries left before the lockout, from the 3rd wrong PIN on.
+      triesLeft: {
+        one: "بقيت لك محاولة واحدة.",
+        two: "بقيت لك محاولتان.",
+      },
+      // Followed by the minutes left, then their unit: "حاول مرة أخرى بعد ٥
+      // دقائق.". Ones and twos are said in words.
+      locked: "محاولات خاطئة كثيرة. حاول مرة أخرى بعد",
+      minutes: {
+        zero: "قليل.",
+        one: "دقيقة واحدة.",
+        two: "دقيقتين.",
+        few: "دقائق.",
+        many: "دقيقة.",
+        other: "دقيقة.",
+      },
+    },
+    // The first sign-in, or the first after a reset.
+    choose: {
+      heading: "اختر رمزًا سريًا خاصًا بك",
+      hint: "تختار رمزك هذه المرة فقط، ولن تختاره من جديد في المرات القادمة. لكن احفظه جيدًا: ستكتبه كلّ مرة تدخل فيها دَرْسي. لا تخبر به أحدًا.",
+      label: "الرمز السري الجديد",
+      confirmHeading: "اكتب الرمز نفسه مرة أخرى",
+      confirmLabel: "تأكيد الرمز السري",
+      errors: {
+        easy: "هذا الرمز سهل التخمين. اختر رمزًا آخر.",
+        "same-as-temporary":
+          "اختر رمزًا غير الرمز المؤقت الذي أعطاك إياه معلّمك.",
+        mismatch: "الرمزان مختلفان. اختر رمزك من جديد.",
+        "not-a-pin": "اكتب أربعة أرقام.",
+      },
+    },
+    alreadyReplaced: {
+      heading: "تمّ تغيير هذا الرمز المؤقت",
+      body: "هذا الرمز السري المؤقت استُبدل من قبل. إذا لم تختر رمزًا سريًا جديدًا بنفسك، فأخبر معلّمك.",
+      back: "اكتب رمزك السري",
+    },
   },
   practice: {
     title: "التدريب",
+    // Who is practising, at the top of the practice app.
+    student: {
+      notYou: "لست أنت؟ بدّل الطالب",
+      nobody: "لم يدخل أحد على هذا الجهاز بعد.",
+      // The phone's storage can't be read, so who is signed in isn't known.
+      unreadable: "تعذّرت معرفة الطالب على هذا الجهاز.",
+      signIn: "الدخول",
+    },
     numberLine: "خط الأعداد",
     // Temporary, until the practice screen: whether the browser keeps this
     // phone's data, for checking on a real phone without developer tools.

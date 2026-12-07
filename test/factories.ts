@@ -2,6 +2,7 @@
 // with synthetic data only. Tables are emptied before every test
 // (test/db/worker-setup.ts), so nothing is shared between tests.
 import { studentNameKey } from "@/domain/student-name";
+import { hashSessionToken, newSessionToken } from "@/server/auth/session-token";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
 
@@ -96,7 +97,10 @@ export async function makeStudent(
     nameKey?: string;
     signInCode?: string;
     pinHash?: string;
+    pinIsTemporary?: boolean;
+    replacedTempPinHash?: string;
     failedPinAttempts?: number;
+    lockedUntil?: Date;
     createdAt?: Date;
   } = {},
 ): Promise<{ id: string; displayName: string; signInCode: string }> {
@@ -109,9 +113,36 @@ export async function makeStudent(
       nameKey: overrides.nameKey ?? studentNameKey(displayName),
       signInCode: overrides.signInCode ?? String(n).padStart(8, "0"),
       pinHash: overrides.pinHash ?? "not-a-real-pin-hash",
+      pinIsTemporary: overrides.pinIsTemporary,
+      replacedTempPinHash: overrides.replacedTempPinHash,
       failedPinAttempts: overrides.failedPinAttempts,
+      lockedUntil: overrides.lockedUntil,
       createdAt: overrides.createdAt,
     },
     select: { id: true, displayName: true, signInCode: true },
   });
+}
+
+/**
+ * An open session for a student, as after signing in. Returns the token the
+ * phone's cookie would hold; only its hash is stored.
+ */
+export async function makeStudentSession(
+  studentId: string,
+  overrides: { createdAt?: Date; expiresAt?: Date; revokedAt?: Date } = {},
+): Promise<{ id: string; token: string }> {
+  const token = newSessionToken();
+  const createdAt = overrides.createdAt ?? new Date();
+  const session = await db.studentSession.create({
+    data: {
+      studentId,
+      tokenHash: hashSessionToken(token),
+      createdAt,
+      expiresAt:
+        overrides.expiresAt ?? new Date(createdAt.getTime() + 86_400_000),
+      revokedAt: overrides.revokedAt,
+    },
+    select: { id: true },
+  });
+  return { id: session.id, token };
 }

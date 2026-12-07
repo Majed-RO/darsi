@@ -4,10 +4,11 @@ import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 
-// The teacher pages need a Clerk session: e2e/teacher-sign-in.spec.ts.
+// The teacher pages need a Clerk session: e2e/teacher-sign-in.spec.ts. On a
+// new phone, the sign-in page asks for the code (e2e/student-sign-in.spec.ts).
 const pages = [
   { path: "/", heading: ar.app.name },
-  { path: "/sign-in", heading: ar.studentSignIn.title },
+  { path: "/sign-in", heading: ar.studentSignIn.code.heading },
   { path: "/practice", heading: ar.practice.title },
 ];
 

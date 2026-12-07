@@ -1,19 +1,25 @@
 import "fake-indexeddb/auto";
 
 import { IDBFactory } from "fake-indexeddb";
+import { openDB } from "idb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   addAnswer,
   countWaiting,
+  currentStudent,
   currentStudentId,
   markSynced,
   onStoreChange,
   openStore,
+  rememberSignIn,
   setCurrentStudent,
+  StoreBlockedError,
+  storedStudents,
   waitingAnswers,
   type AttemptRecord,
   type Store,
+  type StoredStudent,
 } from "./store";
 
 // Synthetic students.
@@ -26,6 +32,18 @@ function answer(studentId: string, n: number): AttemptRecord {
     id: `${studentId}-answer-${n}`,
     studentId,
     answeredAt: new Date(Date.UTC(2026, 11, 4, 10, n)).toISOString(),
+  };
+}
+
+/** The student as remembered after signing in `n` minutes after a fixed time. */
+function stored(studentId: string, n: number): StoredStudent {
+  return {
+    id: studentId,
+    signInCode: studentId === AHMAD ? "48291735" : "17350482",
+    displayName: studentId === AHMAD ? "أحمد" : "سارة",
+    className: "7A",
+    pinLockHash: `lock-hash-of-${studentId}`,
+    signedInAt: new Date(Date.UTC(2026, 11, 7, 10, n)).toISOString(),
   };
 }
 
@@ -169,5 +187,173 @@ describe("onStoreChange", () => {
     stop();
     await addAnswer(store, answer(AHMAD, 2));
     expect(listener).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("students on the phone's list", () => {
+  it("is nobody on a new phone", async () => {
+    expect(await storedStudents(store)).toEqual([]);
+    expect(await currentStudent(store)).toBeUndefined();
+  });
+
+  it("are remembered at sign-in, the latest first, and the latest is current", async () => {
+    await rememberSignIn(store, stored(AHMAD, 1));
+    await rememberSignIn(store, stored(SARA, 2));
+
+    expect(await storedStudents(store)).toEqual([
+      stored(SARA, 2),
+      stored(AHMAD, 1),
+    ]);
+    expect(await currentStudentId(store)).toBe(SARA);
+    expect(await currentStudent(store)).toEqual(stored(SARA, 2));
+  });
+
+  it("are remembered once each, as of their latest sign-in", async () => {
+    await rememberSignIn(store, stored(AHMAD, 1));
+    await rememberSignIn(store, stored(SARA, 2));
+    await rememberSignIn(store, stored(AHMAD, 3));
+
+    expect(await storedStudents(store)).toEqual([
+      stored(AHMAD, 3),
+      stored(SARA, 2),
+    ]);
+  });
+
+  it("stay on the list after signing out", async () => {
+    await rememberSignIn(store, stored(AHMAD, 1));
+    await setCurrentStudent(store, undefined);
+
+    expect(await storedStudents(store)).toEqual([stored(AHMAD, 1)]);
+    expect(await currentStudent(store)).toBeUndefined();
+  });
+
+  it("announces the new list and the new current student", async () => {
+    const listener = vi.fn();
+    const stop = onStoreChange(listener);
+
+    await rememberSignIn(store, stored(AHMAD, 1));
+
+    expect(listener.mock.calls).toEqual([["students"], ["student"]]);
+    stop();
+  });
+});
+
+describe("a phone that had version 1 of the store", () => {
+  it("keeps its answers and current student, and gets an empty list", async () => {
+    store.close();
+    globalThis.indexedDB = new IDBFactory();
+    const v1 = await openDB("darsi", 1, {
+      upgrade(db) {
+        const attempts = db.createObjectStore("attempts", { keyPath: "id" });
+        attempts.createIndex("by-student-status", ["studentId", "status"]);
+        db.createObjectStore("device");
+      },
+    });
+    const first = answer(AHMAD, 1);
+    await v1.add("attempts", {
+      id: first.id,
+      studentId: AHMAD,
+      status: "waiting",
+      attempt: first,
+    });
+    await v1.put("device", AHMAD, "currentStudentId");
+    v1.close();
+
+    store = await openStore();
+
+    expect(await waitingAnswers(store, AHMAD)).toEqual([first]);
+    expect(await currentStudentId(store)).toBe(AHMAD);
+    expect(await storedStudents(store)).toEqual([]);
+  });
+
+  it("isn't waited for while a page of that version keeps it open", async () => {
+    store.close();
+    globalThis.indexedDB = new IDBFactory();
+    // Like the pages before version 2: no handler lets go of the store.
+    const v1 = await openDB("darsi", 1, {
+      upgrade(db) {
+        db.createObjectStore("attempts", { keyPath: "id" });
+        db.createObjectStore("device");
+      },
+    });
+
+    await expect(openStore()).rejects.toThrow(StoreBlockedError);
+
+    // Once that page closes, the upgrade happens and the store opens.
+    v1.close();
+    store = await openStore();
+    expect(store.version).toBe(2);
+  });
+});
+
+describe("a newer version of the store, in another page", () => {
+  it("gets the store: this page lets go of it", async () => {
+    const newer = await openDB("darsi", store.version + 1);
+
+    expect(newer.version).toBe(store.version + 1);
+    newer.close();
+    await expect(currentStudentId(store)).rejects.toThrow();
+  });
+});
+
+describe("changes in another tab", () => {
+  // Another tab of Darsi, as a channel of the same name.
+  let otherTab: BroadcastChannel;
+
+  beforeEach(() => {
+    otherTab = new BroadcastChannel("darsi-store");
+  });
+
+  afterEach(() => {
+    // An open channel would keep Vitest running.
+    otherTab.close();
+  });
+
+  it("reach this page's listeners", async () => {
+    const listener = vi.fn();
+    const stop = onStoreChange(listener);
+
+    otherTab.postMessage("student");
+
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledWith("student"));
+    stop();
+  });
+
+  it("are ignored when they aren't a change of the store", async () => {
+    const listener = vi.fn();
+    const stop = onStoreChange(listener);
+
+    otherTab.postMessage("something else");
+    otherTab.postMessage("answers");
+
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledWith("answers"));
+    expect(listener.mock.calls).toEqual([["answers"]]);
+    stop();
+  });
+
+  it("are sent from this page, even with nobody listening here", async () => {
+    const heard: unknown[] = [];
+    otherTab.onmessage = (event) => heard.push(event.data);
+
+    await setCurrentStudent(store, AHMAD);
+
+    await vi.waitFor(() => expect(heard).toEqual(["student"]));
+  });
+
+  it("stop reaching this page once it stops listening", async () => {
+    const listener = vi.fn();
+    onStoreChange(listener)();
+    const control = vi.fn();
+    const stop = onStoreChange(control);
+
+    stop();
+    const later = vi.fn();
+    const stopLater = onStoreChange(later);
+    otherTab.postMessage("answers");
+
+    await vi.waitFor(() => expect(later).toHaveBeenCalledWith("answers"));
+    expect(listener).not.toHaveBeenCalled();
+    expect(control).not.toHaveBeenCalled();
+    stopLater();
   });
 });
