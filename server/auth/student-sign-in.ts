@@ -116,7 +116,9 @@ export async function signInStudent(
  *
  * The same choice sent again, when the answer to the first was lost on the
  * way, signs the student in: the temporary PIN was replaced by exactly this
- * PIN, which signs them in anyway.
+ * PIN, which signs them in anyway. Any other new PIN sent with the replaced
+ * temporary PIN is a guess at the student's PIN, so it counts as a wrong one:
+ * whoever handed over the slip knows that temporary PIN.
  */
 export async function chooseStudentPin(
   typedCode: string,
@@ -133,18 +135,19 @@ export async function chooseStudentPin(
 
   return withLockedStudent(typedCode, async (tx, student) => {
     const refusal = await checkPin(tx, student, temporaryPin, now);
-    if (
-      refusal?.status === "already-replaced" &&
-      (await verifyPin(chosen.pin, student.pinHash))
-    ) {
-      // A right PIN starts the count of wrong ones again (see checkPin).
-      if (student.failedPinAttempts > 0) {
-        await tx.student.update({
-          where: { id: student.id },
-          data: NO_LOCKOUT,
-        });
+    if (refusal?.status === "already-replaced") {
+      if (await verifyPin(chosen.pin, student.pinHash)) {
+        // A right PIN starts the count of wrong ones again (see checkPin).
+        if (student.failedPinAttempts > 0) {
+          await tx.student.update({
+            where: { id: student.id },
+            data: NO_LOCKOUT,
+          });
+        }
+        return signedIn(tx, student, now);
       }
-      return signedIn(tx, student, now);
+      const wrong = await countWrongPin(tx, student, now);
+      return wrong.status === "locked" ? wrong : refusal;
     }
     if (refusal) return refusal;
     // The student's own PIN typed as the temporary one: there's no
@@ -229,6 +232,18 @@ async function checkPin(
   ) {
     return { status: "already-replaced" };
   }
+  return countWrongPin(tx, student, now);
+}
+
+/** Counts a wrong PIN, locking the student out at the 5th (domain/pin.ts). */
+async function countWrongPin(
+  tx: Prisma.TransactionClient,
+  student: LockedStudent,
+  now: Date,
+): Promise<
+  | { status: "locked"; minutesLeft: number }
+  | { status: "wrong-pin"; triesLeft: number | undefined }
+> {
   const wrong = afterWrongPin(student, now);
   await tx.student.update({ where: { id: student.id }, data: wrong.state });
   return wrong.locked

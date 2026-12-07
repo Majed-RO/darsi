@@ -349,7 +349,7 @@ describe("chooseStudentPin", () => {
     expect(await db.studentSession.count()).toBe(2);
   });
 
-  it("says a replaced temporary PIN was replaced when the new PIN differs, without counting", async () => {
+  it("counts another new PIN sent with the replaced temporary PIN as a wrong guess", async () => {
     const student = await aStudent({ temporary: TEMPORARY });
     await chooseStudentPin(CODE, TEMPORARY, OWN);
 
@@ -357,8 +357,40 @@ describe("chooseStudentPin", () => {
       status: "already-replaced",
     });
     const after = await stored(student.id);
-    expect(after.failedPinAttempts).toBe(0);
+    expect(after.failedPinAttempts).toBe(1);
     expect(await verifyPin(OWN, after.pinHash)).toBe(true);
+    expect(await db.studentSession.count()).toBe(1);
+  });
+
+  it("locks the student out at the 5th wrong guess sent with the replaced temporary PIN", async () => {
+    await aStudent({ temporary: TEMPORARY });
+    await chooseStudentPin(CODE, TEMPORARY, OWN, { now: NOW });
+    for (const guess of ["1357", "2468", "3579", "1470"]) {
+      await chooseStudentPin(CODE, TEMPORARY, guess, { now: NOW });
+    }
+
+    expect(
+      await chooseStudentPin(CODE, TEMPORARY, "3690", { now: NOW }),
+    ).toEqual({ status: "locked", minutesLeft: LOCKOUT_MINUTES });
+    // The right PIN waits for the lockout's end too.
+    expect(await chooseStudentPin(CODE, TEMPORARY, OWN, { now: NOW })).toEqual({
+      status: "locked",
+      minutesLeft: LOCKOUT_MINUTES,
+    });
+    expect(await db.studentSession.count()).toBe(1);
+  });
+
+  it("signs in with the same choice after 4 wrong guesses, before any lockout", async () => {
+    const student = await aStudent({ temporary: TEMPORARY });
+    await chooseStudentPin(CODE, TEMPORARY, OWN, { now: NOW });
+    for (const guess of ["1357", "2468", "3579", "1470"]) {
+      await chooseStudentPin(CODE, TEMPORARY, guess, { now: NOW });
+    }
+
+    expect(
+      await chooseStudentPin(CODE, TEMPORARY, OWN, { now: NOW }),
+    ).toMatchObject({ status: "signed-in" });
+    expect((await stored(student.id)).failedPinAttempts).toBe(0);
   });
 
   it("refuses when the student already has their own PIN", async () => {
