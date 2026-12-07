@@ -419,6 +419,26 @@ describe("chooseStudentPin", () => {
       true,
     );
   });
+
+  it("signs in both of two requests at the same moment with the same new PIN", async () => {
+    // One after the other, under the row's lock: the second is the same
+    // choice sent again, from someone who knows the student's PIN anyway.
+    const student = await aStudent({ temporary: TEMPORARY });
+
+    const results = await Promise.all([
+      chooseStudentPin(CODE, TEMPORARY, OWN),
+      chooseStudentPin(CODE, TEMPORARY, OWN),
+    ]);
+
+    expect(results.map((result) => result.status)).toEqual([
+      "signed-in",
+      "signed-in",
+    ]);
+    const after = await stored(student.id);
+    expect(after.failedPinAttempts).toBe(0);
+    expect(await verifyPin(OWN, after.pinHash)).toBe(true);
+    expect(await db.studentSession.count()).toBe(2);
+  });
 });
 
 describe("what a student gets back", () => {
