@@ -160,34 +160,37 @@ export async function getStudent(
  * The new PIN is never one of the student's two old ones: not the PIN the
  * student chose, which the teacher must never see, and not the temporary PIN
  * the student replaced, whose old slip would otherwise work again.
+ *
+ * It first locks the student's row, as every sign-in does, so a PIN the
+ * student chooses at the same moment is stored either before the reset reads
+ * the old PINs, or after the reset, which then refuses it as already replaced.
+ * A deletion at the same moment waits too, or makes this "not found".
  */
 export async function resetStudentPin(
   teacher: Teacher,
   studentId: string,
   { random = secureRandom, now = new Date() }: Options & { now?: Date } = {},
 ): Promise<ResetStudentPinResult> {
-  const inWorkspace = {
-    id: studentId,
-    class: { workspaceId: teacher.workspaceId },
-  };
-  const found = await db.student.findFirst({
-    where: inWorkspace,
-    select: { ...SUMMARY, pinHash: true, replacedTempPinHash: true },
-  });
-  if (!found) return { ok: false, reason: "student-not-found" };
+  const slip = await db.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<{ id: string }[]>`
+      SELECT s."id" FROM "Student" s
+      JOIN "Class" c ON c."id" = s."classId"
+      WHERE s."id" = ${studentId} AND c."workspaceId" = ${teacher.workspaceId}
+      FOR UPDATE OF s`;
+    if (locked.length === 0) return undefined;
+    const found = await tx.student.findUniqueOrThrow({
+      where: { id: studentId },
+      select: { ...SUMMARY, pinHash: true, replacedTempPinHash: true },
+    });
 
-  const oldHashes = [found.pinHash, found.replacedTempPinHash].filter(
-    (hash) => hash !== null,
-  );
-  const temporaryPin = await newPinUnlike(oldHashes, random);
-  const pinHash = await hashPin(temporaryPin);
-  const count = await db.$transaction(async (tx) => {
-    // Only if the student is still there: another request may have deleted
-    // them since they were read, and that's "not found", not an error.
-    const { count } = await tx.student.updateMany({
-      where: inWorkspace,
+    const oldHashes = [found.pinHash, found.replacedTempPinHash].filter(
+      (hash) => hash !== null,
+    );
+    const temporaryPin = await newPinUnlike(oldHashes, random);
+    await tx.student.update({
+      where: { id: found.id },
       data: {
-        pinHash,
+        pinHash: await hashPin(temporaryPin),
         pinIsTemporary: true,
         replacedTempPinHash: null,
         failedPinAttempts: 0,
@@ -196,16 +199,14 @@ export async function resetStudentPin(
     });
     // The student is signed out on every phone: the next sign-in needs the
     // new temporary PIN.
-    if (count > 0) {
-      await tx.studentSession.updateMany({
-        where: { studentId: found.id, revokedAt: null },
-        data: { revokedAt: now },
-      });
-    }
-    return count;
+    await tx.studentSession.updateMany({
+      where: { studentId: found.id, revokedAt: null },
+      data: { revokedAt: now },
+    });
+    return toSlip(found, temporaryPin);
   });
-  if (count === 0) return { ok: false, reason: "student-not-found" };
-  return { ok: true, slip: toSlip(found, temporaryPin) };
+  if (!slip) return { ok: false, reason: "student-not-found" };
+  return { ok: true, slip };
 }
 
 /**

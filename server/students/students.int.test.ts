@@ -1,9 +1,11 @@
+import { Client } from "pg";
 import { describe, expect, it } from "vitest";
 
 import type { RandomInt } from "@/domain/random";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
 import { hashPin, verifyPin } from "@/server/pin-hash";
+import { untilBlockedOnLock } from "@/test/db/locks";
 import {
   makeClass,
   makeStudent,
@@ -334,6 +336,42 @@ describe("resetStudentPin", () => {
     });
 
     expect(result).toMatchObject({ ok: true, slip: { temporaryPin: "3333" } });
+  });
+
+  it("waits for a PIN being chosen at the same moment, and never gives it", async () => {
+    const { teacher, classId } = await teacherWithClass();
+    const added = await addStudent(teacher, classId, "ليلى", {
+      random: fixedRandom(1111, 48_291_735),
+    });
+    if (!added.ok) throw new Error("not added");
+    const id = added.slip.studentId;
+    const chosen = new Client({ connectionString: process.env.DATABASE_URL });
+    await chosen.connect();
+    try {
+      // The student's sign-in holds the row while it stores their new PIN.
+      await chosen.query("begin");
+      await chosen.query(`select id from "Student" where id = $1 for update`, [
+        id,
+      ]);
+
+      const reset = resetStudentPin(teacher, id, {
+        random: fixedRandom([2580, 3333]),
+      });
+      await untilBlockedOnLock();
+      await chosen.query(
+        `update "Student" set "pinHash" = $2, "pinIsTemporary" = false,
+           "replacedTempPinHash" = "pinHash" where id = $1`,
+        [id, await hashPin("2580")],
+      );
+      await chosen.query("commit");
+
+      expect(await reset).toMatchObject({
+        ok: true,
+        slip: { temporaryPin: "3333" },
+      });
+    } finally {
+      await chosen.end();
+    }
   });
 
   it("gives up after 5 PINs that are all old ones", async () => {
