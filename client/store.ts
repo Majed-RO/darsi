@@ -9,6 +9,10 @@
 // Example: Ahmad answers three questions offline, so three answers wait under
 // Ahmad. Sara then signs in on the same phone; she has none waiting, and
 // Ahmad's three stay until he signs in again with a connection.
+//
+// The phone also remembers each student who signed in on it, so after
+// switching student they tap their name instead of typing their code again
+// (ADR 005).
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 /**
@@ -33,6 +37,23 @@ interface AttemptRow {
   attempt: AttemptRecord;
 }
 
+/** A student who signed in on this phone. */
+export interface StoredStudent {
+  id: string;
+  signInCode: string;
+  /** The first name, which the phone's list of students shows. */
+  displayName: string;
+  /** Shown in the list only when two students share a name. */
+  className: string;
+  /**
+   * The app lock's hash of the student's PIN (client/pin-lock-hash.ts): the
+   * phone checks the PIN itself, so the lock works offline.
+   */
+  pinLockHash: string;
+  /** When they last signed in on this phone (ISO 8601, UTC). */
+  signedInAt: string;
+}
+
 interface DarsiDB extends DBSchema {
   attempts: {
     key: string;
@@ -44,13 +65,17 @@ interface DarsiDB extends DBSchema {
     key: "currentStudentId";
     value: string;
   };
+  students: {
+    key: string;
+    value: StoredStudent;
+  };
 }
 
 export type Store = IDBPDatabase<DarsiDB>;
 
 const DATABASE_NAME = "darsi";
 // Raise it, with a step in `upgrade`, whenever the stores change.
-const VERSION = 1;
+const VERSION = 2;
 
 /** Opens a new connection to the store, creating it on first use. */
 export function openStore(): Promise<Store> {
@@ -60,6 +85,9 @@ export function openStore(): Promise<Store> {
         const attempts = db.createObjectStore("attempts", { keyPath: "id" });
         attempts.createIndex("by-student-status", ["studentId", "status"]);
         db.createObjectStore("device");
+      }
+      if (oldVersion < 2) {
+        db.createObjectStore("students", { keyPath: "id" });
       }
     },
   });
@@ -166,25 +194,106 @@ export async function setCurrentStudent(
 }
 
 /**
- * What changed: "answers" when answers are saved or synced, "student" when
- * another student signs in or the student signs out.
+ * Remembers a student who just signed in on this phone and makes them the
+ * current student, in one step: the phone's list of students and the
+ * current student can't disagree.
  */
-export type StoreChange = "answers" | "student";
+export async function rememberSignIn(
+  store: Store,
+  student: StoredStudent,
+): Promise<void> {
+  const tx = store.transaction(["students", "device"], "readwrite");
+  await Promise.all([
+    tx.objectStore("students").put(student),
+    tx.objectStore("device").put(student.id, "currentStudentId"),
+    tx.done,
+  ]);
+  notifyChange("students");
+  notifyChange("student");
+}
 
-// Changes made on this page, for the parts of the screen that show the store
-// (the waiting count). Changes from another tab aren't announced.
+/** The students who signed in on this phone, the latest first. */
+export async function storedStudents(store: Store): Promise<StoredStudent[]> {
+  const students = await store.getAll("students");
+  return students.sort((a, b) =>
+    a.signedInAt > b.signedInAt ? -1 : a.signedInAt < b.signedInAt ? 1 : 0,
+  );
+}
+
+/** The student signed in on this phone, with what the phone knows of them. */
+export async function currentStudent(
+  store: Store,
+): Promise<StoredStudent | undefined> {
+  const id = await currentStudentId(store);
+  return id === undefined ? undefined : store.get("students", id);
+}
+
+/**
+ * What changed: "answers" when answers are saved or synced, "student" when
+ * another student signs in or the student signs out, "students" when the
+ * phone's list of students changes.
+ */
+export type StoreChange = "answers" | "student" | "students";
+
+const STORE_CHANGES: readonly unknown[] = [
+  "answers",
+  "student",
+  "students",
+] satisfies StoreChange[];
+
+// The parts of the screen that show the store (the waiting count, the list
+// of students) listen for changes, made on this page or in another tab of
+// Darsi: switching student in one tab must not leave another tab showing the
+// previous student's count.
 const listeners = new Set<(change: StoreChange) => void>();
 
-/** Calls `listener` after every change to the store; returns a way to stop. */
+/** Other tabs hear of a change through a channel of this name. */
+const CHANNEL_NAME = "darsi-store";
+
+// Open only while this page has listeners, so a page that only writes keeps
+// nothing open, and a test that stops listening leaves nothing running.
+let channel: BroadcastChannel | undefined;
+
+/**
+ * Calls `listener` after every change to the store, made on this page or in
+ * another tab; returns a way to stop.
+ */
 export function onStoreChange(
   listener: (change: StoreChange) => void,
 ): () => void {
   listeners.add(listener);
+  if (channel === undefined && typeof BroadcastChannel !== "undefined") {
+    channel = new BroadcastChannel(CHANNEL_NAME);
+    channel.onmessage = (event: MessageEvent<unknown>) => {
+      if (STORE_CHANGES.includes(event.data)) {
+        callListeners(event.data as StoreChange);
+      }
+    };
+  }
   return () => {
     listeners.delete(listener);
+    if (listeners.size === 0) {
+      channel?.close();
+      channel = undefined;
+    }
   };
 }
 
-function notifyChange(change: StoreChange): void {
+function callListeners(change: StoreChange): void {
   for (const listener of listeners) listener(change);
+}
+
+function notifyChange(change: StoreChange): void {
+  callListeners(change);
+  if (typeof BroadcastChannel === "undefined") return;
+  // A channel never hears its own messages, so this page isn't told twice.
+  // Without listeners here, a channel is opened just to send: a message
+  // already sent still arrives after its channel is closed.
+  if (channel) {
+    channel.postMessage(change);
+  } else {
+    const sender = new BroadcastChannel(CHANNEL_NAME);
+    sender.postMessage(change);
+    sender.close();
+  }
 }
