@@ -298,24 +298,26 @@ export async function buildContent(
  * Writes the build's output: `catalog.json`, and each unit's bundle at
  * `units/<curriculum>/<subject>/grade-<n>/<unit>.json`. The folder is written
  * beside the old one, then swapped in, so a reader never sees half of it.
- * Each run writes its own folder, so two builds running at once (say
- * `pnpm test` and `pnpm test:int`) can't remove each other's; the last one to
- * swap in wins.
+ * Each run works in its own folder beside it, so two builds running at once
+ * (say `pnpm test` and `pnpm test:int`) never remove each other's files; the
+ * last one to swap in wins.
  */
 export async function writeContent(
   out: string,
   built: BuiltContent,
 ): Promise<void> {
-  const next = await mkdtemp(`${out}.next-`);
+  const work = await mkdtemp(`${out}.next-`);
   try {
+    const next = join(work, "new");
     await writeOutput(next, built);
-    await swapIn(next, out);
+    await swapIn(next, out, work);
   } finally {
-    await rm(next, { recursive: true, force: true });
+    await rm(work, { recursive: true, force: true });
   }
 }
 
 async function writeOutput(next: string, built: BuiltContent): Promise<void> {
+  await mkdir(next);
   await writeFile(join(next, "catalog.json"), JSON.stringify(built.catalog));
   for (const bundle of built.bundles) {
     const folder = join(
@@ -335,18 +337,25 @@ async function writeOutput(next: string, built: BuiltContent): Promise<void> {
 
 /**
  * Replaces `out` with `next`. A folder can't be renamed over another that
- * isn't empty, so the old one is removed first; if another build swaps its
- * own in between, this one tries again.
+ * isn't empty, so the old one is first moved into this run's own `work`
+ * folder (a rename, so another build never sees it half removed); if another
+ * build swaps its own in between, this one tries again.
  */
-async function swapIn(next: string, out: string): Promise<void> {
+async function swapIn(next: string, out: string, work: string): Promise<void> {
   for (let attempt = 1; ; attempt++) {
-    await rm(out, { recursive: true, force: true });
+    try {
+      await rename(out, join(work, `old-${attempt}`));
+    } catch (error) {
+      // Another build moved it away first, or this is the first build.
+      if (!hasCode(error, "ENOENT")) throw error;
+    }
     try {
       await rename(next, out);
       return;
     } catch (error) {
       const taken = hasCode(error, "ENOTEMPTY") || hasCode(error, "EEXIST");
-      if (!taken || attempt === 5) throw error;
+      // Each lost try is another build's success, so this covers 20 at once.
+      if (!taken || attempt === 20) throw error;
     }
   }
 }
