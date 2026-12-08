@@ -10,6 +10,7 @@ Each significant technical decision is recorded here, in the pull request that f
 | [004](004-clerk-for-teachers-with-an-allowlist.md) | Clerk for teacher sign-in, with an email allowlist in the app | Accepted |
 | [005](005-student-sign-in.md) | Student sign-in with a personal code and a PIN the student chooses | Accepted |
 | [006](006-tenant-isolation-by-app-level-scoping.md) | Tenant isolation by app-level scoping, proven by isolation tests | Accepted |
+| [007](007-content-as-files.md) | Content as files, checked and compiled at build time | Accepted |
 | [010](010-arabic-right-to-left-first.md) | Arabic, right to left first, with all UI text in one file | Accepted |
 | [011](011-digits-and-negative-numbers.md) | Digits and negative numbers | Accepted; for codes and PINs, superseded by 017 |
 | [012](012-license.md) | License the code under FSL-1.1-ALv2 | Accepted |

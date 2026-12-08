@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "pnpm content:build && next dev",
     "build": "pnpm content:build && next build && serwist build serwist.config.ts",
-    "vercel-build": "prisma generate && node scripts/deploy/prepare-database.ts && pnpm build",
+    "vercel-build": "prisma generate && node scripts/deploy/fetch-content.ts && pnpm content:build && node scripts/deploy/prepare-database.ts && pnpm build",
     "start": "next start",
     "lint": "eslint",
     "typecheck": "pnpm content:build && next typegen && tsc --noEmit && tsc --noEmit -p client/service-worker",
