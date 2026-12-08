@@ -9,8 +9,8 @@ import { ar } from "@/messages/ar";
 import { gradeName } from "@/messages/grades";
 import { requireTeacher } from "@/server/auth/current-teacher";
 import { TEACHER_HOME, teacherStudentPage } from "@/server/auth/routes";
-import { AVAILABLE_CONTENT } from "@/server/classes/available-content";
 import { getClass } from "@/server/classes/classes";
+import { AVAILABLE_CONTENT } from "@/server/content";
 import { listStudents } from "@/server/students/students";
 import { CodeText } from "@/ui/code-text";
 

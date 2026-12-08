@@ -1,0 +1,420 @@
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+
+import { afterAll, describe, expect, it } from "vitest";
+
+import { catalogSchema, unitBundleSchema } from "../../domain/content.ts";
+import {
+  buildContent,
+  type BuildResult,
+  type ContentProblem,
+  writeContent,
+} from "./build.ts";
+
+const UNIT = "sample/math/grade-7/demo";
+
+const lesson = (reviewed = true) => `---
+reviewed: ${reviewed}
+objective: هدف
+check:
+  question: سؤال
+  answer: "\`5\`"
+---
+
+شرح.
+`;
+
+const unitFile = (fields: string) => `export default { ${fields} };\n`;
+
+const SKILLS = `skills: [
+  { id: "add", title: "الجمع", kind: "prerequisite" },
+  { id: "order", title: "الترتيب", kind: "core", prerequisites: ["add"] },
+]`;
+
+/** A sound content root: one subject, one grade, one published unit. */
+const SOUND: Record<string, string> = {
+  "LICENSE.md": "All rights reserved.",
+  "sample/math/subject.ts": unitFile('title: "الرياضيات"'),
+  [`${UNIT}/unit.ts`]: unitFile(`title: "وحدة", published: true, ${SKILLS}`),
+  [`${UNIT}/skills/add/lesson.md`]: lesson(),
+  [`${UNIT}/skills/order/lesson.md`]: `${lesson()}\n![خط](line.svg)\n`,
+  [`${UNIT}/assets/line.svg`]: "<svg/>",
+};
+
+const roots: string[] = [];
+afterAll(async () => {
+  await Promise.all(roots.map((root) => rm(root, { recursive: true })));
+});
+
+/** Writes a content root to a new temporary folder. */
+async function contentRoot(files: Record<string, string | undefined>) {
+  const root = await mkdtemp(join(tmpdir(), "darsi-content-"));
+  roots.push(root);
+  for (const [path, text] of Object.entries(files)) {
+    if (text === undefined) continue;
+    await mkdir(dirname(join(root, path)), { recursive: true });
+    await writeFile(join(root, path), text);
+  }
+  return root;
+}
+
+async function build(
+  files: Record<string, string | undefined>,
+  includeDrafts = true,
+): Promise<BuildResult> {
+  return buildContent({ root: await contentRoot(files), includeDrafts });
+}
+
+async function problemsOf(
+  files: Record<string, string | undefined>,
+): Promise<ContentProblem[]> {
+  const result = await build(files);
+  return result.ok ? [] : result.problems;
+}
+
+describe("buildContent", () => {
+  it("builds the catalog and each unit's bundle", async () => {
+    const result = await build(SOUND);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+
+    expect(catalogSchema.parse(result.catalog)).toEqual({
+      subjects: [
+        {
+          curriculum: "sample",
+          subject: "math",
+          grade: 7,
+          title: "الرياضيات",
+          units: [{ unit: "demo", title: "وحدة", published: true }],
+        },
+      ],
+    });
+    const [bundle] = result.bundles;
+    expect(unitBundleSchema.parse(bundle)).toMatchObject({
+      curriculum: "sample",
+      subject: "math",
+      grade: 7,
+      unit: "demo",
+      title: "وحدة",
+      published: true,
+      skills: [
+        { id: "add", kind: "prerequisite", prerequisites: [] },
+        { id: "order", kind: "core", prerequisites: ["add"] },
+      ],
+    });
+    expect(bundle?.skills[1]?.lesson.body).toContainEqual(
+      expect.objectContaining({ type: "image", alt: "خط" }),
+    );
+  });
+
+  it("gives the same content version twice, and a new one after a change", async () => {
+    const versionOf = async (files: Record<string, string>) => {
+      const result = await build(files);
+      return result.ok ? result.bundles[0]?.contentVersion : undefined;
+    };
+    const version = await versionOf(SOUND);
+    expect(version).toMatch(/^[0-9a-f]{16}$/);
+    expect(await versionOf(SOUND)).toBe(version);
+    expect(
+      await versionOf({ ...SOUND, [`${UNIT}/assets/line.svg`]: "<svg />" }),
+    ).not.toBe(version);
+  });
+
+  it("skips names starting with . or _, and files at the root", async () => {
+    const result = await build({
+      ...SOUND,
+      "README.md": "Content.",
+      ".github/workflows/content.yml": "on: push",
+      "_prompts/hints.md": "Write hints.",
+      [`${UNIT}/.DS_Store`]: "",
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("leaves drafts out when asked, keeping their subject and grade", async () => {
+    const draft = {
+      ...SOUND,
+      [`${UNIT}/unit.ts`]: unitFile(
+        `title: "وحدة", published: false, ${SKILLS}`,
+      ),
+    };
+    const withDrafts = await build(draft, true);
+    expect(withDrafts.ok && withDrafts.bundles).toHaveLength(1);
+    expect(withDrafts.ok && withDrafts.catalog.subjects[0]?.units).toEqual([
+      { unit: "demo", title: "وحدة", published: false },
+    ]);
+
+    const withoutDrafts = await build(draft, false);
+    expect(withoutDrafts.ok && withoutDrafts.bundles).toEqual([]);
+    expect(withoutDrafts.ok && withoutDrafts.catalog.subjects).toEqual([
+      expect.objectContaining({ subject: "math", grade: 7, units: [] }),
+    ]);
+  });
+
+  it("lists a subject and grade that has no units yet", async () => {
+    const result = await build({
+      "LICENSE.md": "",
+      "sample/math/subject.ts": unitFile('title: "الرياضيات"'),
+      "sample/math/grade-7/.gitkeep": "",
+    });
+    expect(result.ok && result.catalog.subjects).toEqual([
+      expect.objectContaining({ subject: "math", grade: 7, units: [] }),
+    ]);
+  });
+
+  it("refuses an unreviewed lesson in a published unit, but not in a draft", async () => {
+    const unreviewed = {
+      ...SOUND,
+      [`${UNIT}/skills/add/lesson.md`]: lesson(false),
+    };
+    expect(await problemsOf(unreviewed)).toEqual([
+      {
+        file: `${UNIT}/skills/add/lesson.md`,
+        line: 1,
+        message:
+          "the unit is published, so every lesson must be reviewed (reviewed: true)",
+      },
+    ]);
+    expect(
+      await problemsOf({
+        ...unreviewed,
+        [`${UNIT}/unit.ts`]: unitFile(
+          `title: "وحدة", published: false, ${SKILLS}`,
+        ),
+      }),
+    ).toEqual([]);
+  });
+
+  describe("refuses", () => {
+    it.each<[string, Record<string, string | undefined>, ContentProblem]>([
+      [
+        "a content root without its license",
+        { "LICENSE.md": undefined },
+        {
+          file: "LICENSE.md",
+          message: "the content root needs its license file",
+        },
+      ],
+      [
+        "a folder that isn't named like an ID",
+        { "Sample/math/subject.ts": "" },
+        {
+          file: "Sample",
+          message: expect.stringMatching(
+            /^a curriculum's folder must be named in lower case/,
+          ),
+        },
+      ],
+      [
+        "a file where a subject's folder should be",
+        { "sample/notes.md": "" },
+        {
+          file: "sample/notes.md",
+          message: "a curriculum's folder holds only subject folders",
+        },
+      ],
+      [
+        "a subject without its subject.ts",
+        { "sample/math/subject.ts": undefined },
+        {
+          file: "sample/math/subject.ts",
+          message: "a subject's folder needs its subject.ts",
+        },
+      ],
+      [
+        "a grade folder out of range",
+        { "sample/math/grade-13/x/unit.ts": "" },
+        {
+          file: "sample/math/grade-13",
+          message:
+            "a subject's folder holds its subject.ts and grade folders named grade-1 to grade-12",
+        },
+      ],
+      [
+        "an unknown file in a unit",
+        { [`${UNIT}/notes.md`]: "" },
+        {
+          file: `${UNIT}/notes.md`,
+          message: "a unit's folder holds only unit.ts, skills/ and assets/",
+        },
+      ],
+      [
+        "a skill folder that unit.ts doesn't list",
+        { [`${UNIT}/skills/extra/lesson.md`]: lesson() },
+        {
+          file: `${UNIT}/skills/extra`,
+          message: "this skill's folder isn't listed in unit.ts",
+        },
+      ],
+      [
+        "a listed skill without its lesson",
+        { [`${UNIT}/skills/add/lesson.md`]: undefined },
+        {
+          file: `${UNIT}/skills/add/lesson.md`,
+          message:
+            "each skill listed in unit.ts needs a folder with its lesson.md",
+        },
+      ],
+      [
+        "an asset that isn't a named SVG",
+        { [`${UNIT}/assets/photo.png`]: "" },
+        {
+          file: `${UNIT}/assets/photo.png`,
+          message:
+            'assets/ holds only SVG pictures, named like "number-line.svg"',
+        },
+      ],
+      [
+        "a problem in a lesson, with its line",
+        { [`${UNIT}/skills/add/lesson.md`]: `${lesson()}\n# عنوان\n` },
+        {
+          file: `${UNIT}/skills/add/lesson.md`,
+          line: 11,
+          message: 'only "##" headings are allowed',
+        },
+      ],
+      [
+        "a misspelt field in unit.ts",
+        {
+          [`${UNIT}/unit.ts`]: unitFile(
+            `title: "وحدة", publised: true, ${SKILLS}`,
+          ),
+        },
+        {
+          file: `${UNIT}/unit.ts`,
+          message: expect.stringMatching(/publised|published/),
+        },
+      ],
+      [
+        "skills that depend on each other in a circle",
+        {
+          [`${UNIT}/unit.ts`]:
+            unitFile(`title: "وحدة", published: true, skills: [
+            { id: "add", title: "الجمع", kind: "core", prerequisites: ["order"] },
+            { id: "order", title: "الترتيب", kind: "core", prerequisites: ["add"] },
+          ]`),
+        },
+        {
+          file: `${UNIT}/unit.ts`,
+          message:
+            "these skills depend on each other in a circle: add → order → add",
+        },
+      ],
+      [
+        "a unit.ts without a default export",
+        { [`${UNIT}/unit.ts`]: "export const unit = {};\n" },
+        {
+          file: `${UNIT}/unit.ts`,
+          message: "needs a default export: export default { … } satisfies …",
+        },
+      ],
+    ])("%s", async (_, change, problem) => {
+      expect(await problemsOf({ ...SOUND, ...change })).toContainEqual(problem);
+    });
+
+    it("a unit.ts that can't be loaded", async () => {
+      const problems = await problemsOf({
+        ...SOUND,
+        [`${UNIT}/unit.ts`]: "export default {",
+      });
+      expect(problems).toEqual([
+        {
+          file: `${UNIT}/unit.ts`,
+          message: expect.stringMatching(/^can't be loaded: /),
+        },
+      ]);
+    });
+  });
+
+  it("builds a unit without assets/, and reports one without skills/", async () => {
+    const withoutAssets = await build({
+      ...SOUND,
+      [`${UNIT}/skills/order/lesson.md`]: lesson(),
+      [`${UNIT}/assets/line.svg`]: undefined,
+    });
+    expect(withoutAssets.ok).toBe(true);
+
+    const withoutSkills = await problemsOf({
+      ...SOUND,
+      [`${UNIT}/skills/add/lesson.md`]: undefined,
+      [`${UNIT}/skills/order/lesson.md`]: undefined,
+    });
+    expect(withoutSkills.map(({ file }) => file)).toEqual([
+      `${UNIT}/skills/add/lesson.md`,
+      `${UNIT}/skills/order/lesson.md`,
+    ]);
+  });
+
+  // A folder found while listing its parent can vanish before it's read, if
+  // the content changes during the build; the same error as a missing root.
+  it("stops at a required folder that's missing, instead of leaving it out", async () => {
+    const root = join(await contentRoot({}), "gone");
+    await expect(
+      buildContent({ root, includeDrafts: true }),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  // The root user can read any folder, so the test needs another user.
+  it.skipIf(process.getuid?.() === 0)(
+    "stops at a folder it can't read, instead of leaving it out",
+    async () => {
+      const root = await contentRoot(SOUND);
+      const subject = join(root, "sample", "math");
+      await chmod(subject, 0o000);
+      try {
+        await expect(
+          buildContent({ root, includeDrafts: true }),
+        ).rejects.toMatchObject({ code: "EACCES" });
+      } finally {
+        await chmod(subject, 0o755);
+      }
+    },
+  );
+});
+
+describe("writeContent", () => {
+  it("writes the catalog and each bundle, replacing what was there", async () => {
+    const result = await build(SOUND);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    const out = join(await contentRoot({}), ".content");
+    await mkdir(join(out, "units", "old"), { recursive: true });
+    await writeFile(join(out, "units", "old", "stale.json"), "{}");
+
+    await writeContent(out, result);
+
+    const read = async (path: string) =>
+      JSON.parse(await readFile(join(out, path), "utf8")) as unknown;
+    expect(await read("catalog.json")).toEqual(result.catalog);
+    expect(await read("units/sample/math/grade-7/demo.json")).toEqual(
+      result.bundles[0],
+    );
+    await expect(
+      readFile(join(out, "units", "old", "stale.json")),
+    ).rejects.toThrow();
+    // Only the output is left beside it, no folder it was written in.
+    expect(await readdir(dirname(out))).toEqual([".content"]);
+  });
+
+  it("lets several builds write the same output at once", async () => {
+    const result = await build(SOUND);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    const out = join(await contentRoot({}), ".content");
+
+    await Promise.all(
+      Array.from({ length: 5 }, () => writeContent(out, result)),
+    );
+
+    expect(
+      JSON.parse(await readFile(join(out, "catalog.json"), "utf8")),
+    ).toEqual(result.catalog);
+    expect(await readdir(dirname(out))).toEqual([".content"]);
+  });
+});

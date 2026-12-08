@@ -45,6 +45,7 @@ The code is one Next.js app whose top-level folders are layers: `app/` (thin rou
 - All UI text lives in `messages/ar.ts`; lint refuses text written straight into JSX in `app/` and `ui/` ([ADR 010](docs/adr/010-arabic-right-to-left-first.md)).
 - Every number on screen goes through `ui/number-text.tsx` (Arabic-Indic digits, isolated right to left, so -5 is drawn "٥-", minus on the right, as in the school books), and typed digits go through `toWesternDigits` before they're checked ([ADR 011](docs/adr/011-digits-and-negative-numbers.md)). The exception is sign-in codes and PINs, which are codes, not amounts: they go through `ui/code-text.tsx` (Western digits, left to right, [ADR 017](docs/adr/017-students-codes-pins-and-deletion.md)).
 - Every table that holds a student's data references `Student` with `onDelete: Cascade`, so deleting a student removes everything of theirs in one statement; extend the deletion test with each such table ([ADR 017](docs/adr/017-students-codes-pins-and-deletion.md)).
+- Content is files in a content root (`content-sample/` unless `CONTENT_DIR` names another), laid out as `<curriculum>/<subject>/grade-<n>/<unit>/`. `pnpm content:build` checks it and writes `.content/`, which the app imports only through `@content/*`. In lessons, every number is math in backticks, written with Western digits in reading order; a negative's minus is attached to its number, and subtraction has a space on each side ([ADR 007](docs/adr/007-content-as-files.md)).
 
 ## Commands
 
@@ -54,6 +55,7 @@ Node 24 (`nvm use`) and pnpm (pinned in `package.json`). Copy `.env.example` to 
 |---|---|
 | `docker compose up -d` | Starts the local PostgreSQL database (needed by `dev`, `test:int` and `test:e2e`) |
 | `pnpm dev` | Runs the app at http://localhost:3000 |
+| `pnpm content:build` | Checks the content root and writes `.content/`; `dev`, `build`, `typecheck` and the tests run it first (the tests with `--test`, which builds the sample into `.content-test/`, so they always see the sample and never replace what `dev` shows). Run it again after editing content during `dev` |
 | `pnpm lint` | ESLint, including the architecture rules |
 | `pnpm typecheck` | TypeScript, with Next.js route types |
 | `pnpm test` | Unit tests (`*.test.ts`); add `--coverage` for the coverage report |

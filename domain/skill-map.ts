@@ -1,0 +1,118 @@
+// A unit's skill map: its skills in the order they're learned, each with the
+// skills of the same unit that should be mastered first (ADR 007).
+//
+// The content build refuses a map with a problem, so the app can rely on a
+// map that has none: every prerequisite exists, and no skill depends on
+// itself, directly or through others.
+
+/** What the map needs to know about a skill. */
+export type SkillNode = {
+  id: string;
+  prerequisites: readonly string[];
+};
+
+export type SkillMapProblem =
+  /** Two skills share an ID. */
+  | { kind: "duplicate"; skill: string }
+  /** A skill names a prerequisite that isn't in the unit. */
+  | { kind: "missing-prerequisite"; skill: string; prerequisite: string }
+  /** A skill names the same prerequisite twice. */
+  | { kind: "repeated-prerequisite"; skill: string; prerequisite: string }
+  /**
+   * Skills that depend on each other in a circle: each one is a prerequisite
+   * of the next, and the last of the first. One skill alone depends on itself.
+   */
+  | { kind: "cycle"; skills: string[] };
+
+/** Every problem in a skill map, or an empty list when it's sound. */
+export function skillMapProblems(
+  skills: readonly SkillNode[],
+): SkillMapProblem[] {
+  const problems: SkillMapProblem[] = [];
+  const byId = new Map<string, SkillNode>();
+
+  for (const skill of skills) {
+    if (byId.has(skill.id)) {
+      problems.push({ kind: "duplicate", skill: skill.id });
+    } else {
+      byId.set(skill.id, skill);
+    }
+  }
+
+  for (const skill of byId.values()) {
+    const seen = new Set<string>();
+    for (const prerequisite of skill.prerequisites) {
+      if (seen.has(prerequisite)) {
+        problems.push({
+          kind: "repeated-prerequisite",
+          skill: skill.id,
+          prerequisite,
+        });
+      }
+      seen.add(prerequisite);
+      if (!byId.has(prerequisite)) {
+        problems.push({
+          kind: "missing-prerequisite",
+          skill: skill.id,
+          prerequisite,
+        });
+      }
+    }
+  }
+
+  for (const cycle of findCycles(byId)) {
+    problems.push({ kind: "cycle", skills: cycle });
+  }
+  return problems;
+}
+
+/**
+ * The circles in the map, found by a depth-first walk along prerequisites:
+ * one for each prerequisite that leads back to a skill the walk is still
+ * inside. Each is listed from that skill, in the walk's order.
+ */
+function findCycles(byId: ReadonlyMap<string, SkillNode>): string[][] {
+  // A skill is "open" while the walk is inside it, "done" once every skill
+  // it depends on has been walked.
+  const state = new Map<string, "open" | "done">();
+  const path: string[] = [];
+  const cycles: string[][] = [];
+
+  function walk(skill: SkillNode): void {
+    state.set(skill.id, "open");
+    path.push(skill.id);
+    for (const id of skill.prerequisites) {
+      const prerequisite = byId.get(id);
+      if (!prerequisite) continue; // reported as missing
+      const seen = state.get(id);
+      if (seen === "open") {
+        cycles.push(path.slice(path.indexOf(id)));
+      } else if (seen === undefined) {
+        walk(prerequisite);
+      }
+    }
+    path.pop();
+    state.set(skill.id, "done");
+  }
+
+  for (const skill of byId.values()) {
+    if (!state.has(skill.id)) walk(skill);
+  }
+  return cycles;
+}
+
+/**
+ * The skill to suggest next: the first one, in the map's order, that isn't
+ * mastered and whose prerequisites all are. `undefined` when every skill is
+ * mastered. In a sound map there is always one otherwise: of the skills not
+ * mastered, one that doesn't depend on any other of them qualifies.
+ */
+export function recommendedNextSkill(
+  skills: readonly SkillNode[],
+  isMastered: (skill: string) => boolean,
+): string | undefined {
+  return skills.find(
+    (skill) =>
+      !isMastered(skill.id) && skill.prerequisites.every((p) => isMastered(p)),
+  )?.id;
+}

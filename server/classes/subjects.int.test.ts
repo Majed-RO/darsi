@@ -5,7 +5,12 @@ import { makeClass, makeSubject, makeWorkspace } from "@/test/factories";
 
 import { addSubject } from "./subjects";
 
-const math7 = { contentSubject: "math", contentGrade: 7 };
+// The sample content's math, grade 7.
+const math7 = {
+  contentCurriculum: "palestine",
+  contentSubject: "math",
+  contentGrade: 7,
+};
 
 describe("addSubject", () => {
   it("adds the subject to the class, taught by the teacher", async () => {
@@ -18,6 +23,7 @@ describe("addSubject", () => {
     expect(await db.subject.findFirstOrThrow()).toMatchObject({
       classId: found.id,
       teacherId: teacher.userId,
+      contentCurriculum: "palestine",
       contentSubject: "math",
       contentGrade: 7,
       position: 0,
@@ -50,6 +56,10 @@ describe("addSubject", () => {
   });
 
   it.each([
+    {
+      case: "a curriculum that isn't available",
+      content: { ...math7, contentCurriculum: "egypt" },
+    },
     {
       case: "a subject that isn't available",
       content: { ...math7, contentSubject: "science" },
