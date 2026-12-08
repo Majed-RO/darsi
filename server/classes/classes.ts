@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 import type { Teacher } from "@/server/auth/teacher";
+import { findContent } from "@/server/content";
 import { db } from "@/server/db";
-
-import { AVAILABLE_CONTENT } from "./available-content";
 
 // A teacher's classes. Every use case takes the signed-in teacher and works
 // only inside the teacher's workspace (ADR 006): a class from another
@@ -23,6 +22,7 @@ export type ClassSummary = { id: string; name: string; grade: number };
 
 export type SubjectSummary = {
   id: string;
+  contentCurriculum: string;
   contentSubject: string;
   contentGrade: number;
   /** Undefined if the content it points to is no longer available. */
@@ -66,7 +66,12 @@ export async function getClass(
       name: true,
       grade: true,
       subjects: {
-        select: { id: true, contentSubject: true, contentGrade: true },
+        select: {
+          id: true,
+          contentCurriculum: true,
+          contentSubject: true,
+          contentGrade: true,
+        },
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
       },
     },
@@ -76,11 +81,7 @@ export async function getClass(
     ...found,
     subjects: found.subjects.map((subject) => ({
       ...subject,
-      title: AVAILABLE_CONTENT.find(
-        (option) =>
-          option.subject === subject.contentSubject &&
-          option.grade === subject.contentGrade,
-      )?.title,
+      title: findContent(subject)?.title,
     })),
   };
 }

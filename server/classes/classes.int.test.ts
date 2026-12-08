@@ -96,6 +96,7 @@ describe("getClass", () => {
       subjects: [
         {
           id: first.id,
+          contentCurriculum: "palestine",
           contentSubject: "math",
           contentGrade: 7,
           title: "الرياضيات",
@@ -103,6 +104,7 @@ describe("getClass", () => {
         // Content that isn't available (any more) has no title.
         {
           id: later.id,
+          contentCurriculum: "palestine",
           contentSubject: "science",
           contentGrade: 7,
           title: undefined,

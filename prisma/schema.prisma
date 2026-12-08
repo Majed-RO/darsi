@@ -72,16 +72,22 @@ model Class {
 // once. The teacher is a user of the class's workspace; a user who still
 // teaches a subject can't be deleted until the subject moves to someone else.
 model Subject {
-  id             String   @id @default(cuid(2))
-  classId        String
-  teacherId      String
-  contentSubject String
-  contentGrade   Int
+  id                String   @id @default(cuid(2))
+  classId           String
+  teacherId         String
+  // Where the content is in the content root: <curriculum>/<subject>/grade-<n>
+  // (ADR 007). The app always sets the curriculum; the default only fills
+  // subjects made before curricula existed, and lets code that doesn't know
+  // the column keep working while a deployment switches over. It can go once
+  // no such code runs.
+  contentCurriculum String   @default("palestine")
+  contentSubject    String
+  contentGrade      Int
   // The order in which the class's subjects are shown.
-  position       Int
-  createdAt      DateTime @default(now())
-  class          Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
-  teacher        User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  position          Int
+  createdAt         DateTime @default(now())
+  class             Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher           User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
 
   @@unique([classId, contentSubject])
   @@index([teacherId])

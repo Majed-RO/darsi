@@ -58,6 +58,7 @@ const cases: Record<string, IsolationCase> = {
     const aClass = await makeClass(a);
     expect(
       await addSubject(b, aClass.id, {
+        contentCurriculum: "palestine",
         contentSubject: "math",
         contentGrade: 7,
       }),

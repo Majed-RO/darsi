@@ -9,6 +9,8 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^@\//, replacement: root },
+      // What `pnpm content:build` writes from the content root (ADR 007).
+      { find: /^@content\//, replacement: `${root}.content/` },
       // See test/stubs/server-only.ts.
       { find: "server-only", replacement: `${root}test/stubs/server-only.ts` },
     ],

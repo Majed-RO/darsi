@@ -1,14 +1,17 @@
 import type { Teacher } from "@/server/auth/teacher";
+import { findContent } from "@/server/content";
 import { db } from "@/server/db";
 import { isUniqueViolation } from "@/server/db-errors";
-
-import { AVAILABLE_CONTENT } from "./available-content";
 
 // The subjects inside a class (ADR 014). Like every use case, it works only
 // inside the signed-in teacher's workspace (ADR 006).
 
 /** The content a new subject points to. */
-export type NewSubject = { contentSubject: string; contentGrade: number };
+export type NewSubject = {
+  contentCurriculum: string;
+  contentSubject: string;
+  contentGrade: number;
+};
 
 export type AddSubjectResult =
   | { ok: true; id: string }
@@ -32,10 +35,7 @@ export async function addSubject(
   });
   if (!found) return { ok: false, reason: "class-not-found" };
 
-  const option = AVAILABLE_CONTENT.find(
-    ({ subject, grade }) =>
-      subject === content.contentSubject && grade === content.contentGrade,
-  );
+  const option = findContent(content);
   if (!option) return { ok: false, reason: "unknown-content" };
 
   try {
@@ -43,6 +43,7 @@ export async function addSubject(
       data: {
         classId: found.id,
         teacherId: teacher.userId,
+        contentCurriculum: option.curriculum,
         contentSubject: option.subject,
         contentGrade: option.grade,
         // Shown after the class's other subjects. Two subjects added at the

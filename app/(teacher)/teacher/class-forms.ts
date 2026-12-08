@@ -20,22 +20,34 @@ export type AddSubjectFormState = {
   error?: "unknown-content" | "already-added";
 };
 
-/** A content subject and grade as one choice's value: "math/7". */
+/**
+ * A content curriculum, subject and grade as one choice's value:
+ * "palestine/math/7".
+ */
 export function toContentValue(content: {
+  curriculum: string;
   subject: string;
   grade: number;
 }): string {
-  return `${content.subject}/${content.grade}`;
+  return `${content.curriculum}/${content.subject}/${content.grade}`;
 }
 
 /**
  * Reads a choice's value back, or undefined if it isn't one. Whether the
  * content exists is for the use case to check.
  */
-export function fromContentValue(
-  value: string,
-): { contentSubject: string; contentGrade: number } | undefined {
-  const match = /^([^/]+)\/(\d{1,2})$/.exec(value);
-  if (!match?.[1] || !match[2]) return undefined;
-  return { contentSubject: match[1], contentGrade: Number(match[2]) };
+export function fromContentValue(value: string):
+  | {
+      contentCurriculum: string;
+      contentSubject: string;
+      contentGrade: number;
+    }
+  | undefined {
+  const match = /^([^/]+)\/([^/]+)\/(\d{1,2})$/.exec(value);
+  if (!match?.[1] || !match[2] || !match[3]) return undefined;
+  return {
+    contentCurriculum: match[1],
+    contentSubject: match[2],
+    contentGrade: Number(match[3]),
+  };
 }

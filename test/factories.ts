@@ -63,11 +63,15 @@ export async function makeClass(
   });
 }
 
-/** A subject in a class, taught by the teacher. Math, grade 7 by default. */
+/**
+ * A subject in a class, taught by the teacher. The sample content's math,
+ * grade 7 by default.
+ */
 export async function makeSubject(
   teacher: Teacher,
   classId: string,
   overrides: {
+    contentCurriculum?: string;
     contentSubject?: string;
     contentGrade?: number;
     position?: number;
@@ -77,6 +81,7 @@ export async function makeSubject(
     data: {
       classId,
       teacherId: teacher.userId,
+      contentCurriculum: overrides.contentCurriculum ?? "palestine",
       contentSubject: overrides.contentSubject ?? "math",
       contentGrade: overrides.contentGrade ?? 7,
       position: overrides.position ?? 0,
