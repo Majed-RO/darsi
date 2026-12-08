@@ -10,7 +10,9 @@
 import type { Image, List, PhrasingContent, RootContent } from "mdast";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { frontmatterFromMarkdown } from "mdast-util-frontmatter";
+import { gfmTableFromMarkdown } from "mdast-util-gfm-table";
 import { frontmatter } from "micromark-extension-frontmatter";
+import { gfmTable } from "micromark-extension-gfm-table";
 import { parse as parseYaml, YAMLParseError } from "yaml";
 import type { z } from "zod";
 
@@ -40,8 +42,8 @@ export type ReadAsset = (name: string) => Uint8Array | undefined;
 /** A picture's file name: a lower-case name ending in ".svg". */
 const ASSET_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*\.svg$/;
 
-/** Western, Arabic-Indic and Persian digits. */
-const DIGIT = /[0-9٠-٩۰-۹]/;
+/** A decimal digit of any script: Western, Arabic-Indic, Persian, fullwidth… */
+const DIGIT = /\p{Nd}/u;
 
 const NOT_ALLOWED: Partial<Record<string, string>> = {
   blockquote: "quotes",
@@ -53,6 +55,7 @@ const NOT_ALLOWED: Partial<Record<string, string>> = {
   imageReference: "pictures by reference",
   link: "links",
   linkReference: "links",
+  table: "tables",
   thematicBreak: "horizontal lines",
   yaml: "front matter after the start",
 };
@@ -86,8 +89,11 @@ export function compileLesson(
   };
 
   const root = fromMarkdown(markdown, {
-    extensions: [frontmatter(["yaml"])],
-    mdastExtensions: [frontmatterFromMarkdown(["yaml"])],
+    extensions: [frontmatter(["yaml"]), gfmTable()],
+    mdastExtensions: [
+      frontmatterFromMarkdown(["yaml"]),
+      gfmTableFromMarkdown(),
+    ],
   });
   const [first, ...rest] = root.children;
 
@@ -210,6 +216,11 @@ function compileList(
   list: List,
   report: (line: number, message: string) => void,
 ): Block[] {
+  // The app numbers a list from 1, so another start would be lost.
+  if (list.ordered === true && (list.start ?? 1) !== 1) {
+    report(lineOf(list), "a numbered list must start at 1");
+    return [];
+  }
   const items: Line[] = [];
   for (const item of list.children) {
     const [paragraph, ...more] = item.children;
@@ -326,7 +337,10 @@ function compileText(
   text: string,
   report: (line: number, message: string) => void,
 ): Line {
-  const root = fromMarkdown(text);
+  const root = fromMarkdown(text, {
+    extensions: [gfmTable()],
+    mdastExtensions: [gfmTableFromMarkdown()],
+  });
   const [paragraph, ...more] = root.children;
   if (paragraph?.type !== "paragraph" || more.length > 0) {
     report(1, "must be one line of text");

@@ -35,7 +35,7 @@ LICENSE.md
 - **IDs are folder names:** lower-case kebab-case, at most 60 characters. Names starting with `.` or `_` are skipped at every level, so notes and work in progress can sit beside the content.
 - **`subject.ts` and `unit.ts` are TypeScript modules** whose default export `satisfies` a type from `domain/content.ts`, so the editor checks them while they're written. The build validates them again with Zod. Like `domain/`, the content root is pure: it may import only types, from `domain/`.
 - **The skill map** is the list of skills in `unit.ts`, each with a kind (`prerequisite` or `core`) and the skills it needs. Every skill listed must have its folder and lesson, and every skill folder must be listed. `domain/skill-map.ts` refuses duplicates, unknown or repeated prerequisites, and cycles.
-- **A lesson** is Markdown with front matter: `reviewed`, the `objective` and a `check` question with its answer. The body allows paragraphs, `##` headings, lists (not nested), bold text, inline math and SVG pictures from the unit's `assets/` folder with alt text. Anything else (HTML, links, tables, other headings) fails the build with its line number.
+- **A lesson** is Markdown with front matter: `reviewed`, the `objective` and a `check` question with its answer. The body allows paragraphs, `##` headings, lists (not nested; a numbered one starts at 1), bold text, inline math and SVG pictures from the unit's `assets/` folder with alt text. Anything else (HTML, links, tables, other headings) fails the build with its line number.
 
 ### Math in lessons
 
@@ -47,9 +47,9 @@ LICENSE.md
 
 ### The build
 
-- **`pnpm content:build`** (`scripts/content/`) reads the content root, checks everything, compiles each lesson to a JSON tree and writes a git-ignored `.content/` folder: `catalog.json` (every subject, grade and unit, with titles) and one bundle per unit (`units/<curriculum>/<subject>/grade-<n>/<unit>.json`). It prints every problem it finds, each with its file and line, not only the first. It writes to a temporary folder and renames it, so a failed build never leaves half a folder.
+- **`pnpm content:build`** (`scripts/content/`) reads the content root, checks everything, compiles each lesson to a JSON tree and writes a git-ignored `.content/` folder: `catalog.json` (every subject, grade and unit, with titles) and one bundle per unit (`units/<curriculum>/<subject>/grade-<n>/<unit>.json`). It prints every problem it finds, each with its file and line, not only the first. Each run writes to a temporary folder of its own and renames it, so a failed build never leaves half a folder, and two builds running at once don't disturb each other. A folder it can't read stops the build rather than being left out.
 - **The app imports the output through the fixed alias `@content/*`** (in `tsconfig.json` and the Vitest config), whichever content root it came from, and parses it again with the same Zod schemas.
-- **`dev`, `build`, `typecheck` and the test commands run the content build first.** During `pnpm dev`, run `pnpm content:build` again after editing content.
+- **`dev`, `build`, `typecheck` and the test commands run the content build first.** The unit and integration tests build the sample (`pnpm content:build --sample`) whatever `CONTENT_DIR` says, because they check the sample's subjects. During `pnpm dev`, run `pnpm content:build` again after editing content.
 - **Each unit has a content version:** the first 16 hex digits of a SHA-256 over the unit's files and their paths. The phone compares it to know when its copy is out of date. It changes when a file changes, is added, removed or renamed, and doesn't depend on the order files are read in.
 - **Review:** a lesson says `reviewed: true` once a person has reviewed it. A unit with `published: true` must have only reviewed lessons, or the build fails.
 - **Drafts:** a unit with `published: false` is a draft. Production builds leave drafts out (their subject and grade stay in the catalog); previews and local runs include them, so they can be tried before they're published.
@@ -60,7 +60,7 @@ LICENSE.md
 - **`CONTENT_DIR`** names the content root. Without it, the build uses `content-sample/`, the public sample: one small demo unit, enough to run and test every feature.
 - **The real content** lives in a private repository. On Vercel, `scripts/deploy/fetch-content.ts` downloads it before the build, as a tarball of the branch's latest commit, into `CONTENT_DIR` (`private/content`, which git ignores), using `CONTENT_REPO_TOKEN`: a fine-grained GitHub token that can only read that repository's contents. The script logs the commit it fetched and never the token. `CONTENT_REPO` and `CONTENT_REF` can name another repository or branch. Locally, the real content is a clone in the same folder: `CONTENT_DIR=private/content pnpm dev`.
 - **Production fails without the real content:** a production build with no `CONTENT_DIR`, no token, or a failed download stops, so the sample can never be deployed to students.
-- **A preview falls back to the sample** when the token isn't set or `CONTENT_DIR` wasn't fetched, and says so in the build log, so a contributor's preview still builds.
+- **A preview without the token falls back to the sample** and says so in the build log, so a contributor's preview (a fork, say) still builds. A preview **with** the token stops when the download fails, like production: it's the early warning that the token was revoked or the repository can't be reached, before a merge fails to deploy.
 - **The fetch refuses dangerous targets:** `CONTENT_DIR` must be a folder inside the project other than the project itself and the sample, because the folder is emptied before the download.
 - **The content repository runs the same build in its own CI,** against the public engine, so a content change is checked before it reaches a deployment.
 
@@ -71,6 +71,7 @@ The layout, the build and the bundles don't depend on the subject or the grade, 
 - **New notation:** fractions, decimals, powers or variables are new token kinds in `domain/math-expression.ts` and the compiled schema, each with its build checks and its display. Existing lessons keep compiling, because the current tokens don't change.
 - **New answer kinds** are added to the schemas with their checking rules, in `domain/`.
 - **Streams or tracks** within a grade (for example in upper grades) are separate subject folders with their own titles, so the layout doesn't change.
+- **A second curriculum** needs a name of its own on screen: two curricula can both have a subject titled "الرياضيات" for the same grade, and the teacher's choices would look the same. When one is added, each curriculum folder gets a `curriculum.ts` with its title, and the choices show it.
 
 A change that would break existing content (a renamed field, a removed token kind) needs a migration of the content in the same change, checked by the content repository's CI.
 

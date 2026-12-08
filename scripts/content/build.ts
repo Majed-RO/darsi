@@ -19,6 +19,7 @@
 import type { Dirent } from "node:fs";
 import {
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -243,7 +244,8 @@ export async function buildContent(
     let markdown: string;
     try {
       markdown = await readFile(path, "utf8");
-    } catch {
+    } catch (error) {
+      if (!hasCode(error, "ENOENT") && !hasCode(error, "ENOTDIR")) throw error;
       report(
         path,
         `each skill listed in ${UNIT_FILE} needs a folder with its ${LESSON_FILE}`,
@@ -296,14 +298,24 @@ export async function buildContent(
  * Writes the build's output: `catalog.json`, and each unit's bundle at
  * `units/<curriculum>/<subject>/grade-<n>/<unit>.json`. The folder is written
  * beside the old one, then swapped in, so a reader never sees half of it.
+ * Each run writes its own folder, so two builds running at once (say
+ * `pnpm test` and `pnpm test:int`) can't remove each other's; the last one to
+ * swap in wins.
  */
 export async function writeContent(
   out: string,
   built: BuiltContent,
 ): Promise<void> {
-  const next = `${out}.next`;
-  await rm(next, { recursive: true, force: true });
-  await mkdir(next, { recursive: true });
+  const next = await mkdtemp(`${out}.next-`);
+  try {
+    await writeOutput(next, built);
+    await swapIn(next, out);
+  } finally {
+    await rm(next, { recursive: true, force: true });
+  }
+}
+
+async function writeOutput(next: string, built: BuiltContent): Promise<void> {
   await writeFile(join(next, "catalog.json"), JSON.stringify(built.catalog));
   for (const bundle of built.bundles) {
     const folder = join(
@@ -319,17 +331,43 @@ export async function writeContent(
       JSON.stringify(bundle),
     );
   }
-  await rm(out, { recursive: true, force: true });
-  await rename(next, out);
 }
 
-/** A folder's entries, sorted by name, without the skipped ones. */
+/**
+ * Replaces `out` with `next`. A folder can't be renamed over another that
+ * isn't empty, so the old one is removed first; if another build swaps its
+ * own in between, this one tries again.
+ */
+async function swapIn(next: string, out: string): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    await rm(out, { recursive: true, force: true });
+    try {
+      await rename(next, out);
+      return;
+    } catch (error) {
+      const taken = hasCode(error, "ENOTEMPTY") || hasCode(error, "EEXIST");
+      if (!taken || attempt === 5) throw error;
+    }
+  }
+}
+
+function hasCode(error: unknown, code: string): boolean {
+  return error instanceof Error && "code" in error && error.code === code;
+}
+
+/**
+ * A folder's entries, sorted by name, without the skipped ones. A folder
+ * that's missing (or a file where a folder belongs, which the caller reports)
+ * has none; any other error, such as no permission, stops the build, so
+ * content can't be left out silently.
+ */
 async function entriesOf(path: string): Promise<Dirent[]> {
   let entries: Dirent[];
   try {
     entries = await readdir(path, { withFileTypes: true });
-  } catch {
-    return [];
+  } catch (error) {
+    if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR")) return [];
+    throw error;
   }
   return entries
     .filter(

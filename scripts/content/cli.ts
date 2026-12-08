@@ -1,6 +1,7 @@
 // `pnpm content:build`: checks the content root and writes what the app
 // imports as `@content` into `.content/` (ADR 007). It prints every problem
-// it finds, then fails, so one run shows everything to fix.
+// it finds, then fails, so one run shows everything to fix. With `--sample`,
+// it builds the sample whatever CONTENT_DIR says (for the tests).
 
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +13,9 @@ const OUT = ".content";
 
 let settings;
 try {
-  settings = contentSettings(process.env, existsSync);
+  settings = contentSettings(process.env, existsSync, {
+    sample: process.argv.includes("--sample"),
+  });
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exit(1);

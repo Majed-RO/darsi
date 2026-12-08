@@ -55,7 +55,7 @@ Node 24 (`nvm use`) and pnpm (pinned in `package.json`). Copy `.env.example` to 
 |---|---|
 | `docker compose up -d` | Starts the local PostgreSQL database (needed by `dev`, `test:int` and `test:e2e`) |
 | `pnpm dev` | Runs the app at http://localhost:3000 |
-| `pnpm content:build` | Checks the content root and writes `.content/`; `dev`, `build`, `typecheck` and the tests run it first. Run it again after editing content during `dev` |
+| `pnpm content:build` | Checks the content root and writes `.content/`; `dev`, `build`, `typecheck` and the tests run it first (the tests with `--sample`, so they always see the sample). Run it again after editing content during `dev` |
 | `pnpm lint` | ESLint, including the architecture rules |
 | `pnpm typecheck` | TypeScript, with Next.js route types |
 | `pnpm test` | Unit tests (`*.test.ts`); add `--coverage` for the coverage report |

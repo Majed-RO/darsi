@@ -1,4 +1,12 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
@@ -325,6 +333,23 @@ describe("buildContent", () => {
       ]);
     });
   });
+
+  // The root user can read any folder, so the test needs another user.
+  it.skipIf(process.getuid?.() === 0)(
+    "stops at a folder it can't read, instead of leaving it out",
+    async () => {
+      const root = await contentRoot(SOUND);
+      const subject = join(root, "sample", "math");
+      await chmod(subject, 0o000);
+      try {
+        await expect(
+          buildContent({ root, includeDrafts: true }),
+        ).rejects.toMatchObject({ code: "EACCES" });
+      } finally {
+        await chmod(subject, 0o755);
+      }
+    },
+  );
 });
 
 describe("writeContent", () => {
@@ -346,5 +371,22 @@ describe("writeContent", () => {
     await expect(
       readFile(join(out, "units", "old", "stale.json")),
     ).rejects.toThrow();
+    // Only the output is left beside it, no folder it was written in.
+    expect(await readdir(dirname(out))).toEqual([".content"]);
+  });
+
+  it("lets several builds write the same output at once", async () => {
+    const result = await build(SOUND);
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    const out = join(await contentRoot({}), ".content");
+
+    await Promise.all(
+      Array.from({ length: 5 }, () => writeContent(out, result)),
+    );
+
+    expect(
+      JSON.parse(await readFile(join(out, "catalog.json"), "utf8")),
+    ).toEqual(result.catalog);
+    expect(await readdir(dirname(out))).toEqual([".content"]);
   });
 });

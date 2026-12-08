@@ -5,7 +5,9 @@
 // to the sample would ship the demo to students, so it fails instead. A
 // preview whose content wasn't fetched falls back to the sample, and says so.
 // Only production leaves draft units out; previews and local runs show them,
-// so they can be tried before they're published.
+// so they can be tried before they're published. The unit and integration
+// tests ask for the sample, whatever CONTENT_DIR says, since they check the
+// sample's subjects.
 
 export const SAMPLE_CONTENT_DIR = "content-sample";
 
@@ -27,7 +29,9 @@ export type Environment = {
 export function contentSettings(
   env: Environment,
   exists: (path: string) => boolean,
+  options: { sample?: boolean } = {},
 ): ContentSettings {
+  if (options.sample) return { root: SAMPLE_CONTENT_DIR, includeDrafts: true };
   const production = env.VERCEL_ENV === "production";
   const includeDrafts = !production;
   const root = env.CONTENT_DIR?.trim();

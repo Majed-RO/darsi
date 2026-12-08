@@ -21,6 +21,12 @@ describe("contentSettings", () => {
     });
   });
 
+  it("uses the sample, with drafts, when asked, whatever CONTENT_DIR says", () => {
+    expect(
+      contentSettings({ CONTENT_DIR: real }, everything, { sample: true }),
+    ).toEqual({ root: SAMPLE_CONTENT_DIR, includeDrafts: true });
+  });
+
   it("builds drafts in previews", () => {
     expect(
       contentSettings({ CONTENT_DIR: real, VERCEL_ENV: "preview" }, everything),

@@ -80,6 +80,12 @@ describe("compileLesson", () => {
     ]);
   });
 
+  it("keeps a line with a | that isn't a table as text", () => {
+    expect(compiled(`${FRONT_MATTER}\nأ | ب\n`).body).toEqual([
+      { type: "paragraph", children: [text("أ | ب")] },
+    ]);
+  });
+
   it("compiles headings, lists and bold text with math", () => {
     const body = compiled(
       `${FRONT_MATTER}
@@ -188,7 +194,12 @@ describe("compileLesson", () => {
       expect(problems(`${FRONT_MATTER}\nالعدد 5 موجب.\n`)).toEqual([
         '9: a digit outside backticks: write every number as math, like `5` (in "العدد 5 موجب.")',
       ]);
-      expect(problems(`${FRONT_MATTER}\nالعدد ٥ موجب.\n`)).toHaveLength(1);
+      // Arabic-Indic, Persian, fullwidth and Devanagari digits.
+      for (const digit of ["٥", "۵", "５", "५"]) {
+        expect(problems(`${FRONT_MATTER}\nالعدد ${digit} موجب.\n`)).toEqual([
+          expect.stringMatching(/^9: a digit outside backticks/),
+        ]);
+      }
       const objective = FRONT_MATTER.replace("`2 + 3`", "2 + 3");
       expect(problems(`${objective}\nشرح.\n`)).toEqual([
         expect.stringMatching(/^1: objective: a digit outside backticks/),
@@ -211,6 +222,11 @@ describe("compileLesson", () => {
       ["***", "horizontal lines can't be used in lessons"],
       ["<b>نص</b>", "HTML can't be used in lessons"],
       [
+        "| أ | ب |\n| --- | --- |\n| ج | د |",
+        "tables can't be used in lessons",
+      ],
+      ["3. ثالث\n4. رابع", "a numbered list must start at 1"],
+      [
         "**عريض *ومائل***",
         "italic text (use **bold**) can't be used in lessons",
       ],
@@ -225,6 +241,17 @@ describe("compileLesson", () => {
     ])("%j", (markdown, message) => {
       expect(problems(`${FRONT_MATTER}\n${markdown}\n`, assets)).toEqual([
         `9: ${message}`,
+      ]);
+    });
+
+    it("a table in a front matter text", () => {
+      const question = FRONT_MATTER.replace(
+        "question: ما ناتج `4 × 5`؟",
+        'question: "| أ |\\n| --- |\\n| ب |"',
+      );
+      expect(question).not.toBe(FRONT_MATTER);
+      expect(problems(`${question}\nشرح.\n`)).toEqual([
+        "1: check.question: must be one line of text",
       ]);
     });
 
