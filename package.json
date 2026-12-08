@@ -19,6 +19,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset",
+    "content:build": "node scripts/content/cli.ts",
     "postinstall": "prisma generate",
     "prepare": "husky"
   },
@@ -55,6 +56,7 @@
     "@serwist/cli": "^9.6.0",
     "@serwist/next": "^9.6.0",
     "@tailwindcss/turbopack": "4.3.5",
+    "@types/mdast": "^4.0.4",
     "@types/node": "^24",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
@@ -69,6 +71,9 @@
     "fast-check": "^4.11.0",
     "husky": "^9.1.7",
     "lint-staged": "^17.6.3",
+    "mdast-util-from-markdown": "^2.1.0",
+    "mdast-util-frontmatter": "^2.0.1",
+    "micromark-extension-frontmatter": "^2.0.0",
     "pg": "^8.23.1",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
@@ -76,7 +81,8 @@
     "serwist": "^9.6.0",
     "tailwindcss": "4.3.5",
     "typescript": "~6.0.3",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1"
   },
   "engines": {
     "node": "24.x"
