@@ -334,6 +334,34 @@ describe("buildContent", () => {
     });
   });
 
+  it("builds a unit without assets/, and reports one without skills/", async () => {
+    const withoutAssets = await build({
+      ...SOUND,
+      [`${UNIT}/skills/order/lesson.md`]: lesson(),
+      [`${UNIT}/assets/line.svg`]: undefined,
+    });
+    expect(withoutAssets.ok).toBe(true);
+
+    const withoutSkills = await problemsOf({
+      ...SOUND,
+      [`${UNIT}/skills/add/lesson.md`]: undefined,
+      [`${UNIT}/skills/order/lesson.md`]: undefined,
+    });
+    expect(withoutSkills.map(({ file }) => file)).toEqual([
+      `${UNIT}/skills/add/lesson.md`,
+      `${UNIT}/skills/order/lesson.md`,
+    ]);
+  });
+
+  // A folder found while listing its parent can vanish before it's read, if
+  // the content changes during the build; the same error as a missing root.
+  it("stops at a required folder that's missing, instead of leaving it out", async () => {
+    const root = join(await contentRoot({}), "gone");
+    await expect(
+      buildContent({ root, includeDrafts: true }),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   // The root user can read any folder, so the test needs another user.
   it.skipIf(process.getuid?.() === 0)(
     "stops at a folder it can't read, instead of leaving it out",

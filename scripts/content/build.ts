@@ -196,7 +196,9 @@ export async function buildContent(
     }
 
     const assets = await readAssets(join(path, ASSETS));
-    const skillFolders = (await entriesOf(join(path, SKILLS))).map((entry) => {
+    const skillFolders = (
+      await entriesOf(join(path, SKILLS), { optional: true })
+    ).map((entry) => {
       if (!entry.isDirectory()) {
         report(
           join(path, SKILLS, entry.name),
@@ -270,7 +272,7 @@ export async function buildContent(
 
   async function readAssets(path: string): Promise<Map<string, Uint8Array>> {
     const assets = new Map<string, Uint8Array>();
-    for (const entry of await entriesOf(path)) {
+    for (const entry of await entriesOf(path, { optional: true })) {
       if (entry.isFile() && ASSET_NAME.test(entry.name)) {
         assets.set(entry.name, await readFile(join(path, entry.name)));
       } else {
@@ -365,17 +367,22 @@ function hasCode(error: unknown, code: string): boolean {
 }
 
 /**
- * A folder's entries, sorted by name, without the skipped ones. A folder
- * that's missing (or a file where a folder belongs, which the caller reports)
- * has none; any other error, such as no permission, stops the build, so
- * content can't be left out silently.
+ * A folder's entries, sorted by name, without the skipped ones. Only an
+ * optional folder (a unit's `skills/` or `assets/`) may be missing, or be a
+ * file, which the caller reports. Any other error stops the build, such as no
+ * permission, or a folder found a moment ago that's gone (the content changed
+ * during the build), so content can't be left out silently.
  */
-async function entriesOf(path: string): Promise<Dirent[]> {
+async function entriesOf(
+  path: string,
+  { optional = false } = {},
+): Promise<Dirent[]> {
   let entries: Dirent[];
   try {
     entries = await readdir(path, { withFileTypes: true });
   } catch (error) {
-    if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR")) return [];
+    const missing = hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR");
+    if (optional && missing) return [];
     throw error;
   }
   return entries

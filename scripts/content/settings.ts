@@ -6,8 +6,8 @@
 // preview whose content wasn't fetched falls back to the sample, and says so.
 // Only production leaves draft units out; previews and local runs show them,
 // so they can be tried before they're published. The unit and integration
-// tests ask for the sample, whatever CONTENT_DIR says, since they check the
-// sample's subjects.
+// tests ask for the sample (`pnpm content:build --test`), whatever
+// CONTENT_DIR says, since they check the sample's subjects.
 
 export const SAMPLE_CONTENT_DIR = "content-sample";
 
