@@ -235,6 +235,7 @@ export function SignInFlow() {
         signInCode: signedIn.signInCode,
         displayName: signedIn.displayName,
         className: signedIn.className,
+        subjects: signedIn.subjects,
         pinLockHash: await hashPinForLock(pin),
         signedInAt: new Date().toISOString(),
       });

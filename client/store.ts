@@ -15,6 +15,8 @@
 // (ADR 005).
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
+import type { ContentPlace } from "@/domain/content";
+
 /**
  * The fields of an answer the store relies on. The practice screen's full
  * attempt record has these and more.
@@ -45,6 +47,12 @@ export interface StoredStudent {
   displayName: string;
   /** Shown in the list only when two students share a name. */
   className: string;
+  /**
+   * The content of their class's subjects, as sent at sign-in: the practice
+   * app shows only these. Missing for a student who signed in before the
+   * phone was sent them, who's asked to sign in once more.
+   */
+  subjects?: ContentPlace[];
   /**
    * The app lock's hash of the student's PIN (client/pin-lock-hash.ts): the
    * phone checks the PIN itself, so the lock works offline.

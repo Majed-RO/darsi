@@ -1,0 +1,93 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+
+import { ID_MAX_LENGTH, ID_PATTERN, MAX_GRADE, MIN_GRADE } from "./content";
+import {
+  hashOf,
+  type PracticeScreen,
+  screenFromHash,
+} from "./practice-address";
+
+const MATH_7 = { curriculum: "palestine", subject: "math", grade: 7 };
+
+describe("screenFromHash", () => {
+  it("opens the student's subjects without a hash", () => {
+    expect(screenFromHash("")).toEqual({ kind: "subjects" });
+    expect(screenFromHash("#")).toEqual({ kind: "subjects" });
+  });
+
+  it("opens a subject", () => {
+    expect(screenFromHash("#palestine/math/grade-7")).toEqual({
+      kind: "subject",
+      place: MATH_7,
+    });
+  });
+
+  it("opens a skill's lesson", () => {
+    expect(
+      screenFromHash("#palestine/math/grade-7/order-of-operations/multiply"),
+    ).toEqual({
+      kind: "lesson",
+      place: MATH_7,
+      unit: "order-of-operations",
+      skill: "multiply",
+    });
+  });
+
+  it.each([
+    "#palestine",
+    "#palestine/math",
+    "#palestine/math/grade-7/order-of-operations",
+    "#palestine/math/grade-7/order-of-operations/multiply/more",
+    "#palestine/math/7",
+    "#palestine/math/grade-13",
+    "#palestine/math/grade-07",
+    "#Palestine/math/grade-7",
+    "#palestine//grade-7",
+    "#palestine/math/grade-7/unit/Skill",
+    "#palestine/math/grade-7/unit/skill/",
+    "#%70alestine/math/grade-7",
+    `#${"a".repeat(ID_MAX_LENGTH + 1)}/math/grade-7`,
+  ])("opens the student's subjects for %j", (hash) => {
+    expect(screenFromHash(hash)).toEqual({ kind: "subjects" });
+  });
+});
+
+describe("hashOf", () => {
+  it("gives the addresses the screens are opened by", () => {
+    expect(hashOf({ kind: "subjects" })).toBe("#");
+    expect(hashOf({ kind: "subject", place: MATH_7 })).toBe(
+      "#palestine/math/grade-7",
+    );
+    expect(
+      hashOf({ kind: "lesson", place: MATH_7, unit: "u", skill: "s" }),
+    ).toBe("#palestine/math/grade-7/u/s");
+  });
+
+  const id = fc
+    .stringMatching(ID_PATTERN)
+    .filter((text) => text.length <= ID_MAX_LENGTH);
+  const place = fc.record({
+    curriculum: id,
+    subject: id,
+    grade: fc.integer({ min: MIN_GRADE, max: MAX_GRADE }),
+  });
+  const screen: fc.Arbitrary<PracticeScreen> = fc.oneof(
+    fc.constant({ kind: "subjects" as const }),
+    fc.record({ kind: fc.constant("subject" as const), place }),
+    fc.record({
+      kind: fc.constant("lesson" as const),
+      place,
+      unit: id,
+      skill: id,
+    }),
+  );
+
+  it("gives back the same screen when its address is opened", () => {
+    fc.assert(
+      fc.property(screen, (s) => {
+        expect(screenFromHash(hashOf(s))).toEqual(s);
+      }),
+    );
+  });
+});

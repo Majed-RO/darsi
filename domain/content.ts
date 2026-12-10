@@ -6,6 +6,7 @@
 // file can't carry an ID that disagrees with where it is:
 //
 //   <curriculum>/<subject>/subject.ts           the subject's title
+//   …/grade-<n>/grade.ts                        the grade's units, in order
 //   …/grade-<n>/<unit>/unit.ts                  the unit and its skills, in order
 //   …/grade-<n>/<unit>/skills/<skill>/lesson.md the skill's lesson
 //
@@ -50,6 +51,14 @@ const textSchema = z.string().trim().min(1);
 export const subjectFileSchema = z.strictObject({ title: textSchema });
 
 export type SubjectFile = z.input<typeof subjectFileSchema>;
+
+/**
+ * `grade.ts`: the grade's units, by folder, in the order they're taught.
+ * Optional while the grade has no unit folders.
+ */
+export const gradeFileSchema = z.strictObject({ units: z.array(idSchema) });
+
+export type GradeFile = z.input<typeof gradeFileSchema>;
 
 /**
  * A prerequisite skill is one from an earlier grade that the unit's own
@@ -173,6 +182,27 @@ const placeSchema = {
   subject: idSchema,
   grade: gradeSchema,
 };
+
+/**
+ * A subject and grade of the content, such as Palestine's math, grade 7: what
+ * a class's subject points to, and what a student is sent at sign-in.
+ */
+export type ContentPlace = {
+  /** The curriculum's folder, such as "palestine". */
+  curriculum: string;
+  /** The subject's folder in the curriculum, such as "math". */
+  subject: string;
+  grade: number;
+};
+
+/** Whether two places are the same subject and grade. */
+export function samePlace(a: ContentPlace, b: ContentPlace): boolean {
+  return (
+    a.curriculum === b.curriculum &&
+    a.subject === b.subject &&
+    a.grade === b.grade
+  );
+}
 
 /** One unit with its compiled lessons, as the practice app reads it. */
 export const unitBundleSchema = z.strictObject({

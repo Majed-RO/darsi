@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { ContentPlace } from "@/domain/content";
 import { db } from "@/server/db";
 import type { Prisma } from "@/prisma/generated/client/client";
 
@@ -23,6 +24,11 @@ export type SignedInStudent = {
   signInCode: string;
   /** Shown on the phone only when two stored students share a name. */
   className: string;
+  /**
+   * The content of the class's subjects, in the class's order: the practice
+   * app shows only these (ADR 018).
+   */
+  subjects: ContentPlace[];
 };
 
 /** A new session: the token goes in the cookie and is never stored. */
@@ -32,14 +38,34 @@ export const SIGNED_IN_STUDENT = {
   id: true,
   displayName: true,
   signInCode: true,
-  class: { select: { name: true } },
-} as const;
+  class: {
+    select: {
+      name: true,
+      subjects: {
+        select: {
+          contentCurriculum: true,
+          contentSubject: true,
+          contentGrade: true,
+        },
+        // As the teacher's class page lists them.
+        orderBy: [{ position: "asc" }, { createdAt: "asc" }],
+      },
+    },
+  },
+} as const satisfies Prisma.StudentSelect;
 
 export function toSignedInStudent(student: {
   id: string;
   displayName: string;
   signInCode: string;
-  class: { name: string };
+  class: {
+    name: string;
+    subjects: {
+      contentCurriculum: string;
+      contentSubject: string;
+      contentGrade: number;
+    }[];
+  };
 }): SignedInStudent {
   return {
     kind: "student",
@@ -47,6 +73,11 @@ export function toSignedInStudent(student: {
     displayName: student.displayName,
     signInCode: student.signInCode,
     className: student.class.name,
+    subjects: student.class.subjects.map((subject) => ({
+      curriculum: subject.contentCurriculum,
+      subject: subject.contentSubject,
+      grade: subject.contentGrade,
+    })),
   };
 }
 

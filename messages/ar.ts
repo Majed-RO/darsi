@@ -9,7 +9,6 @@ export const ar = {
     description: "تعلّم وتدرّب خطوةً بخطوة، حتى بلا إنترنت.",
   },
   common: {
-    comingSoon: "هذه الصفحة قيد الإعداد.",
     // Between two parts of one label: "الرياضيات، الصف السابع".
     separator: "، ",
   },
@@ -233,7 +232,28 @@ export const ar = {
       unreadable: "تعذّرت معرفة الطالب على هذا الجهاز.",
       signIn: "الدخول",
     },
-    numberLine: "خط الأعداد",
+    // The first screen: the student's subjects, from their class.
+    subjects: {
+      title: "مقرراتي الدراسية",
+      // No subject yet, or none whose content this build has.
+      none: "لا توجد مقررات دراسية متاحة حاليًا.",
+      // The phone signed in before it was sent the student's subjects.
+      signInAgain: "ادخل مرة أخرى لتظهر مقرراتك الدراسية.",
+      signIn: "الدخول",
+    },
+    // A subject: its units, each with its skills in order.
+    subject: {
+      noLessons: "لا توجد دروس في هذا المقرر بعد.",
+      // A skill from an earlier grade that the unit builds on.
+      review: "مراجعة",
+      // A unit not published yet, shown only outside production.
+      draft: "مسودة",
+    },
+    lesson: {
+      objective: "هدف الدرس:",
+      check: "تحقّق من فهمك",
+      showAnswer: "أظهر الإجابة",
+    },
     // Temporary, until the practice screen: whether the browser keeps this
     // phone's data, for checking on a real phone without developer tools.
     storageCheck: {

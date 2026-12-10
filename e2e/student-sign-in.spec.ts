@@ -6,7 +6,15 @@ import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 import { seedWaitingAnswers } from "./helpers/offline";
-import { newStudents, type ShownSlip } from "./helpers/students";
+import {
+  digitsOf,
+  firstSignIn,
+  greeting,
+  newStudents,
+  ownPin,
+  type ShownSlip,
+  tap,
+} from "./helpers/students";
 
 // Journey 2: a student signs in on a phone with the slip's code and the
 // temporary PIN, then chooses their own PIN. Each test's teacher makes a new
@@ -15,11 +23,6 @@ import { newStudents, type ShownSlip } from "./helpers/students";
 // pages never read the student's.
 
 const text = ar.studentSignIn;
-
-/** The PIN the student chooses: never the slip's temporary one. */
-function ownPin(slip: ShownSlip): string {
-  return slip.pin === "2580" ? "1357" : "2580";
-}
 
 /** Resolves when the server answers one of the sign-in page's actions. */
 function serverAnswer(page: Page) {
@@ -30,19 +33,6 @@ function serverAnswer(page: Page) {
   );
 }
 
-/** Types digits on Darsi's keypad. */
-async function tap(page: Page, digits: string): Promise<void> {
-  const keypad = page.getByRole("group", { name: text.keypad.label });
-  for (const digit of digits) {
-    await keypad.getByRole("button", { name: digit, exact: true }).click();
-  }
-}
-
-/** The slip's code without its space, as in the slip's link. */
-function digitsOf(slip: ShownSlip): string {
-  return slip.code.replace(" ", "");
-}
-
 /** A PIN that isn't the slip's temporary one. */
 function wrongPin(slip: ShownSlip): string {
   return slip.pin === "0000" ? "1111" : "0000";
@@ -51,23 +41,6 @@ function wrongPin(slip: ShownSlip): string {
 /** The step's message (Next.js's route announcer is an alert too). */
 function message(page: Page) {
   return page.getByRole("main").getByRole("alert");
-}
-
-function greeting(page: Page, name: string) {
-  return page.getByRole("heading", { name: `${text.pin.greeting} ${name}` });
-}
-
-/** Opens the slip's link and signs in for the first time, choosing a PIN. */
-async function firstSignIn(page: Page, slip: ShownSlip, name: string) {
-  await page.goto(`/sign-in#${digitsOf(slip)}`);
-  await expect(greeting(page, name)).toBeVisible();
-  await tap(page, slip.pin);
-  await expect(
-    page.getByRole("heading", { name: text.choose.heading }),
-  ).toBeVisible();
-  await tap(page, ownPin(slip));
-  await tap(page, ownPin(slip));
-  await expect(page).toHaveURL(/\/practice$/);
 }
 
 /** The practice app's line that names the current student. */
