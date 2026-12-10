@@ -261,14 +261,6 @@ export const ar = {
       "may-be-cleared": "قد يمسحه المتصفح",
       unsupported: "غير معروف",
     },
-    // Temporary, for choosing the subtraction dash on a real phone.
-    dashCheck: {
-      title: "فحص مؤقت: أي إشارة طرح أوضح؟",
-      minusSign: "أ",
-      enDash: "ب",
-      drawn: "ج",
-      subtraction: "ناقص",
-    },
   },
   // The sync state line at the top of the practice app.
   sync: {

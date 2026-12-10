@@ -58,11 +58,13 @@ test("an expression reads right to left: its first number is drawn rightmost", a
 test("every negative number is drawn ٥-, with its minus sign on the right", async ({
   page,
 }) => {
-  const negatives = page.getByRole("main").locator("bdi bdi", {
-    hasText: /^-/,
-  });
-  // -7 in the text, the three examples' six, the quick check's -2.
-  expect(await negatives.count()).toBeGreaterThanOrEqual(8);
+  const negatives = page
+    .getByRole("main")
+    .locator("bdi bdi", { hasText: /^-/ })
+    .filter({ visible: true });
+  // -7 in the text, the examples' five, the quick check's -2 (its answer,
+  // -5, stays hidden until asked for).
+  await expect(negatives).toHaveCount(7);
   for (const negative of await negatives.all()) {
     const [minus, ...digits] = await characterPositions(negative);
     for (const digit of digits) expect(minus).toBeGreaterThan(digit);
