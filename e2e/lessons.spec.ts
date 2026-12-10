@@ -80,7 +80,7 @@ test.describe("on a phone that knows its student", () => {
     await page.goto("/practice");
   });
 
-  test("a class without subjects says none was added yet", async ({ page }) => {
+  test("a class without subjects says none is available", async ({ page }) => {
     await storeStudent(page, []);
     await page.reload();
 

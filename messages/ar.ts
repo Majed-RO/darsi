@@ -235,7 +235,8 @@ export const ar = {
     // The first screen: the student's subjects, from their class.
     subjects: {
       title: "مقرراتي الدراسية",
-      none: "لم يُضِف معلّمك مقررات إلى صفّك بعد.",
+      // No subject yet, or none whose content this build has.
+      none: "لا توجد مقررات دراسية متاحة حاليًا.",
       // The phone signed in before it was sent the student's subjects.
       signInAgain: "ادخل مرة أخرى لتظهر مقرراتك الدراسية.",
       signIn: "الدخول",
