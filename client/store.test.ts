@@ -42,10 +42,13 @@ function stored(studentId: string, n: number): StoredStudent {
     signInCode: studentId === AHMAD ? "48291735" : "17350482",
     displayName: studentId === AHMAD ? "أحمد" : "سارة",
     className: "7A",
+    subjects: [MATH_7],
     pinLockHash: `lock-hash-of-${studentId}`,
     signedInAt: new Date(Date.UTC(2026, 11, 7, 10, n)).toISOString(),
   };
 }
+
+const MATH_7 = { curriculum: "palestine", subject: "math", grade: 7 };
 
 let store: Store;
 
@@ -206,6 +209,17 @@ describe("students on the phone's list", () => {
     ]);
     expect(await currentStudentId(store)).toBe(SARA);
     expect(await currentStudent(store)).toEqual(stored(SARA, 2));
+  });
+
+  it("keep their class's subjects as of their latest sign-in", async () => {
+    const science = { ...MATH_7, subject: "science" };
+    await rememberSignIn(store, stored(AHMAD, 1));
+    await rememberSignIn(store, {
+      ...stored(AHMAD, 2),
+      subjects: [MATH_7, science],
+    });
+
+    expect((await currentStudent(store))?.subjects).toEqual([MATH_7, science]);
   });
 
   it("are remembered once each, as of their latest sign-in", async () => {

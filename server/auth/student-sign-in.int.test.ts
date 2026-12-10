@@ -5,7 +5,12 @@ import type { RandomInt } from "@/domain/random";
 import { db } from "@/server/db";
 import { hashPin, verifyPin } from "@/server/pin-hash";
 import { resetStudentPin } from "@/server/students/students";
-import { makeClass, makeStudent, makeWorkspace } from "@/test/factories";
+import {
+  makeClass,
+  makeStudent,
+  makeSubject,
+  makeWorkspace,
+} from "@/test/factories";
 
 import { hashSessionToken } from "./session-token";
 import { SESSION_DAYS } from "./student-session";
@@ -24,13 +29,14 @@ function minutesAfter(date: Date, minutes: number): Date {
   return new Date(date.getTime() + minutes * 60_000);
 }
 
-/** A student named ليلى in class "7A", with code 48291735. */
+/** A student named ليلى in class "7A" (math, grade 7), with code 48291735. */
 async function aStudent(
   pin: { temporary: string } | { own: string; replacedTemporary?: string },
   overrides: { failedPinAttempts?: number; lockedUntil?: Date } = {},
 ) {
   const teacher = await makeWorkspace();
   const { id: classId } = await makeClass(teacher, { name: "7A" });
+  await makeSubject(teacher, classId);
   const isTemporary = "temporary" in pin;
   const student = await makeStudent(classId, {
     displayName: "ليلى",
@@ -98,6 +104,7 @@ describe("signInStudent", () => {
       displayName: "ليلى",
       signInCode: CODE,
       className: "7A",
+      subjects: [{ curriculum: "palestine", subject: "math", grade: 7 }],
     });
     const expiresAt = new Date(NOW.getTime() + SESSION_DAYS * 86_400_000);
     expect(result.session.expiresAt).toEqual(expiresAt);

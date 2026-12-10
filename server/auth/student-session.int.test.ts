@@ -7,6 +7,7 @@ import {
   makeClass,
   makeStudent,
   makeStudentSession,
+  makeSubject,
   makeWorkspace,
 } from "@/test/factories";
 
@@ -20,7 +21,7 @@ async function aStudent() {
   const teacher = await makeWorkspace();
   const { id: classId } = await makeClass(teacher, { name: "7A" });
   const student = await makeStudent(classId, { displayName: "ليلى" });
-  return { teacher, ...student };
+  return { teacher, classId, ...student };
 }
 
 describe("studentForSession", () => {
@@ -37,7 +38,23 @@ describe("studentForSession", () => {
       displayName: "ليلى",
       signInCode: student.signInCode,
       className: "7A",
+      subjects: [],
     });
+  });
+
+  it("gives the content of the class's subjects, in the class's order", async () => {
+    const student = await aStudent();
+    await makeSubject(student.teacher, student.classId, {
+      contentSubject: "science",
+      position: 1,
+    });
+    await makeSubject(student.teacher, student.classId, { position: 0 });
+    const { token } = await makeStudentSession(student.id);
+
+    expect((await studentForSession(token))?.subjects).toEqual([
+      { curriculum: "palestine", subject: "math", grade: 7 },
+      { curriculum: "palestine", subject: "science", grade: 7 },
+    ]);
   });
 
   it("finds nothing for a token that was never given", async () => {
