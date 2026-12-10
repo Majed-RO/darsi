@@ -17,6 +17,7 @@ Each significant technical decision is recorded here, in the pull request that f
 | [013](013-limited-offline.md) | Limited offline: the service worker and the phone-side store | Accepted; for changes made in another tab, superseded by 005 |
 | [014](014-classes-and-subjects.md) | A class is a group of children; subjects point to content | Accepted |
 | [017](017-students-codes-pins-and-deletion.md) | Students: personal sign-in codes, temporary PINs and complete deletion | Accepted |
+| [018](018-the-practice-app.md) | The practice app: the student's subjects, screens in one page, and lessons inside it | Accepted |
 
 Numbers are reserved in advance for decisions that are already known, so the list has gaps until the pull requests that implement them are merged.
 

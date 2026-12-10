@@ -1,7 +1,7 @@
 # ADR 007: Content as files, checked and compiled at build time
 
 - **Status:** Accepted
-- **Date:** 2026-12-08
+- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10
 
 ## Context
 
@@ -26,6 +26,7 @@ LICENSE.md
   <subject>/                     for example math
     subject.ts                   the subject's title
     grade-<n>/                   1 to 12
+      grade.ts                   the grade's units, in teaching order
       <unit>/                    for example order-of-operations
         unit.ts                  title, published, the skills in order
         skills/<skill>/lesson.md one lesson per skill
@@ -33,7 +34,8 @@ LICENSE.md
 ```
 
 - **IDs are folder names:** lower-case kebab-case, at most 60 characters. Names starting with `.` or `_` are skipped at every level, so notes and work in progress can sit beside the content.
-- **`subject.ts` and `unit.ts` are TypeScript modules** whose default export `satisfies` a type from `domain/content.ts`, so the editor checks them while they're written. The build validates them again with Zod. Like `domain/`, the content root is pure: it may import only types, from `domain/`.
+- **`subject.ts`, `grade.ts` and `unit.ts` are TypeScript modules** whose default export `satisfies` a type from `domain/content.ts`, so the editor checks them while they're written. The build validates them again with Zod. Like `domain/`, the content root is pure: it may import only types, from `domain/`.
+- **The order of units** is the list in `grade.ts`, which the catalog and the app follow. Every unit folder must be listed once, and every listed unit must have its folder. A grade with no unit folders yet may leave `grade.ts` out, so a new grade's empty folder builds.
 - **The skill map** is the list of skills in `unit.ts`, each with a kind (`prerequisite` or `core`) and the skills it needs. Every skill listed must have its folder and lesson, and every skill folder must be listed. `domain/skill-map.ts` refuses duplicates, unknown or repeated prerequisites, and cycles.
 - **A lesson** is Markdown with front matter: `reviewed`, the `objective` and a `check` question with its answer. The body allows paragraphs, `##` headings, lists (not nested; a numbered one starts at 1), bold text, inline math and SVG pictures from the unit's `assets/` folder with alt text. Anything else (HTML, links, tables, other headings) fails the build with its line number.
 
@@ -47,7 +49,7 @@ LICENSE.md
 
 ### The build
 
-- **`pnpm content:build`** (`scripts/content/`) reads the content root, checks everything, compiles each lesson to a JSON tree and writes a git-ignored `.content/` folder: `catalog.json` (every subject, grade and unit, with titles) and one bundle per unit (`units/<curriculum>/<subject>/grade-<n>/<unit>.json`). It prints every problem it finds, not only the first, each with its file, and its line when the problem is on one (a skill map's problems, such as a cycle, name `unit.ts` only). Each run writes to a temporary folder of its own and renames it, so a failed build never leaves half a folder, and two builds running at once don't remove each other's files. A folder it can't read, or one that disappears during the build, stops the build rather than being left out; only `skills/` and `assets/` may be missing.
+- **`pnpm content:build`** (`scripts/content/`) reads the content root, checks everything, compiles each lesson to a JSON tree and writes a git-ignored `.content/` folder: `catalog.json` (every subject, grade and unit, with titles), one bundle per unit (`units/<curriculum>/<subject>/grade-<n>/<unit>.json`), and every bundle together in `units.json`, which the practice page reads ([ADR 018](018-the-practice-app.md)). It prints every problem it finds, not only the first, each with its file, and its line when the problem is on one (a skill map's problems, such as a cycle, name `unit.ts` only). Each run writes to a temporary folder of its own and renames it, so a failed build never leaves half a folder, and two builds running at once don't remove each other's files. A folder it can't read, or one that disappears during the build, stops the build rather than being left out; only `skills/` and `assets/` may be missing.
 - **The app imports the output through the fixed alias `@content/*`** (in `tsconfig.json` and the Vitest config), whichever content root it came from, and parses it again with the same Zod schemas.
 - **`dev`, `build`, `typecheck` and the test commands run the content build first.** The unit and integration tests build the sample whatever `CONTENT_DIR` says, because they check the sample's subjects, and into their own folder (`pnpm content:build --test` writes `.content-test/`, where Vitest's `@content` alias points), so running them never replaces what `pnpm dev` is showing. During `pnpm dev`, run `pnpm content:build` again after editing content.
 - **Each unit has a content version:** the first 16 hex digits of a SHA-256 over the unit's files and their paths. The phone compares it to know when its copy is out of date. It changes when a file changes, is added, removed or renamed, and doesn't depend on the order files are read in.
@@ -57,7 +59,7 @@ LICENSE.md
 
 ### Which content a build uses
 
-- **`CONTENT_DIR`** names the content root. Without it, the build uses `content-sample/`, the public sample: one small demo unit, enough to run and test every feature.
+- **`CONTENT_DIR`** names the content root. Without it, the build uses `content-sample/`, the public sample: small demo units, enough to run and test every feature. One of them is a draft, so it never reaches production, that shows negative numbers and subtraction for the tests of how they're drawn.
 - **The real content** lives in a private repository. On Vercel, `scripts/deploy/fetch-content.ts` downloads it before the build, as a tarball of the branch's latest commit, into `CONTENT_DIR` (`private/content`, which git ignores), using `CONTENT_REPO_TOKEN`: a fine-grained GitHub token that can only read that repository's contents. The script logs the commit it fetched and never the token. `CONTENT_REPO` and `CONTENT_REF` can name another repository or branch. Locally, the real content is a clone in the same folder: `CONTENT_DIR=private/content pnpm dev`.
 - **Production fails without the real content:** a production build with no `CONTENT_DIR`, no token, or a failed download stops, so the sample can never be deployed to students.
 - **A preview without the token falls back to the sample** and says so in the build log, so a contributor's preview (a fork, say) still builds. Strictly, it falls back because `CONTENT_DIR` doesn't exist: on Vercel, `private/` is never part of the checkout, so without the token it's always missing. A machine with a clone there builds from the clone. A preview **with** the token stops when the download fails, like production: it's the early warning that the token was revoked or the repository can't be reached, before a merge fails to deploy.
@@ -78,9 +80,9 @@ A change that would break existing content (a renamed field, a removed token kin
 ## Consequences
 
 - Content is reviewed like code: every change is a diff with a history, and the build catches structural mistakes before a person reviews the text.
-- The app never reads the content root at runtime. It imports compiled JSON, so pages stay static and the phone gets one file per unit.
+- The app never reads the content root at runtime. It imports compiled JSON, so pages stay static.
 - The public repository runs and tests fully with the sample; no one needs access to the real content to contribute to the engine.
 - Production depends on GitHub at build time: if GitHub is down or the token is revoked, deployments fail (the running deployment is unaffected). The token has no expiry, so it must be deleted and replaced at once if it's ever exposed.
-- Units are listed in the order of their folder names. A different order will need a field in the grade's folder.
+- Reordering units is a one-line change in `grade.ts`, and a unit added without listing it fails the build instead of appearing in the wrong place.
 - Writing math in backticks with exact spacing takes some getting used to; the build's messages point to the line and say what to write instead.
 - `.content/` is generated, so a fresh clone must run `pnpm content:build` (or any command that runs it) before the editor sees the `@content` imports.
