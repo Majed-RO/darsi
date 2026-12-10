@@ -13,7 +13,7 @@ import { ar } from "@/messages/ar";
 // prefetch would only fail offline. The practice app can't import server/
 // (ADR 002), so the addresses are written here; they're the sign-in page's
 // (server/auth/routes.ts).
-const SWITCH_STUDENT = "/sign-in?switch";
+export const SWITCH_STUDENT = "/sign-in?switch";
 const SIGN_IN = "/sign-in";
 
 export function CurrentStudent() {
