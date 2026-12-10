@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { ar } from "@/messages/ar";
 import { NumberText } from "@/ui/number-text";
 
+import { DashCheck } from "./dash-check";
 import { StorageCheck } from "./storage-check";
 
 export const metadata: Metadata = { title: ar.practice.title };
@@ -43,6 +44,7 @@ export default function Practice() {
           </ol>
         </div>
       </section>
+      <DashCheck />
       <p className="text-muted-foreground">{ar.common.comingSoon}</p>
       <StorageCheck />
     </main>
