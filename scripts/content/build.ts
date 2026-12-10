@@ -6,6 +6,7 @@
 //
 //   LICENSE.md                                   the content's license
 //   <curriculum>/<subject>/subject.ts
+//   <curriculum>/<subject>/grade-<n>/grade.ts      its units, in teaching order
 //   <curriculum>/<subject>/grade-<n>/<unit>/unit.ts
 //   …/<unit>/skills/<skill>/lesson.md
 //   …/<unit>/assets/<name>.svg                   optional
@@ -33,6 +34,7 @@ import type { z } from "zod";
 
 import {
   type Catalog,
+  gradeFileSchema,
   gradeFromFolder,
   ID_PATTERN,
   idSchema,
@@ -65,6 +67,7 @@ export type BuildResult =
 
 const LICENSE = "LICENSE.md";
 const SUBJECT_FILE = "subject.ts";
+const GRADE_FILE = "grade.ts";
 const UNIT_FILE = "unit.ts";
 const LESSON_FILE = "lesson.md";
 const SKILLS = "skills";
@@ -145,24 +148,72 @@ export async function buildContent(
     grade: number,
     path: string,
   ): Promise<Catalog["subjects"][number]["units"]> {
-    const units: Catalog["subjects"][number]["units"] = [];
-    for (const entry of await entriesOf(path)) {
-      const unitPath = join(path, entry.name);
+    const entries = await entriesOf(path);
+    const gradeFile = join(path, GRADE_FILE);
+    const folders: string[] = [];
+    for (const entry of entries) {
+      const entryPath = join(path, entry.name);
+      if (entry.isFile() && entry.name === GRADE_FILE) continue;
       if (!entry.isDirectory()) {
-        report(unitPath, "a grade's folder holds only unit folders");
+        report(
+          entryPath,
+          `a grade's folder holds only its ${GRADE_FILE} and unit folders`,
+        );
       } else if (!isId(entry.name)) {
-        report(unitPath, notAnId("a unit's folder"));
+        report(entryPath, notAnId("a unit's folder"));
       } else {
-        const place = { curriculum, subject, grade, unit: entry.name };
-        const bundle = await buildUnit(place, unitPath);
-        if (bundle && (bundle.published || options.includeDrafts)) {
-          bundles.push(bundle);
-          units.push({
-            unit: bundle.unit,
-            title: bundle.title,
-            published: bundle.published,
-          });
+        folders.push(entry.name);
+      }
+    }
+
+    // The teaching order, from grade.ts. A grade without units may leave it
+    // out, so a new grade's empty folder builds.
+    let order: string[] | undefined;
+    if (entries.some((e) => e.isFile() && e.name === GRADE_FILE)) {
+      order = (await loadData(gradeFile, gradeFileSchema, report))?.units;
+    } else if (folders.length > 0) {
+      report(
+        gradeFile,
+        `a grade's folder with units needs its ${GRADE_FILE}, listing them in teaching order`,
+      );
+    }
+    let sequence = folders;
+    if (order) {
+      const listed = new Set<string>();
+      for (const id of order) {
+        if (listed.has(id)) {
+          report(gradeFile, `the unit "${id}" is listed twice`);
+        } else if (!folders.includes(id)) {
+          report(gradeFile, `the unit "${id}" is listed but has no folder`);
         }
+        listed.add(id);
+      }
+      for (const folder of folders) {
+        if (!listed.has(folder)) {
+          report(
+            join(path, folder),
+            `this unit's folder isn't listed in ${GRADE_FILE}`,
+          );
+        }
+      }
+      // Unlisted units are built too, so their own problems are reported.
+      sequence = [
+        ...[...listed].filter((id) => folders.includes(id)),
+        ...folders.filter((folder) => !listed.has(folder)),
+      ];
+    }
+
+    const units: Catalog["subjects"][number]["units"] = [];
+    for (const unit of sequence) {
+      const place = { curriculum, subject, grade, unit };
+      const bundle = await buildUnit(place, join(path, unit));
+      if (bundle && (bundle.published || options.includeDrafts)) {
+        bundles.push(bundle);
+        units.push({
+          unit: bundle.unit,
+          title: bundle.title,
+          published: bundle.published,
+        });
       }
     }
     return units;
@@ -297,8 +348,9 @@ export async function buildContent(
 }
 
 /**
- * Writes the build's output: `catalog.json`, and each unit's bundle at
- * `units/<curriculum>/<subject>/grade-<n>/<unit>.json`. The folder is written
+ * Writes the build's output: `catalog.json`, each unit's bundle at
+ * `units/<curriculum>/<subject>/grade-<n>/<unit>.json`, and every bundle in
+ * `units.json`. The folder is written
  * beside the old one, then swapped in, so a reader never sees half of it.
  * Each run works in its own folder beside it, so two builds running at once
  * (say `pnpm test` and `pnpm test:int`) never remove each other's files; the
@@ -321,6 +373,8 @@ export async function writeContent(
 async function writeOutput(next: string, built: BuiltContent): Promise<void> {
   await mkdir(next);
   await writeFile(join(next, "catalog.json"), JSON.stringify(built.catalog));
+  // Every unit in one file, which the practice page passes to the phone.
+  await writeFile(join(next, "units.json"), JSON.stringify(built.bundles));
   for (const bundle of built.bundles) {
     const folder = join(
       next,

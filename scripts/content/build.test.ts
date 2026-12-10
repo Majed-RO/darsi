@@ -44,6 +44,7 @@ const SKILLS = `skills: [
 const SOUND: Record<string, string> = {
   "LICENSE.md": "All rights reserved.",
   "sample/math/subject.ts": unitFile('title: "الرياضيات"'),
+  "sample/math/grade-7/grade.ts": unitFile('units: ["demo"]'),
   [`${UNIT}/unit.ts`]: unitFile(`title: "وحدة", published: true, ${SKILLS}`),
   [`${UNIT}/skills/add/lesson.md`]: lesson(),
   [`${UNIT}/skills/order/lesson.md`]: `${lesson()}\n![خط](line.svg)\n`,
@@ -170,6 +171,25 @@ describe("buildContent", () => {
     ]);
   });
 
+  it("orders a grade's units as its grade.ts lists them, not by folder name", async () => {
+    const result = await build({
+      ...SOUND,
+      "sample/math/grade-7/grade.ts": unitFile('units: ["demo", "basics"]'),
+      "sample/math/grade-7/basics/unit.ts": unitFile(
+        `title: "أساسيات", published: true, skills: [
+          { id: "add", title: "الجمع", kind: "core" },
+        ]`,
+      ),
+      "sample/math/grade-7/basics/skills/add/lesson.md": lesson(),
+    });
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+    expect(result.catalog.subjects[0]?.units.map(({ unit }) => unit)).toEqual([
+      "demo",
+      "basics",
+    ]);
+    expect(result.bundles.map(({ unit }) => unit)).toEqual(["demo", "basics"]);
+  });
+
   it("refuses an unreviewed lesson in a published unit, but not in a draft", async () => {
     const unreviewed = {
       ...SOUND,
@@ -236,6 +256,47 @@ describe("buildContent", () => {
           file: "sample/math/grade-13",
           message:
             "a subject's folder holds its subject.ts and grade folders named grade-1 to grade-12",
+        },
+      ],
+      [
+        "a grade with units but no grade.ts",
+        { "sample/math/grade-7/grade.ts": undefined },
+        {
+          file: "sample/math/grade-7/grade.ts",
+          message:
+            "a grade's folder with units needs its grade.ts, listing them in teaching order",
+        },
+      ],
+      [
+        "a unit folder that grade.ts doesn't list",
+        { "sample/math/grade-7/grade.ts": unitFile("units: []") },
+        {
+          file: UNIT,
+          message: "this unit's folder isn't listed in grade.ts",
+        },
+      ],
+      [
+        "a unit that grade.ts lists without its folder",
+        { "sample/math/grade-7/grade.ts": unitFile('units: ["demo", "gone"]') },
+        {
+          file: "sample/math/grade-7/grade.ts",
+          message: 'the unit "gone" is listed but has no folder',
+        },
+      ],
+      [
+        "a unit that grade.ts lists twice",
+        { "sample/math/grade-7/grade.ts": unitFile('units: ["demo", "demo"]') },
+        {
+          file: "sample/math/grade-7/grade.ts",
+          message: 'the unit "demo" is listed twice',
+        },
+      ],
+      [
+        "a file in a grade's folder",
+        { "sample/math/grade-7/notes.md": "" },
+        {
+          file: "sample/math/grade-7/notes.md",
+          message: "a grade's folder holds only its grade.ts and unit folders",
         },
       ],
       [
@@ -381,7 +442,7 @@ describe("buildContent", () => {
 });
 
 describe("writeContent", () => {
-  it("writes the catalog and each bundle, replacing what was there", async () => {
+  it("writes the catalog, each bundle and all of them together, replacing what was there", async () => {
     const result = await build(SOUND);
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     const out = join(await contentRoot({}), ".content");
@@ -396,6 +457,7 @@ describe("writeContent", () => {
     expect(await read("units/sample/math/grade-7/demo.json")).toEqual(
       result.bundles[0],
     );
+    expect(await read("units.json")).toEqual(result.bundles);
     await expect(
       readFile(join(out, "units", "old", "stale.json")),
     ).rejects.toThrow();
