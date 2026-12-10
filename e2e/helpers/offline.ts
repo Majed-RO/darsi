@@ -57,6 +57,47 @@ export async function seedWaitingAnswers(
   );
 }
 
+/**
+ * Makes a synthetic student the phone's current one, as a sign-in would
+ * leave them (client/store.ts), with these subjects; `undefined` stands for
+ * a phone that signed in before subjects were sent. The practice app reads
+ * only the phone, so its screens can be tested without a server session.
+ * Call it on a practice page, which creates the store, then reload.
+ */
+export async function storeStudent(
+  page: Page,
+  subjects:
+    { curriculum: string; subject: string; grade: number }[] | undefined,
+): Promise<void> {
+  await page.waitForFunction(async () =>
+    (await indexedDB.databases()).some((db) => db.name === "darsi"),
+  );
+  await page.evaluate(async (subjects) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("darsi");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const tx = db.transaction(["students", "device"], "readwrite");
+    const id = crypto.randomUUID();
+    tx.objectStore("students").put({
+      id,
+      signInCode: "48291735",
+      displayName: "سلمى",
+      className: "7A",
+      subjects,
+      pinLockHash: "not-checked-yet",
+      signedInAt: new Date().toISOString(),
+    });
+    tx.objectStore("device").put(id, "currentStudentId");
+    await new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }, subjects);
+}
+
 /** Every path the service workers have stored in the browser's caches. */
 export async function cachedPaths(page: Page): Promise<string[]> {
   return page.evaluate(async () => {

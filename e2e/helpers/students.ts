@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 import { ar } from "@/messages/ar";
+import { gradeName } from "@/messages/grades";
 
 import { createClass, signIn } from "./classes";
 import { TEST_USERS } from "./teachers";
@@ -63,3 +64,58 @@ export async function newStudents(
   }
   return slips;
 }
+
+const signInText = ar.studentSignIn;
+
+/** The PIN the student chooses: never the slip's temporary one. */
+export function ownPin(slip: ShownSlip): string {
+  return slip.pin === "2580" ? "1357" : "2580";
+}
+
+/** The slip's code without its space, as in the slip's link. */
+export function digitsOf(slip: ShownSlip): string {
+  return slip.code.replace(" ", "");
+}
+
+/** Types digits on Darsi's keypad. */
+export async function tap(page: Page, digits: string): Promise<void> {
+  const keypad = page.getByRole("group", { name: signInText.keypad.label });
+  for (const digit of digits) {
+    await keypad.getByRole("button", { name: digit, exact: true }).click();
+  }
+}
+
+/** The PIN screen's greeting of the student. */
+export function greeting(page: Page, name: string) {
+  return page.getByRole("heading", {
+    name: `${signInText.pin.greeting} ${name}`,
+  });
+}
+
+/** Opens the slip's link and signs in for the first time, choosing a PIN. */
+export async function firstSignIn(page: Page, slip: ShownSlip, name: string) {
+  await page.goto(`/sign-in#${digitsOf(slip)}`);
+  await expect(greeting(page, name)).toBeVisible();
+  await tap(page, slip.pin);
+  await expect(
+    page.getByRole("heading", { name: signInText.choose.heading }),
+  ).toBeVisible();
+  await tap(page, ownPin(slip));
+  await tap(page, ownPin(slip));
+  await expect(page).toHaveURL(/\/practice$/);
+}
+
+/** On a class page: adds the class's math, grade 7, the sample's subject. */
+export async function addMath7(page: Page): Promise<void> {
+  const classText = ar.teacher.class;
+  await page
+    .getByLabel(classText.subjectLabel)
+    .selectOption({ label: MATH_7_LABEL });
+  await page.getByRole("button", { name: classText.add }).click();
+  await expect(page.getByText(classText.allAdded)).toBeVisible();
+}
+
+/** How the teacher's pages name the sample's subject. */
+export const MATH_7_LABEL = ["الرياضيات", gradeName(7)].join(
+  ar.common.separator,
+);

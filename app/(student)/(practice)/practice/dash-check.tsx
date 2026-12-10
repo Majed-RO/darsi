@@ -59,9 +59,9 @@ function Expression({
 export function DashCheck() {
   return (
     <section aria-labelledby="dash-check" className="flex flex-col gap-3">
-      <h2 id="dash-check" className="text-lg font-medium">
+      <p id="dash-check" className="text-lg font-medium">
         {ar.practice.dashCheck.title}
-      </h2>
+      </p>
       <ol className="flex flex-col gap-3 text-2xl">
         {CANDIDATES.map(({ label, sign }) => (
           <li key={label} className="flex items-baseline gap-6">

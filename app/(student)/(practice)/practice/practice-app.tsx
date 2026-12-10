@@ -13,6 +13,7 @@ import { ar } from "@/messages/ar";
 
 import { SWITCH_STUDENT } from "../current-student";
 import { LessonScreen } from "./lesson-screen";
+import { ScreenTitle } from "./screen-parts";
 import { SubjectScreen } from "./subject-screen";
 import { SubjectsScreen } from "./subjects-screen";
 
@@ -30,19 +31,24 @@ export function PracticeApp({
   const student = useCurrentStudent();
   const hash = useLocationHash();
 
-  // Still reading, or nobody signed in: the header says so, with the way in.
   if (hash === undefined || student === undefined) return null;
-  if (student === null || student === UNREADABLE) return null;
+  // Nobody signed in: the header says so, with the way in.
+  if (student === null || student === UNREADABLE) {
+    return <ScreenTitle>{ar.practice.title}</ScreenTitle>;
+  }
 
   if (student.subjects === undefined) {
     const text = ar.practice.subjects;
     return (
-      <p>
-        <span className="me-2">{text.signInAgain}</span>
-        <a href={SWITCH_STUDENT} className="font-medium underline">
-          {text.signIn}
-        </a>
-      </p>
+      <>
+        <ScreenTitle>{text.title}</ScreenTitle>
+        <p>
+          <span className="me-2">{text.signInAgain}</span>
+          <a href={SWITCH_STUDENT} className="font-medium underline">
+            {text.signIn}
+          </a>
+        </p>
+      </>
     );
   }
 
