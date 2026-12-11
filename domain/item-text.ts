@@ -102,7 +102,8 @@ type PlainInline = Extract<Inline, { type: "text" | "math" }>;
 function fillMath(source: string, values: TextValues): PlainInline {
   namesIn(source);
   const filled = source.replace(PLACEHOLDER, (_, name: string) => {
-    const value = values[name];
+    // Only the values' own names: `{toString}` names no number.
+    const value = Object.hasOwn(values, name) ? values[name] : undefined;
     if (value === undefined)
       throw new TextError(`"{${name}}" names no number of this item`);
     if (!Number.isSafeInteger(value)) {

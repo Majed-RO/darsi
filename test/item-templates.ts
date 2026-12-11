@@ -19,7 +19,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import type { Answer } from "@/domain/answer";
-import type { Line } from "@/domain/content";
+import type { Line, MathToken } from "@/domain/content";
 import {
   checkAnswer,
   generateItem,
@@ -133,8 +133,42 @@ export function testTemplates(
           }
         });
       }
+
+      if (template.kind === "choice") {
+        it("gives no hint that shows the right option, on the examples", () => {
+          for (const numbers of Object.values(examples).flat()) {
+            const option = template.options[answer(numbers) as number] ?? "";
+            const right = itemText(template, numbers, option);
+            for (const hint of template.hints) {
+              expect(
+                shows(itemText(template, numbers, hint), right),
+                `a hint shows the right option for ${JSON.stringify(numbers)}`,
+              ).toBe(false);
+            }
+          }
+        });
+      }
     });
   }
+}
+
+/**
+ * Whether a line shows an option: all of the option's math, each piece as an
+ * unbroken run of the line's math, or, for an option without math, its text.
+ */
+function shows(line: Line, option: Line): boolean {
+  const keys = (tokens: readonly MathToken[]) =>
+    tokens.map((token) => JSON.stringify(token));
+  const pieces = mathIn(option).map(keys);
+  if (pieces.length === 0) return textIn(line).includes(textIn(option));
+  const shown = mathIn(line).map(keys);
+  return pieces.every((piece) =>
+    shown.some((math) =>
+      math.some((_, start) =>
+        piece.every((token, i) => math[start + i] === token),
+      ),
+    ),
+  );
 }
 
 /**
@@ -174,16 +208,30 @@ function expectInRanges(template: ItemTemplate, numbers: Numbers): void {
   }
 }
 
+/** A line's pieces, bold ones included. */
+function partsOf(line: Line) {
+  return line.flatMap((inline) =>
+    inline.type === "strong" ? inline.children : [inline],
+  );
+}
+
+/** Every piece of math a line shows, as its tokens. */
+function mathIn(line: Line): MathToken[][] {
+  return partsOf(line).flatMap((part) =>
+    part.type === "math" ? [part.tokens] : [],
+  );
+}
+
+/** A line's words, without its math. */
+function textIn(line: Line): string {
+  return partsOf(line)
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("");
+}
+
 /** Every number a line shows. */
 function numbersIn(line: Line): number[] {
-  return line.flatMap((inline) => {
-    const parts = inline.type === "strong" ? inline.children : [inline];
-    return parts.flatMap((part) =>
-      part.type === "math"
-        ? part.tokens.flatMap((token) =>
-            token.type === "number" ? [token.value] : [],
-          )
-        : [],
-    );
-  });
+  return mathIn(line)
+    .flat()
+    .flatMap((token) => (token.type === "number" ? [token.value] : []));
 }

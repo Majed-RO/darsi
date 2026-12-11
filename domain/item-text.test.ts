@@ -64,6 +64,7 @@ describe("fillText", () => {
     ["empty math", "اجمع ``", /can't be read \(empty\)/],
     ["a misspelled placeholder", "`{1a}`", /isn't a placeholder/],
     ["a number the item doesn't have", "`{z}`", /names no number/],
+    ["a name every object has", "`{toString}`", /names no number/],
     [
       "a minus that's neither subtraction nor a sign",
       "`{a} -{a}`",

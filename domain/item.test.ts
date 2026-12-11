@@ -195,6 +195,11 @@ describe("generateItem", () => {
     expect(() => generateItem(changed(overrides), 1)).toThrow(message);
     expect(() => generateItem(changed(overrides), 1)).toThrow(TemplateError);
   });
+
+  it("accepts a derived number with a name every object has", () => {
+    const template = changed({ derived: () => ({ constructor: 1 }) });
+    expect(() => generateItem(template, 1)).not.toThrow();
+  });
 });
 
 describe("itemText", () => {
@@ -305,6 +310,19 @@ describe("itemProblems", () => {
     expect(itemProblems(template, 1)).toContain(
       "seed 1: the same seed gave a different item",
     );
+  });
+
+  it("reports a generator that fails when the item is made again", () => {
+    let calls = 0;
+    const template = changed({
+      generate: () => {
+        if (calls++ > 0) throw new Error("only once");
+        return { a: 2, b: 2, c: 2 };
+      },
+    });
+    expect(itemProblems(template, 1)).toEqual([
+      "seed 1: the template failed: Error: only once",
+    ]);
   });
 
   it("reports an answer of the wrong kind", () => {

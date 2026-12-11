@@ -200,7 +200,7 @@ function shuffled(count: number, random: Random): number[] {
 function textValues(template: ItemTemplate, numbers: Numbers): TextValues {
   const derived = template.derived?.(numbers) ?? {};
   for (const name of Object.keys(derived)) {
-    if (name in numbers || name === ANSWER_PLACEHOLDER) {
+    if (Object.hasOwn(numbers, name) || name === ANSWER_PLACEHOLDER) {
       throw new TemplateError(
         `${template.id}: a derived number reuses the name "${name}"`,
       );
@@ -265,11 +265,12 @@ export function itemProblems(template: ItemTemplate, seed: number): string[] {
   let item: Item;
   try {
     item = generateItem(template, seed);
+    // Made again, to show the same seed gives the same item.
+    if (JSON.stringify(generateItem(template, seed)) !== JSON.stringify(item)) {
+      problems.push(at("the same seed gave a different item"));
+    }
   } catch (error) {
     return [at(messageOf(error))];
-  }
-  if (JSON.stringify(generateItem(template, seed)) !== JSON.stringify(item)) {
-    problems.push(at("the same seed gave a different item"));
   }
 
   /** Runs a piece of the template, reporting what it throws. */
