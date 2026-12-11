@@ -4,6 +4,10 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 const root = fileURLToPath(new URL("./", import.meta.url));
 const exclude = [...configDefaults.exclude, ".next/**", "private/**"];
+// The content root whose item template tests `pnpm test:content` runs (ADR
+// 007): the real content in its own repo's CI. `pnpm test` already runs the
+// sample's, since they're unit tests like any other.
+const contentDir = process.env.CONTENT_DIR?.trim() || "content-sample";
 
 export default defineConfig({
   resolve: {
@@ -51,6 +55,14 @@ export default defineConfig({
             // never connect to a database, so this points nowhere (port 1).
             DATABASE_URL: "postgresql://unit-tests@localhost:1/unit_tests",
           },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "content",
+          include: [`${contentDir}/**/*.test.ts`],
+          exclude: configDefaults.exclude,
         },
       },
       {
