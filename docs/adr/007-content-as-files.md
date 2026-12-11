@@ -1,7 +1,7 @@
 # ADR 007: Content as files, checked and compiled at build time
 
 - **Status:** Accepted
-- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates added on 2026-12-11
+- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates and their review page added on 2026-12-11
 
 ## Context
 
@@ -94,7 +94,8 @@ export default templates;
 - **`dev`, `build`, `typecheck` and the test commands run the content build first.** The unit and integration tests build the sample whatever `CONTENT_DIR` says, because they check the sample's subjects, and into their own folder (`pnpm content:build --test` writes `.content-test/`, where Vitest's `@content` alias points), so running them never replaces what `pnpm dev` is showing. During `pnpm dev`, run `pnpm content:build` again after editing content.
 - **Each unit has a content version:** the first 16 hex digits of a SHA-256 over the unit's files and their paths. The phone compares it to know when its copy is out of date. It changes when a file changes, is added, removed or renamed, and doesn't depend on the order files are read in.
 - **Review:** a lesson or a template says `reviewed: true` once a person has reviewed it. A unit with `published: true` must have only reviewed lessons and templates, or the build fails.
-- **Templates:** the build loads each skill's `templates.ts` and checks it against its schema, requires at least one template and a `templates.test.ts` beside it, refuses an ID used twice, levels with a gap and a review skill that isn't a prerequisite, and makes 20 items from each template, so a broken one can't reach a deployment even if its tests weren't run. Templates aren't written to `.content/` as JSON, because they're code.
+- **Templates:** the build loads each skill's `templates.ts` and checks it against its schema, requires at least one template and a `templates.test.ts` beside it, refuses an ID used twice, levels with a gap and a review skill that isn't a prerequisite, and makes 20 items from each template, so a broken one can't reach a deployment even if its tests weren't run. Templates aren't written to `.content/` as JSON, because they're code: the build writes `.content/templates.ts` instead, a module that imports every built skill's `templates.ts` (drafts only when they're built), which the app imports as `@content/templates`. ESLint skips the generated module.
+- **The template review page,** `/dev/templates`, shows every built skill's lesson and templates, with three items of each and all their texts (question, options, answer, each misconception's answer and message, hints, solution) drawn as a student sees them; `?from=` picks the seeds, and "أمثلة أخرى" shows the next ones. A template that fails for a seed shows the problem instead of breaking the page. It's how a person reviews texts before setting `reviewed: true`, and it imports the content's own `templates.ts` files, so a template's edit shows at once (a lesson's edit or a new skill after `pnpm content:build`). Only `pnpm dev` serves it: every production build, previews included, answers 404, which an E2E test checks.
 - **Drafts:** a unit with `published: false` is a draft. Production builds leave drafts out (their subject and grade stay in the catalog); previews and local runs include them, so they can be tried before they're published.
 - **License:** every content root must have its own `LICENSE.md`, or the build fails. The sample's license is all rights reserved, not the code's.
 
