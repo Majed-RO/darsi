@@ -108,6 +108,19 @@ describe("example", () => {
     expect(shown).toMatchObject({ seed: 0, ok: false });
     expect(!shown.ok && shown.problem).toMatch(/\S/);
   });
+
+  it("reports an answer that can't be shown, which the page couldn't draw", () => {
+    const broken = {
+      ...numberTemplate,
+      misconceptions: [
+        { id: "multiplied", answerOf: () => Number.NaN, message: "ضربت." },
+      ],
+    } satisfies ItemTemplate<"a" | "b">;
+
+    const shown = example(broken, 0);
+    expect(shown).toMatchObject({ seed: 0, ok: false });
+    expect(!shown.ok && shown.problem).toContain("multiplied");
+  });
 });
 
 describe("seeds", () => {

@@ -4,7 +4,12 @@
 
 import type { Answer, CompareSign } from "@/domain/answer";
 import type { Line } from "@/domain/content";
-import { generateItem, type ItemTemplate, itemText } from "@/domain/item";
+import {
+  generateItem,
+  type ItemTemplate,
+  itemProblems,
+  itemText,
+} from "@/domain/item";
 import { isSeed, MAX_SEED } from "@/domain/rng";
 
 /** How many examples of each template the page shows at once. */
@@ -39,10 +44,15 @@ export type Example =
 
 /**
  * One item of a template, with every text. While content is being written,
- * a template can be broken, so a failure is shown rather than thrown.
+ * a template can be broken, so a failure is shown rather than thrown. The
+ * item first passes the build's own checks, so an answer that can't be shown
+ * (say, not a number) is reported here instead of breaking the page.
  */
 export function example(template: ItemTemplate, seed: number): Example {
   try {
+    const problems = itemProblems(template, seed);
+    if (problems.length > 0)
+      return { seed, ok: false, problem: problems.join("; ") };
     const item = generateItem(template, seed);
     const fill = (text: string) => itemText(template, item.numbers, text);
     const shown = (answer: Answer): ShownAnswer => {
