@@ -1,7 +1,7 @@
 # ADR 007: Content as files, checked and compiled at build time
 
 - **Status:** Accepted
-- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10
+- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates added on 2026-12-11
 
 ## Context
 
@@ -30,11 +30,13 @@ LICENSE.md
       <unit>/                    for example order-of-operations
         unit.ts                  title, published, the skills in order
         skills/<skill>/lesson.md one lesson per skill
+        skills/<skill>/templates.ts       the skill's item templates
+        skills/<skill>/templates.test.ts  their property tests
         assets/<name>.svg        pictures the lessons use
 ```
 
 - **IDs are folder names:** lower-case kebab-case, at most 60 characters. Names starting with `.` or `_` are skipped at every level, so notes and work in progress can sit beside the content.
-- **`subject.ts`, `grade.ts` and `unit.ts` are TypeScript modules** whose default export `satisfies` a type from `domain/content.ts`, so the editor checks them while they're written. The build validates them again with Zod. Like `domain/`, the content root is pure: it may import only types, from `domain/`.
+- **`subject.ts`, `grade.ts` and `unit.ts` are TypeScript modules** whose default export `satisfies` a type from `domain/content.ts`, so the editor checks them while they're written. The build validates them again with Zod. Like `domain/`, the content root is pure: it may import only types, from `domain/`. Template tests also import the test helper, `test/item-templates.ts`.
 - **The order of units** is the list in `grade.ts`, which the catalog and the app follow. Every unit folder must be listed once, and every listed unit must have its folder. A grade with no unit folders yet may leave `grade.ts` out, so a new grade's empty folder builds.
 - **The skill map** is the list of skills in `unit.ts`, each with a kind (`prerequisite` or `core`) and the skills it needs. Every skill listed must have its folder and lesson, and every skill folder must be listed. `domain/skill-map.ts` refuses duplicates, unknown or repeated prerequisites, and cycles.
 - **A lesson** is Markdown with front matter: `reviewed`, the `objective` and a `check` question with its answer. The body allows paragraphs, `##` headings, lists (not nested; a numbered one starts at 1), bold text, inline math and SVG pictures from the unit's `assets/` folder with alt text. Anything else (HTML, links, tables, other headings) fails the build with its line number.
@@ -47,13 +49,52 @@ LICENSE.md
 - **Supported today:** whole numbers, `+ - × ÷ = < >` and brackets, parsed by `domain/math-expression.ts` into tokens. A lesson's compiled tree holds the tokens, never the source text, so the app draws math without parsing it again.
 - **Front matter values that start with math must be quoted** (`answer: "`20`"`), because YAML refuses a value starting with a backtick; the build explains this when it happens.
 
+### Item templates
+
+Practice questions are generated, not written one by one. A skill's `templates.ts` exports its **item templates**: each turns a **seed** into an item (its numbers, then its question, answer and feedback), so a student never runs out of questions, and the server can make the same item again from what an answer records and check it itself.
+
+```ts
+export const addThenMultiply = {
+  id: "add-then-multiply",
+  version: 1,
+  level: 1,
+  reviewed: true,
+  kind: "number",
+  ranges: { a: [2, 9], b: [2, 9], c: [2, 9] },
+  generate: (random) => ({ a: random.int(2, 9), b: random.int(2, 9), c: random.int(2, 9) }),
+  derived: ({ b, c }) => ({ bc: b * c }),
+  answerOf: ({ a, b, c }) => a + b * c,
+  question: "ما ناتج `{a} + {b} × {c}`؟",
+  misconceptions: [
+    { id: "left-to-right", answerOf: ({ a, b, c }) => (a + b) * c, message: "…" },
+    { id: "added-instead", answerOf: ({ a, b, c }) => a + b + c, message: "…", review: "multiply" },
+  ],
+  hints: ["…", "…"],
+  solution: ["نضرب أولًا: `{b} × {c} = {bc}`.", "ثم نجمع: `{a} + {bc} = {answer}`."],
+} satisfies ItemTemplate<"a" | "b" | "c">;
+
+const templates = [addThenMultiply];
+export default templates;
+```
+
+- **The interface is in `domain/item.ts`,** and a template imports only its type. Templates are code, because a generator and an answer are calculations; they use only the `random` they're given, so a seed always gives the same item.
+- **The seed** is a whole number from 0 to 2³² − 1. The generator (`domain/rng.ts`, mulberry32) **never changes**: its test pins its output, because every stored answer is re-checked from its seed. A template's **version** goes up whenever its numbers or its answer change, since only the current version can be re-checked.
+- **Answer kinds:** `number` (a whole number typed on Darsi's keypad, read in any digit script and with any minus sign by `domain/answer.ts`), `compare` (`<`, `=` or `>`), `true-false`, and `choice` (2 to 4 options, shown in a seeded order; the answer is the option's position in the template's list, whatever order it was shown in).
+- **Levels:** each template is level 1 (easy), 2 or 3 (hard). A skill's templates start at level 1 and skip none; the highest is the skill's top level. Practice moves between levels by the student's answers.
+- **Misconceptions** are wrong answers the template can calculate, each with a message. A wrong answer is matched to the first misconception that gives it. A misconception may name a skill to suggest reviewing when it repeats; it must be a prerequisite of the template's skill, directly or through another.
+- **Texts are data:** the question, options, two hints, messages and the worked solution's steps are strings written like a lesson's lines (math in backticks, `**bold**`, no digit outside math), with `{name}` placeholders inside math for the item's numbers, the `derived` ones, and, in a number question's solution only, `{answer}`. The phone fills them in and needs no parser beyond `parseMath`. A negative value fills in attached to its digits, so `{a} - {b}` with `b = -3` reads `5 - -3`.
+- **Review:** each template has one `reviewed` flag for all its texts. A published unit must have every template reviewed.
+- **Tests:** a `templates.test.ts` beside each `templates.ts` calls `testTemplates` (`test/item-templates.ts`) with one `check` per template: the answer calculated by the test, apart from the template, which is compared with the template's over 2,000 seeds; and examples on which each misconception must be recognized. The same run checks that the numbers stay in their declared ranges, the same seed gives the same item, every text fills and reads, choices never show two options alike, and no hint shows the answer on the examples. `pnpm test` runs the sample's; `pnpm test:content` runs those of the content root `CONTENT_DIR` names, for the content repository's CI.
+- **Attempts:** `domain/attempt.ts` describes the record each answer becomes: the unit's place and content version, the skill, the template, its version and level, the seed and the numbers, the try, the hints seen, the answer, the result and the matched misconception.
+
 ### The build
 
 - **`pnpm content:build`** (`scripts/content/`) reads the content root, checks everything, compiles each lesson to a JSON tree and writes a git-ignored `.content/` folder: `catalog.json` (every subject, grade and unit, with titles), one bundle per unit (`units/<curriculum>/<subject>/grade-<n>/<unit>.json`), and every bundle together in `units.json`, which the practice page reads ([ADR 018](018-the-practice-app.md)). It prints every problem it finds, not only the first, each with its file, and its line when the problem is on one (a skill map's problems, such as a cycle, name `unit.ts` only). Each run writes to a temporary folder of its own and renames it, so a failed build never leaves half a folder, and two builds running at once don't remove each other's files. A folder it can't read, or one that disappears during the build, stops the build rather than being left out; only `skills/` and `assets/` may be missing.
 - **The app imports the output through the fixed alias `@content/*`** (in `tsconfig.json` and the Vitest config), whichever content root it came from, and parses it again with the same Zod schemas.
 - **`dev`, `build`, `typecheck` and the test commands run the content build first.** The unit and integration tests build the sample whatever `CONTENT_DIR` says, because they check the sample's subjects, and into their own folder (`pnpm content:build --test` writes `.content-test/`, where Vitest's `@content` alias points), so running them never replaces what `pnpm dev` is showing. During `pnpm dev`, run `pnpm content:build` again after editing content.
 - **Each unit has a content version:** the first 16 hex digits of a SHA-256 over the unit's files and their paths. The phone compares it to know when its copy is out of date. It changes when a file changes, is added, removed or renamed, and doesn't depend on the order files are read in.
-- **Review:** a lesson says `reviewed: true` once a person has reviewed it. A unit with `published: true` must have only reviewed lessons, or the build fails.
+- **Review:** a lesson or a template says `reviewed: true` once a person has reviewed it. A unit with `published: true` must have only reviewed lessons and templates, or the build fails.
+- **Templates:** the build loads each skill's `templates.ts` and checks it against its schema, requires at least one template and a `templates.test.ts` beside it, refuses an ID used twice, levels with a gap and a review skill that isn't a prerequisite, and makes 20 items from each template, so a broken one can't reach a deployment even if its tests weren't run. Templates aren't written to `.content/` as JSON, because they're code.
 - **Drafts:** a unit with `published: false` is a draft. Production builds leave drafts out (their subject and grade stay in the catalog); previews and local runs include them, so they can be tried before they're published.
 - **License:** every content root must have its own `LICENSE.md`, or the build fails. The sample's license is all rights reserved, not the code's.
 

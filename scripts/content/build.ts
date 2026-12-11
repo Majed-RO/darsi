@@ -9,6 +9,8 @@
 //   <curriculum>/<subject>/grade-<n>/grade.ts      its units, in teaching order
 //   <curriculum>/<subject>/grade-<n>/<unit>/unit.ts
 //   …/<unit>/skills/<skill>/lesson.md
+//   …/<unit>/skills/<skill>/templates.ts           its item templates
+//   …/<unit>/skills/<skill>/templates.test.ts      their property tests
 //   …/<unit>/assets/<name>.svg                   optional
 //
 // Names starting with "." or "_" are skipped at every level, so a content
@@ -44,6 +46,13 @@ import {
   unitFileSchema,
 } from "../../domain/content.ts";
 import {
+  type ItemTemplate,
+  itemProblems,
+  skillTemplatesProblems,
+  templatesFileSchema,
+} from "../../domain/item.ts";
+import {
+  dependsOn,
   type SkillMapProblem,
   skillMapProblems,
 } from "../../domain/skill-map.ts";
@@ -70,6 +79,14 @@ const SUBJECT_FILE = "subject.ts";
 const GRADE_FILE = "grade.ts";
 const UNIT_FILE = "unit.ts";
 const LESSON_FILE = "lesson.md";
+const TEMPLATES_FILE = "templates.ts";
+const TEMPLATES_TEST_FILE = "templates.test.ts";
+/**
+ * Seeds each template is tried with: a quick check that a broken template
+ * can't reach a deployment even if its tests weren't run. The tests try
+ * thousands.
+ */
+const BUILD_SEEDS = 20;
 const SKILLS = "skills";
 const ASSETS = "assets";
 const ASSET_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*\.svg$/;
@@ -274,8 +291,13 @@ export async function buildContent(
 
     const skills: UnitBundle["skills"] = [];
     for (const skill of unit.skills) {
-      const lessonPath = join(path, SKILLS, skill.id, LESSON_FILE);
-      const lesson = await buildLesson(lessonPath, unit, assets);
+      const skillPath = join(path, SKILLS, skill.id);
+      const lesson = await buildLesson(
+        join(skillPath, LESSON_FILE),
+        unit,
+        assets,
+      );
+      await checkTemplates(skillPath, skill.id, unit);
       if (lesson) skills.push({ ...skill, lesson });
     }
     if (problems.length > before) return undefined;
@@ -319,6 +341,66 @@ export async function buildContent(
       );
     }
     return compiled.lesson;
+  }
+
+  /**
+   * Checks a skill's item templates. They aren't written to the output: the
+   * app imports their code, and their texts are filled in on the phone.
+   */
+  async function checkTemplates(
+    skillPath: string,
+    skill: string,
+    unit: UnitData,
+  ): Promise<void> {
+    const entries = await entriesOf(skillPath, { optional: true });
+    // A missing skill folder is reported once, for its lesson.
+    if (entries.length === 0) return;
+    const has = (name: string) =>
+      entries.some((entry) => entry.isFile() && entry.name === name);
+    const file = join(skillPath, TEMPLATES_FILE);
+    if (!has(TEMPLATES_FILE)) {
+      report(
+        file,
+        `each skill needs its ${TEMPLATES_FILE}, with at least one item template`,
+      );
+      return;
+    }
+    if (!has(TEMPLATES_TEST_FILE)) {
+      report(
+        join(skillPath, TEMPLATES_TEST_FILE),
+        `each ${TEMPLATES_FILE} needs a ${TEMPLATES_TEST_FILE} beside it, checking every template with testTemplates`,
+      );
+    }
+    const templates = (await loadData(file, templatesFileSchema, report)) as
+      ItemTemplate[] | undefined;
+    if (!templates) return;
+
+    for (const problem of skillTemplatesProblems(templates)) {
+      report(file, problem);
+    }
+    for (const template of templates) {
+      const named = (message: string) =>
+        report(file, `the template "${template.id}": ${message}`);
+      if (unit.published && !template.reviewed) {
+        named(
+          "the unit is published, so every template must be reviewed (reviewed: true)",
+        );
+      }
+      for (const { id, review } of template.misconceptions) {
+        if (review !== undefined && !dependsOn(unit.skills, skill, review)) {
+          named(
+            `the misconception "${id}" suggests reviewing "${review}", which isn't a prerequisite of "${skill}" in ${UNIT_FILE}`,
+          );
+        }
+      }
+      for (let seed = 0; seed < BUILD_SEEDS; seed++) {
+        const [problem] = itemProblems(template, seed);
+        if (problem !== undefined) {
+          named(problem);
+          break;
+        }
+      }
+    }
   }
 
   async function readAssets(path: string): Promise<Map<string, Uint8Array>> {

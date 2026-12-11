@@ -102,6 +102,28 @@ function findCycles(byId: ReadonlyMap<string, SkillNode>): string[][] {
 }
 
 /**
+ * Whether `skill` builds on `prerequisite`, directly or through other skills:
+ * what a misconception's review must be, since reviewing a skill helps only
+ * with the skills that build on it. Safe on a map with a cycle.
+ */
+export function dependsOn(
+  skills: readonly SkillNode[],
+  skill: string,
+  prerequisite: string,
+): boolean {
+  const byId = new Map(skills.map((s) => [s.id, s]));
+  const seen = new Set<string>();
+  const waiting = [...(byId.get(skill)?.prerequisites ?? [])];
+  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+    if (id === prerequisite) return true;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    waiting.push(...(byId.get(id)?.prerequisites ?? []));
+  }
+  return false;
+}
+
+/**
  * The skill to suggest next: the first one, in the map's order, that isn't
  * mastered and whose prerequisites all are. `undefined` when every skill is
  * mastered. In a sound map there is always one otherwise: of the skills not

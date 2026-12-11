@@ -40,6 +40,28 @@ const SKILLS = `skills: [
   { id: "order", title: "الترتيب", kind: "core", prerequisites: ["add"] },
 ]`;
 
+/** A sound item template; `fields` replace its own (later keys win). */
+const template = (fields = "") => `{
+  id: "next", version: 1, level: 1, reviewed: true, kind: "number",
+  ranges: { a: [1, 9] },
+  generate: (random) => ({ a: random.int(1, 9) }),
+  answerOf: ({ a }) => a + 1,
+  question: "ما العدد الذي يلي \`{a}\`؟",
+  misconceptions: [],
+  hints: ["عُدّ إلى الأمام.", "أضف واحدًا."],
+  solution: ["\`{a} + 1 = {answer}\`"],
+  ${fields}
+}`;
+
+const templatesFile = (...templates: string[]) =>
+  `export default [${templates.join(", ")}];\n`;
+
+/** A skill's templates and their test file, which the build only requires. */
+const templatesOf = (skill: string, file = templatesFile(template())) => ({
+  [`${UNIT}/skills/${skill}/templates.ts`]: file,
+  [`${UNIT}/skills/${skill}/templates.test.ts`]: "// The template tests.\n",
+});
+
 /** A sound content root: one subject, one grade, one published unit. */
 const SOUND: Record<string, string> = {
   "LICENSE.md": "All rights reserved.",
@@ -47,7 +69,9 @@ const SOUND: Record<string, string> = {
   "sample/math/grade-7/grade.ts": unitFile('units: ["demo"]'),
   [`${UNIT}/unit.ts`]: unitFile(`title: "وحدة", published: true, ${SKILLS}`),
   [`${UNIT}/skills/add/lesson.md`]: lesson(),
+  ...templatesOf("add"),
   [`${UNIT}/skills/order/lesson.md`]: `${lesson()}\n![خط](line.svg)\n`,
+  ...templatesOf("order"),
   [`${UNIT}/assets/line.svg`]: "<svg/>",
 };
 
@@ -181,6 +205,9 @@ describe("buildContent", () => {
         ]`,
       ),
       "sample/math/grade-7/basics/skills/add/lesson.md": lesson(),
+      "sample/math/grade-7/basics/skills/add/templates.ts":
+        templatesFile(template()),
+      "sample/math/grade-7/basics/skills/add/templates.test.ts": "",
     });
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     expect(result.catalog.subjects[0]?.units.map(({ unit }) => unit)).toEqual([
@@ -211,6 +238,121 @@ describe("buildContent", () => {
         ),
       }),
     ).toEqual([]);
+  });
+
+  it("refuses an unreviewed template in a published unit, but not in a draft", async () => {
+    const unreviewed = {
+      ...SOUND,
+      ...templatesOf("add", templatesFile(template("reviewed: false"))),
+    };
+    expect(await problemsOf(unreviewed)).toEqual([
+      {
+        file: `${UNIT}/skills/add/templates.ts`,
+        message:
+          'the template "next": the unit is published, so every template must be reviewed (reviewed: true)',
+      },
+    ]);
+    expect(
+      await problemsOf({
+        ...unreviewed,
+        [`${UNIT}/unit.ts`]: unitFile(
+          `title: "وحدة", published: false, ${SKILLS}`,
+        ),
+      }),
+    ).toEqual([]);
+  });
+
+  it("accepts levels with no gap, and a review of a prerequisite", async () => {
+    const result = await build({
+      ...SOUND,
+      ...templatesOf(
+        "order",
+        templatesFile(
+          template(),
+          template('id: "next-two", level: 2'),
+          template(
+            `id: "next-three", misconceptions: [{ id: "same", answerOf: ({ a }) => a, message: "أضف واحدًا.", review: "add" }]`,
+          ),
+        ),
+      ),
+    });
+    expect(result.ok ? [] : result.problems).toEqual([]);
+  });
+
+  describe("refuses templates", () => {
+    const templatesProblem = (skill: string, message: string | RegExp) => ({
+      file: `${UNIT}/skills/${skill}/templates.ts`,
+      message:
+        typeof message === "string" ? message : expect.stringMatching(message),
+    });
+
+    it.each<[string, Record<string, string | undefined>, ContentProblem]>([
+      [
+        "a skill without them",
+        { [`${UNIT}/skills/add/templates.ts`]: undefined },
+        templatesProblem(
+          "add",
+          "each skill needs its templates.ts, with at least one item template",
+        ),
+      ],
+      [
+        "a templates.ts without its tests",
+        { [`${UNIT}/skills/add/templates.test.ts`]: undefined },
+        {
+          file: `${UNIT}/skills/add/templates.test.ts`,
+          message:
+            "each templates.ts needs a templates.test.ts beside it, checking every template with testTemplates",
+        },
+      ],
+      [
+        "an empty list",
+        templatesOf("add", templatesFile()),
+        templatesProblem("add", "a skill needs at least one template"),
+      ],
+      [
+        "a field the schema refuses, with where it is",
+        templatesOf("add", templatesFile(template("level: 4"))),
+        templatesProblem("add", /^0\.level: /),
+      ],
+      [
+        "levels with a gap",
+        templatesOf(
+          "add",
+          templatesFile(template(), template('id: "hard", level: 3')),
+        ),
+        templatesProblem("add", /skip 2/),
+      ],
+      [
+        "an ID used twice",
+        templatesOf("add", templatesFile(template(), template())),
+        templatesProblem("add", 'the template "next" is defined twice'),
+      ],
+      [
+        "a review of a skill that isn't a prerequisite",
+        templatesOf(
+          "add",
+          templatesFile(
+            template(
+              `misconceptions: [{ id: "same", answerOf: ({ a }) => a, message: "أضف واحدًا.", review: "order" }]`,
+            ),
+          ),
+        ),
+        templatesProblem(
+          "add",
+          'the template "next": the misconception "same" suggests reviewing "order", which isn\'t a prerequisite of "add" in unit.ts',
+        ),
+      ],
+      [
+        "a template that fails on a seed",
+        templatesOf("add", templatesFile(template("answerOf: () => 1.5"))),
+        templatesProblem(
+          "add",
+          'the template "next": seed 0: the answer is 1.5, not a number answer',
+        ),
+      ],
+    ])("%s", async (_, change, problem) => {
+      expect(await problemsOf({ ...SOUND, ...change })).toContainEqual(problem);
+    });
   });
 
   describe("refuses", () => {
