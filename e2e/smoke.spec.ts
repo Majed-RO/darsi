@@ -25,6 +25,19 @@ for (const { path, heading } of pages) {
   });
 }
 
+// The template review page is for `pnpm dev` only (ADR 007); the E2E tests
+// run on a production build, like every deployment.
+test("the template review page doesn't exist in a production build", async ({
+  page,
+}) => {
+  const response = await page.goto("/dev/templates");
+
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    ar.notFound.title,
+  );
+});
+
 test("the home page leads to the student and teacher pages", async ({
   page,
 }) => {

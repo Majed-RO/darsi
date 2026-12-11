@@ -110,6 +110,19 @@ export type ItemTemplate<Name extends string = string> = {
   [K in AnswerKind]: ByKind<Name, K>;
 }[AnswerKind];
 
+/**
+ * One skill's templates, with where the skill is: an entry of the index the
+ * content build writes (`@content/templates`), which the app imports.
+ */
+export type SkillTemplates = {
+  curriculum: string;
+  subject: string;
+  grade: number;
+  unit: string;
+  skill: string;
+  templates: readonly ItemTemplate[];
+};
+
 /** A question, made from a template and a seed. */
 export type Item = {
   templateId: string;

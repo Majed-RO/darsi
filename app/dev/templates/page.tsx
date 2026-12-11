@@ -1,0 +1,297 @@
+import { skillTemplates } from "@content/templates";
+import unitsJson from "@content/units.json";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { type ReactNode, Suspense } from "react";
+import { z } from "zod";
+
+import {
+  type Line,
+  samePlace,
+  type UnitBundle,
+  unitBundleSchema,
+} from "@/domain/content";
+import type { ItemTemplate } from "@/domain/item";
+import { ar } from "@/messages/ar";
+import { LessonBlocks, LessonLine } from "@/ui/lesson-content";
+import { MathText } from "@/ui/math-text";
+import { NumberText } from "@/ui/number-text";
+
+import {
+  type Example,
+  example,
+  exampleSeeds,
+  firstSeed,
+  nextFirstSeed,
+  type ShownAnswer,
+} from "./review";
+
+export const metadata: Metadata = { title: ar.dev.templates.title };
+
+const text = ar.dev.templates;
+
+const units = z.array(unitBundleSchema).parse(unitsJson);
+
+type SearchParams = PageProps<"/dev/templates">["searchParams"];
+
+// The template review page (ADR 007): every built skill's lesson and item
+// templates, with a few items of each and all their texts, drawn as a student
+// sees them. Only `pnpm dev` serves it; every production build, previews
+// included, answers 404. Editing a templates.ts shows here at once, since the
+// page imports the content's own files.
+export default function TemplatesPage({
+  searchParams,
+}: PageProps<"/dev/templates">) {
+  if (process.env.NODE_ENV !== "development") notFound();
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
+      <h1 className="text-2xl font-bold">{text.title}</h1>
+      <p className="text-muted-foreground">{text.devOnly}</p>
+      <Suspense>
+        <Review searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function Review({ searchParams }: { searchParams: SearchParams }) {
+  const first = firstSeed((await searchParams).from);
+  const seeds = exampleSeeds(first);
+  return (
+    <>
+      <p className="flex flex-wrap items-center gap-3">
+        <span>
+          {text.seeds} <NumberText value={first} />
+        </span>
+        <Link
+          href={`/dev/templates?from=${nextFirstSeed(first)}`}
+          className="underline underline-offset-4"
+        >
+          {text.otherExamples}
+        </Link>
+      </p>
+      {units.map((unit) => (
+        <UnitReview key={unitKey(unit)} unit={unit} seeds={seeds} />
+      ))}
+    </>
+  );
+}
+
+const unitKey = (unit: UnitBundle) =>
+  `${unit.curriculum}/${unit.subject}/${unit.grade}/${unit.unit}`;
+
+function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
+  const titleOf = (skill: string) =>
+    unit.skills.find(({ id }) => id === skill)?.title ?? skill;
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="flex items-center gap-2 text-xl font-bold">
+        {unit.title}
+        {!unit.published && <Tag>{ar.practice.subject.draft}</Tag>}
+      </h2>
+      {unit.skills.map((skill) => {
+        const templates =
+          skillTemplates.find(
+            (entry) =>
+              samePlace(entry, unit) &&
+              entry.unit === unit.unit &&
+              entry.skill === skill.id,
+          )?.templates ?? [];
+        return (
+          <section
+            key={skill.id}
+            className="flex flex-col gap-3 rounded-xl border p-4"
+          >
+            <h3 className="text-lg font-bold">{skill.title}</h3>
+            <details>
+              <summary className="cursor-pointer font-medium">
+                {text.lesson}
+              </summary>
+              <div className="mt-2 flex flex-col gap-3 leading-loose">
+                <p className="rounded-lg bg-muted p-3">
+                  <strong className="me-1">
+                    {ar.practice.lesson.objective}
+                  </strong>
+                  <LessonLine line={skill.lesson.objective} />
+                </p>
+                <LessonBlocks blocks={skill.lesson.body} />
+                <Part title={ar.practice.lesson.check}>
+                  <p>
+                    <LessonLine line={skill.lesson.check.question} />
+                  </p>
+                  <p>
+                    <strong className="me-1">{text.answer}</strong>
+                    <LessonLine line={skill.lesson.check.answer} />
+                  </p>
+                </Part>
+              </div>
+            </details>
+            {templates.map((template) => (
+              <TemplateReview
+                key={template.id}
+                template={template}
+                seeds={seeds}
+                titleOf={titleOf}
+              />
+            ))}
+          </section>
+        );
+      })}
+    </section>
+  );
+}
+
+function TemplateReview({
+  template,
+  seeds,
+  titleOf,
+}: {
+  template: ItemTemplate;
+  seeds: number[];
+  titleOf: (skill: string) => string;
+}) {
+  return (
+    <article className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
+      <h4 className="flex flex-wrap items-center gap-2 font-bold">
+        <bdi dir="ltr">
+          <code>{template.id}</code>
+        </bdi>
+        <Tag>
+          {text.level} <NumberText value={template.level} />
+        </Tag>
+        <Tag>{template.reviewed ? text.reviewed : text.notReviewed}</Tag>
+      </h4>
+      {seeds.map((seed) => (
+        <ExampleReview
+          key={seed}
+          example={example(template, seed)}
+          titleOf={titleOf}
+        />
+      ))}
+    </article>
+  );
+}
+
+function ExampleReview({
+  example,
+  titleOf,
+}: {
+  example: Example;
+  titleOf: (skill: string) => string;
+}) {
+  return (
+    <div className="flex flex-col gap-2 border-t pt-3 leading-loose">
+      <p className="text-sm text-muted-foreground">
+        {text.example} <NumberText value={example.seed} />
+      </p>
+      {example.ok ? (
+        <>
+          <p>
+            <strong className="me-1">{text.question}</strong>
+            <LessonLine line={example.question} />
+          </p>
+          {example.options && (
+            <div>
+              <strong>{text.options}</strong>
+              <ul className="list-disc ps-6">
+                {example.options.map((option, index) => (
+                  <li key={index}>
+                    <LessonLine line={option.text} />
+                    {option.correct && (
+                      <span className="ms-2">{text.correct}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p>
+            <strong className="me-1">{text.answer}</strong>
+            <AnswerText answer={example.answer} />
+          </p>
+          {example.misconceptions.length > 0 && (
+            <Part title={text.misconceptions}>
+              <ul className="flex list-disc flex-col gap-1 ps-6">
+                {example.misconceptions.map((m) => (
+                  <li key={m.id}>
+                    <bdi dir="ltr">
+                      <code>{m.id}</code>
+                    </bdi>
+                    <br />
+                    {text.wrongAnswer} <AnswerText answer={m.answer} />
+                    <br />
+                    <LessonLine line={m.message} />
+                    {m.review && (
+                      <>
+                        <br />
+                        {text.suggestsReview} {titleOf(m.review)}
+                      </>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Part>
+          )}
+          <Part title={text.hints}>
+            <Steps lines={example.hints} />
+          </Part>
+          <Part title={text.solution}>
+            <Steps lines={example.solution} />
+          </Part>
+        </>
+      ) : (
+        <p className="text-destructive">
+          {text.broken}{" "}
+          <bdi dir="ltr">
+            <code>{example.problem}</code>
+          </bdi>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AnswerText({ answer }: { answer: ShownAnswer }) {
+  switch (answer.kind) {
+    case "number":
+      return <NumberText value={answer.value} />;
+    case "compare":
+      return (
+        <MathText tokens={[{ type: "operator", operator: answer.sign }]} />
+      );
+    case "true-false":
+      return answer.value ? text.true : text.false;
+    case "choice":
+      return <LessonLine line={answer.option} />;
+  }
+}
+
+function Part({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <strong>{title}</strong>
+      {children}
+    </div>
+  );
+}
+
+function Steps({ lines }: { lines: readonly Line[] }) {
+  return (
+    <ol className="flex list-[arabic-indic] flex-col gap-1 ps-6">
+      {lines.map((line, index) => (
+        <li key={index}>
+          <LessonLine line={line} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function Tag({ children }: { children: ReactNode }) {
+  return (
+    <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
+      {children}
+    </span>
+  );
+}
