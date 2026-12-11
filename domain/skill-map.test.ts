@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
+  dependsOn,
   recommendedNextSkill,
   type SkillNode,
   skillMapProblems,
@@ -35,6 +36,52 @@ const soundMap = fc.integer({ min: 1, max: 12 }).chain((count) => {
       ),
       isMastered: (id: string) => mastered[Number(id.slice(1))] === true,
     }));
+});
+
+describe("dependsOn", () => {
+  const map = [
+    skill("count"),
+    skill("add", "count"),
+    skill("multiply", "add"),
+    skill("shapes"),
+  ];
+
+  it("finds a direct prerequisite", () => {
+    expect(dependsOn(map, "add", "count")).toBe(true);
+  });
+
+  it("finds a prerequisite through another skill", () => {
+    expect(dependsOn(map, "multiply", "count")).toBe(true);
+  });
+
+  it("doesn't count a skill as its own prerequisite, or one the other way", () => {
+    expect(dependsOn(map, "add", "add")).toBe(false);
+    expect(dependsOn(map, "count", "add")).toBe(false);
+  });
+
+  it("doesn't count an unrelated or unknown skill", () => {
+    expect(dependsOn(map, "multiply", "shapes")).toBe(false);
+    expect(dependsOn(map, "unknown", "count")).toBe(false);
+    expect(dependsOn(map, "add", "unknown")).toBe(false);
+  });
+
+  it("stops on a map with a cycle", () => {
+    const circle = [skill("a", "b"), skill("b", "a")];
+    expect(dependsOn(circle, "a", "c")).toBe(false);
+    expect(dependsOn(circle, "a", "a")).toBe(true);
+  });
+
+  it("agrees with the prerequisites each skill was built from", () => {
+    fc.assert(
+      fc.property(soundMap, ({ skills }) => {
+        for (const s of skills) {
+          for (const p of s.prerequisites)
+            expect(dependsOn(skills, s.id, p)).toBe(true);
+          expect(dependsOn(skills, s.id, s.id)).toBe(false);
+        }
+      }),
+    );
+  });
 });
 
 describe("skillMapProblems", () => {

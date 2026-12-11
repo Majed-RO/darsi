@@ -1,0 +1,449 @@
+// Item templates (ADR 007): how practice questions are made.
+//
+// A template turns a seed into an item: it chooses the numbers, and the
+// question, the answer, the misconceptions, the hints and the worked solution
+// follow from them. The same template and seed always give the same item, on
+// the phone and on the server, so an answer can be checked again from what the
+// attempt stores. A template lives in its skill's `templates.ts`, in a content
+// root, and may import only types from here:
+//
+//   export const addThenMultiply = {
+//     id: "add-then-multiply",
+//     version: 1,
+//     level: 1,
+//     reviewed: true,
+//     kind: "number",
+//     ranges: { a: [2, 9], b: [2, 9], c: [2, 9] },
+//     generate: (random) => ({ a: random.int(2, 9), … }),
+//     answerOf: ({ a, b, c }) => a + b * c,
+//     question: "ما ناتج `{a} + {b} × {c}`؟",
+//     …
+//   } satisfies ItemTemplate<"a" | "b" | "c">;
+//
+// Texts are data with placeholders (see item-text.ts), so the build can check
+// them. A template's version goes up whenever its numbers or its answer change,
+// since the server can only re-check an attempt made with the current version.
+
+import { z } from "zod";
+
+import {
+  ANSWER_KINDS,
+  type Answer,
+  type AnswerKind,
+  type AnswerOf,
+  isAnswerOf,
+} from "./answer.ts";
+import { idSchema, type Line } from "./content.ts";
+import {
+  fillText,
+  placeholdersOf,
+  TextError,
+  type TextValues,
+} from "./item-text.ts";
+import { createRandom, type Random } from "./rng.ts";
+
+export type { Random } from "./rng.ts";
+
+/** Difficulty levels: 1 is easy, 2 medium and 3 hard. */
+export const LEVELS = [1, 2, 3] as const;
+
+export type Level = (typeof LEVELS)[number];
+
+/** An item's numbers, by name. */
+export type Numbers<Name extends string = string> = {
+  readonly [N in Name]: number;
+};
+
+/** The name `{answer}` gives a number question's answer, in its solution. */
+export const ANSWER_PLACEHOLDER = "answer";
+
+/** A wrong answer students are known to give, and what to tell them. */
+export interface Misconception<Name extends string, A> {
+  /** Unique in its template, in the same form as a skill's ID. */
+  id: string;
+  /** The wrong answer this misconception gives for the item's numbers. */
+  answerOf(numbers: Numbers<Name>): A;
+  /** What the student is told, as a text with placeholders. */
+  message: string;
+  /** A prerequisite of the skill to suggest reviewing when it repeats. */
+  review?: string;
+}
+
+interface TemplateBase<Name extends string> {
+  /** Unique in its skill, in the same form as a skill's ID. */
+  id: string;
+  /** Goes up whenever the numbers or the answer change. */
+  version: number;
+  level: Level;
+  /** Set to true by the person who reviewed every text of the template. */
+  reviewed: boolean;
+  /** Each number's smallest and largest value, both included. */
+  ranges: { readonly [N in Name]: readonly [min: number, max: number] };
+  /** Chooses the numbers. It may use only `random`, so a seed gives one item. */
+  generate(random: Random): Numbers<Name>;
+  /** More named numbers the texts use, computed from the item's numbers. */
+  derived?(numbers: Numbers<Name>): Numbers;
+  question: string;
+  /** Two hints, each a step closer, never giving the answer away. */
+  hints: readonly [string, string];
+  /** The worked solution, one step per text. */
+  solution: readonly string[];
+}
+
+type ByKind<Name extends string, K extends AnswerKind> = TemplateBase<Name> & {
+  kind: K;
+  answerOf(numbers: Numbers<Name>): AnswerOf[K];
+  misconceptions: readonly Misconception<Name, AnswerOf[K]>[];
+} & (K extends "choice"
+    ? {
+        /** 2 to 4 texts. The answer is an option's position in this list. */
+        options: readonly string[];
+      }
+    : { options?: never });
+
+/**
+ * An item template whose numbers have the given names. Its methods are
+ * declared as methods, so a template with named numbers can be used where
+ * any template is expected.
+ */
+export type ItemTemplate<Name extends string = string> = {
+  [K in AnswerKind]: ByKind<Name, K>;
+}[AnswerKind];
+
+/** A question, made from a template and a seed. */
+export type Item = {
+  templateId: string;
+  templateVersion: number;
+  level: Level;
+  kind: AnswerKind;
+  seed: number;
+  numbers: Numbers;
+  question: Line;
+  /** A choice's options, in the order they're shown, each with its position. */
+  options?: { index: number; text: Line }[];
+};
+
+/** A template that does something it shouldn't, such as a number out of range. */
+export class TemplateError extends Error {
+  override name = "TemplateError";
+}
+
+// ---------------------------------------------------------------------------
+// Making an item
+
+/**
+ * Makes the item a seed gives.
+ *
+ * @throws {TemplateError} if the template's numbers don't match its ranges.
+ * @throws {TextError} if its question or options can't be filled.
+ */
+export function generateItem(template: ItemTemplate, seed: number): Item {
+  const random = createRandom(seed);
+  const numbers = template.generate(random);
+  checkNumbers(template, numbers);
+  const values = textValues(template, numbers);
+  const item: Item = {
+    templateId: template.id,
+    templateVersion: template.version,
+    level: template.level,
+    kind: template.kind,
+    seed,
+    numbers,
+    question: fillText(template.question, values),
+  };
+  if (template.kind === "choice") {
+    item.options = shuffled(template.options.length, random).map((index) => ({
+      index,
+      text: fillText(template.options[index] ?? "", values),
+    }));
+  }
+  return item;
+}
+
+/** Every number named in the ranges, each whole and within its range. */
+function checkNumbers(template: ItemTemplate, numbers: Numbers): void {
+  const names = Object.keys(template.ranges);
+  for (const name of Object.keys(numbers)) {
+    if (!names.includes(name)) {
+      throw new TemplateError(
+        `${template.id}: the number "${name}" has no range`,
+      );
+    }
+  }
+  for (const name of names) {
+    const value = numbers[name];
+    const [min, max] = template.ranges[name] ?? [0, 0];
+    if (!Number.isSafeInteger(value) || Object.is(value, -0)) {
+      throw new TemplateError(
+        `${template.id}: "${name}" is ${value}, not a whole number`,
+      );
+    }
+    if ((value as number) < min || (value as number) > max) {
+      throw new TemplateError(
+        `${template.id}: "${name}" is ${value}, outside ${min} to ${max}`,
+      );
+    }
+  }
+}
+
+/** The positions 0 to `count` − 1 in a random order (Fisher–Yates). */
+function shuffled(count: number, random: Random): number[] {
+  const order = Array.from({ length: count }, (_, i) => i);
+  for (let i = count - 1; i > 0; i--) {
+    const j = random.int(0, i);
+    [order[i], order[j]] = [order[j] as number, order[i] as number];
+  }
+  return order;
+}
+
+/** The numbers a template's texts may name: its own, derived, and the answer. */
+function textValues(template: ItemTemplate, numbers: Numbers): TextValues {
+  const derived = template.derived?.(numbers) ?? {};
+  for (const name of Object.keys(derived)) {
+    if (name in numbers || name === ANSWER_PLACEHOLDER) {
+      throw new TemplateError(
+        `${template.id}: a derived number reuses the name "${name}"`,
+      );
+    }
+  }
+  const values: Record<string, number> = { ...numbers, ...derived };
+  if (template.kind === "number")
+    values[ANSWER_PLACEHOLDER] = template.answerOf(numbers);
+  return values;
+}
+
+/** One of a template's texts, filled with an item's numbers. */
+export function itemText(
+  template: ItemTemplate,
+  numbers: Numbers,
+  text: string,
+): Line {
+  return fillText(text, textValues(template, numbers));
+}
+
+// ---------------------------------------------------------------------------
+// Checking an answer
+
+export type Checked = {
+  correct: boolean;
+  /** The misconception a wrong answer matches, if any. */
+  misconception?: { id: string; review?: string };
+};
+
+/** Whether an answer to an item is right, and which misconception it shows. */
+export function checkAnswer(
+  template: ItemTemplate,
+  numbers: Numbers,
+  given: Answer,
+): Checked {
+  const expected: Answer = template.answerOf(numbers);
+  if (given === expected) return { correct: true };
+  const misconceptions: readonly Misconception<string, Answer>[] =
+    template.misconceptions;
+  const match = misconceptions.find((m) => m.answerOf(numbers) === given);
+  if (!match) return { correct: false };
+  return {
+    correct: false,
+    misconception: {
+      id: match.id,
+      ...(match.review && { review: match.review }),
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Checks the build and the template tests run
+
+/**
+ * Everything wrong with the item a seed gives: the numbers, the answer and the
+ * misconceptions' answers, every text filled, and the same item every time.
+ * An empty list means the item is sound.
+ */
+export function itemProblems(template: ItemTemplate, seed: number): string[] {
+  const problems: string[] = [];
+  const at = (what: string) => `seed ${seed}: ${what}`;
+  let item: Item;
+  try {
+    item = generateItem(template, seed);
+  } catch (error) {
+    return [at(messageOf(error))];
+  }
+  if (JSON.stringify(generateItem(template, seed)) !== JSON.stringify(item)) {
+    problems.push(at("the same seed gave a different item"));
+  }
+
+  /** Runs a piece of the template, reporting what it throws. */
+  const run = <T>(part: () => T): T | undefined => {
+    try {
+      return part();
+    } catch (error) {
+      problems.push(at(messageOf(error)));
+      return undefined;
+    }
+  };
+  const checkAnswerValue = (answer: unknown, whose: string) => {
+    const valid =
+      isAnswerOf(template.kind, answer) &&
+      (template.kind !== "choice" ||
+        (answer as number) < template.options.length);
+    if (!valid)
+      problems.push(
+        at(`${whose} is ${String(answer)}, not a ${template.kind} answer`),
+      );
+  };
+
+  run(() => checkAnswerValue(template.answerOf(item.numbers), "the answer"));
+  const misconceptions: readonly Misconception<string, unknown>[] =
+    template.misconceptions;
+  for (const m of misconceptions) {
+    run(() =>
+      checkAnswerValue(
+        m.answerOf(item.numbers),
+        `the misconception "${m.id}"'s answer`,
+      ),
+    );
+  }
+
+  const texts = [
+    ...template.hints,
+    ...template.solution,
+    ...misconceptions.map((m) => m.message),
+  ];
+  for (const text of texts) run(() => itemText(template, item.numbers, text));
+  if (item.options) {
+    const shown = new Set(
+      item.options.map((option) => JSON.stringify(option.text)),
+    );
+    if (shown.size < item.options.length)
+      problems.push(at("two options read the same"));
+  }
+  return problems;
+}
+
+/**
+ * What's wrong with a skill's templates together: IDs used twice, and levels
+ * that don't start at 1 or skip one.
+ */
+export function skillTemplatesProblems(
+  templates: readonly Pick<ItemTemplate, "id" | "level">[],
+): string[] {
+  const problems: string[] = [];
+  if (templates.length === 0) return ["a skill needs at least one template"];
+  const ids = new Set<string>();
+  for (const { id } of templates) {
+    if (ids.has(id)) problems.push(`the template "${id}" is defined twice`);
+    ids.add(id);
+  }
+  const top = topLevel(templates);
+  for (const level of LEVELS.filter((l) => l <= top)) {
+    if (!templates.some((t) => t.level === level)) {
+      problems.push(
+        `the levels skip ${level}: a skill's templates start at level 1, with no gap up to level ${top}`,
+      );
+    }
+  }
+  return problems;
+}
+
+/** A skill's top level: the highest level among its templates. */
+export function topLevel(
+  templates: readonly Pick<ItemTemplate, "level">[],
+): Level {
+  return templates.reduce<Level>(
+    (top, t) => (t.level > top ? t.level : top),
+    1,
+  );
+}
+
+function messageOf(error: unknown): string {
+  if (error instanceof TemplateError || error instanceof TextError)
+    return error.message;
+  return `the template failed: ${String(error)}`;
+}
+
+// ---------------------------------------------------------------------------
+// The schema the build checks each template against
+
+const fn = z.custom<(...args: never[]) => unknown>(
+  (value) => typeof value === "function",
+  "must be a function",
+);
+
+/** A text: well formed, with its placeholders spelled right. */
+const textSchema = z.string().superRefine((text, ctx) => {
+  try {
+    placeholdersOf(text);
+  } catch (error) {
+    ctx.addIssue({ code: "custom", message: messageOf(error) });
+  }
+});
+
+/** A text that mustn't give the answer away. */
+const hidingTextSchema = textSchema.refine((text) => {
+  try {
+    return !placeholdersOf(text).has(ANSWER_PLACEHOLDER);
+  } catch {
+    return true; // Reported by textSchema.
+  }
+}, `only the worked solution may use {${ANSWER_PLACEHOLDER}}`);
+
+export const itemTemplateSchema = z
+  .strictObject({
+    id: idSchema,
+    version: z.int().min(1),
+    level: z.literal([...LEVELS]),
+    reviewed: z.boolean(),
+    kind: z.enum(ANSWER_KINDS),
+    ranges: z.record(
+      z.string().regex(/^[A-Za-z][A-Za-z0-9]*$/),
+      z
+        .tuple([z.int(), z.int()])
+        .refine(([min, max]) => min <= max, "the smallest value comes first"),
+    ),
+    generate: fn,
+    derived: fn.optional(),
+    answerOf: fn,
+    question: hidingTextSchema,
+    options: z.array(hidingTextSchema).min(2).max(4).optional(),
+    misconceptions: z.array(
+      z.strictObject({
+        id: idSchema,
+        answerOf: fn,
+        message: hidingTextSchema,
+        review: idSchema.optional(),
+      }),
+    ),
+    hints: z.tuple([hidingTextSchema, hidingTextSchema]),
+    solution: z.array(textSchema).min(1),
+  })
+  .superRefine((template, ctx) => {
+    if (ANSWER_PLACEHOLDER in template.ranges) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ranges", ANSWER_PLACEHOLDER],
+        message: `"${ANSWER_PLACEHOLDER}" is the answer's name, not a number's`,
+      });
+    }
+    if ((template.kind === "choice") !== (template.options !== undefined)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["options"],
+        message: "a choice has 2 to 4 options, and no other kind has any",
+      });
+    }
+    const ids = template.misconceptions.map((m) => m.id);
+    for (const [i, id] of ids.entries()) {
+      if (ids.indexOf(id) !== i) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["misconceptions", i, "id"],
+          message: `the misconception "${id}" is defined twice`,
+        });
+      }
+    }
+  });
+
+/** A skill's `templates.ts`: its default export lists the skill's templates. */
+export const templatesFileSchema = z
+  .array(itemTemplateSchema)
+  .min(1, "a skill needs at least one template");
