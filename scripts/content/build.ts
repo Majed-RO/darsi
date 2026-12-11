@@ -69,7 +69,21 @@ export type BuildOptions = {
 /** Something wrong in the content: the file, relative to the root, and where. */
 export type ContentProblem = { file: string; line?: number; message: string };
 
-export type BuiltContent = { catalog: Catalog; bundles: UnitBundle[] };
+/** A built skill's `templates.ts`, which the template index imports. */
+export type TemplateFile = Pick<
+  UnitBundle,
+  "curriculum" | "subject" | "grade" | "unit"
+> & {
+  skill: string;
+  /** The file's path, as the content root's path was given. */
+  path: string;
+};
+
+export type BuiltContent = {
+  catalog: Catalog;
+  bundles: UnitBundle[];
+  templateFiles: TemplateFile[];
+};
 
 export type BuildResult =
   ({ ok: true } & BuiltContent) | { ok: false; problems: ContentProblem[] };
@@ -101,6 +115,7 @@ export async function buildContent(
 
   const catalog: Catalog = { subjects: [] };
   const bundles: UnitBundle[] = [];
+  const templateFiles: TemplateFile[] = [];
 
   const rootEntries = await entriesOf(root);
   if (!rootEntries.some((entry) => entry.isFile() && entry.name === LICENSE)) {
@@ -223,9 +238,12 @@ export async function buildContent(
     const units: Catalog["subjects"][number]["units"] = [];
     for (const unit of sequence) {
       const place = { curriculum, subject, grade, unit };
-      const bundle = await buildUnit(place, join(path, unit));
-      if (bundle && (bundle.published || options.includeDrafts)) {
+      const built = await buildUnit(place, join(path, unit));
+      if (!built) continue;
+      const { bundle } = built;
+      if (bundle.published || options.includeDrafts) {
         bundles.push(bundle);
+        templateFiles.push(...built.templateFiles);
         units.push({
           unit: bundle.unit,
           title: bundle.title,
@@ -239,7 +257,9 @@ export async function buildContent(
   async function buildUnit(
     place: Pick<UnitBundle, "curriculum" | "subject" | "grade" | "unit">,
     path: string,
-  ): Promise<UnitBundle | undefined> {
+  ): Promise<
+    { bundle: UnitBundle; templateFiles: TemplateFile[] } | undefined
+  > {
     const before = problems.length;
     const entries = await entriesOf(path);
     const unitFile = join(path, UNIT_FILE);
@@ -290,6 +310,7 @@ export async function buildContent(
     }
 
     const skills: UnitBundle["skills"] = [];
+    const templateFiles: TemplateFile[] = [];
     for (const skill of unit.skills) {
       const skillPath = join(path, SKILLS, skill.id);
       const lesson = await buildLesson(
@@ -297,18 +318,21 @@ export async function buildContent(
         unit,
         assets,
       );
-      await checkTemplates(skillPath, skill.id, unit);
+      const templates = await checkTemplates(skillPath, skill.id, unit);
       if (lesson) skills.push({ ...skill, lesson });
+      if (templates)
+        templateFiles.push({ ...place, skill: skill.id, path: templates });
     }
     if (problems.length > before) return undefined;
 
-    return {
+    const bundle = {
       ...place,
       title: unit.title,
       published: unit.published,
       contentVersion: contentVersion(await filesOf(path)),
       skills,
     };
+    return { bundle, templateFiles };
   }
 
   async function buildLesson(
@@ -344,17 +368,18 @@ export async function buildContent(
   }
 
   /**
-   * Checks a skill's item templates. They aren't written to the output: the
-   * app imports their code, and their texts are filled in on the phone.
+   * Checks a skill's item templates, and gives their file's path when it
+   * loads. Their code isn't compiled into the output: the template index
+   * imports the file itself.
    */
   async function checkTemplates(
     skillPath: string,
     skill: string,
     unit: UnitData,
-  ): Promise<void> {
+  ): Promise<string | undefined> {
     const entries = await entriesOf(skillPath, { optional: true });
     // A missing skill folder is reported once, for its lesson.
-    if (entries.length === 0) return;
+    if (entries.length === 0) return undefined;
     const has = (name: string) =>
       entries.some((entry) => entry.isFile() && entry.name === name);
     const file = join(skillPath, TEMPLATES_FILE);
@@ -363,7 +388,7 @@ export async function buildContent(
         file,
         `each skill needs its ${TEMPLATES_FILE}, with at least one item template`,
       );
-      return;
+      return undefined;
     }
     if (!has(TEMPLATES_TEST_FILE)) {
       report(
@@ -373,7 +398,7 @@ export async function buildContent(
     }
     const templates = (await loadData(file, templatesFileSchema, report)) as
       ItemTemplate[] | undefined;
-    if (!templates) return;
+    if (!templates) return undefined;
 
     for (const problem of skillTemplatesProblems(templates)) {
       report(file, problem);
@@ -401,6 +426,7 @@ export async function buildContent(
         }
       }
     }
+    return file;
   }
 
   async function readAssets(path: string): Promise<Map<string, Uint8Array>> {
@@ -426,13 +452,14 @@ export async function buildContent(
       compare(a.subject, b.subject) ||
       a.grade - b.grade,
   );
-  return { ok: true, catalog, bundles };
+  return { ok: true, catalog, bundles, templateFiles };
 }
 
 /**
  * Writes the build's output: `catalog.json`, each unit's bundle at
  * `units/<curriculum>/<subject>/grade-<n>/<unit>.json`, and every bundle in
- * `units.json`. The folder is written
+ * `units.json`, and `templates.ts`, the index of every built skill's templates.
+ * The folder is written
  * beside the old one, then swapped in, so a reader never sees half of it.
  * Each run works in its own folder beside it, so two builds running at once
  * (say `pnpm test` and `pnpm test:int`) never remove each other's files; the
@@ -445,18 +472,26 @@ export async function writeContent(
   const work = await mkdtemp(`${out}.next-`);
   try {
     const next = join(work, "new");
-    await writeOutput(next, built);
+    await writeOutput(next, built, out);
     await swapIn(next, out, work);
   } finally {
     await rm(work, { recursive: true, force: true });
   }
 }
 
-async function writeOutput(next: string, built: BuiltContent): Promise<void> {
+async function writeOutput(
+  next: string,
+  built: BuiltContent,
+  out: string,
+): Promise<void> {
   await mkdir(next);
   await writeFile(join(next, "catalog.json"), JSON.stringify(built.catalog));
   // Every unit in one file, which the practice page passes to the phone.
   await writeFile(join(next, "units.json"), JSON.stringify(built.bundles));
+  await writeFile(
+    join(next, "templates.ts"),
+    templateIndex(built.templateFiles, out),
+  );
   for (const bundle of built.bundles) {
     const folder = join(
       next,
@@ -496,6 +531,40 @@ async function swapIn(next: string, out: string, work: string): Promise<void> {
       if (!taken || attempt === 20) throw error;
     }
   }
+}
+
+/**
+ * The template index: a module that imports every built skill's
+ * `templates.ts`, so the app gets their code through `@content/templates`
+ * whichever content root was built. Paths are relative to the output folder
+ * the module ends up in (`out`), not the one it's written in first.
+ */
+export function templateIndex(
+  files: readonly TemplateFile[],
+  out: string,
+): string {
+  const imports = files.map(({ path }, i) => {
+    let from = relative(out, path).split(sep).join("/");
+    if (!from.startsWith(".")) from = `./${from}`;
+    return `import templates${i} from ${JSON.stringify(from)};\n`;
+  });
+  const entries = files.map(
+    ({ curriculum, subject, grade, unit, skill }, i) => {
+      const fields = Object.entries({ curriculum, subject, grade, unit, skill })
+        .map(([name, value]) => `${name}: ${JSON.stringify(value)}`)
+        .join(", ");
+      return `  { ${fields}, templates: templates${i} },\n`;
+    },
+  );
+  return [
+    "// Written by `pnpm content:build` (ADR 007): every built skill's item\n",
+    "// templates. Don't edit it; it's written again at each build.\n",
+    'import type { SkillTemplates } from "@/domain/item";\n',
+    ...imports,
+    "\nexport const skillTemplates: readonly SkillTemplates[] = [\n",
+    ...entries,
+    "];\n",
+  ].join("");
 }
 
 function hasCode(error: unknown, code: string): boolean {

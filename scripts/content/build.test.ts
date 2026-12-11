@@ -17,6 +17,7 @@ import {
   buildContent,
   type BuildResult,
   type ContentProblem,
+  templateIndex,
   writeContent,
 } from "./build.ts";
 
@@ -181,6 +182,29 @@ describe("buildContent", () => {
     expect(withoutDrafts.ok && withoutDrafts.bundles).toEqual([]);
     expect(withoutDrafts.ok && withoutDrafts.catalog.subjects).toEqual([
       expect.objectContaining({ subject: "math", grade: 7, units: [] }),
+    ]);
+    expect(withoutDrafts.ok && withoutDrafts.templateFiles).toEqual([]);
+  });
+
+  it("lists each built skill's templates.ts", async () => {
+    const root = await contentRoot(SOUND);
+    const result = await buildContent({ root, includeDrafts: true });
+    if (!result.ok) throw new Error(JSON.stringify(result.problems));
+
+    const place = { curriculum: "sample", subject: "math", grade: 7 };
+    expect(result.templateFiles).toEqual([
+      {
+        ...place,
+        unit: "demo",
+        skill: "add",
+        path: join(root, UNIT, "skills/add/templates.ts"),
+      },
+      {
+        ...place,
+        unit: "demo",
+        skill: "order",
+        path: join(root, UNIT, "skills/order/templates.ts"),
+      },
     ]);
   });
 
@@ -600,6 +624,9 @@ describe("writeContent", () => {
       result.bundles[0],
     );
     expect(await read("units.json")).toEqual(result.bundles);
+    expect(await readFile(join(out, "templates.ts"), "utf8")).toBe(
+      templateIndex(result.templateFiles, out),
+    );
     await expect(
       readFile(join(out, "units", "old", "stale.json")),
     ).rejects.toThrow();
@@ -620,5 +647,35 @@ describe("writeContent", () => {
       JSON.parse(await readFile(join(out, "catalog.json"), "utf8")),
     ).toEqual(result.catalog);
     expect(await readdir(dirname(out))).toEqual([".content"]);
+  });
+});
+
+describe("templateIndex", () => {
+  it("imports each templates.ts relative to the output folder", () => {
+    const place = { curriculum: "sample", subject: "math", grade: 7 };
+    const index = templateIndex(
+      [
+        {
+          ...place,
+          unit: "demo",
+          skill: "add",
+          path: join("/repo", "content", UNIT, "skills/add/templates.ts"),
+        },
+      ],
+      join("/repo", ".content"),
+    );
+
+    expect(index).toContain(
+      `import templates0 from "../content/${UNIT}/skills/add/templates.ts";`,
+    );
+    expect(index).toContain(
+      '{ curriculum: "sample", subject: "math", grade: 7, unit: "demo", skill: "add", templates: templates0 },',
+    );
+  });
+
+  it("exports an empty list when no skill was built", () => {
+    expect(templateIndex([], "/repo/.content")).toContain(
+      "export const skillTemplates: readonly SkillTemplates[] = [\n];",
+    );
   });
 });
