@@ -12,6 +12,7 @@ import {
 } from "@/server/auth/routes";
 import { getStudent } from "@/server/students/students";
 import { CodeText } from "@/ui/code-text";
+import { Loading } from "@/ui/loading";
 
 import { resetPinAction } from "../../../../student-actions";
 import { ResetPinForm } from "./reset-pin-form";
@@ -32,7 +33,7 @@ export default function StudentPage({
 }: PageProps<"/teacher/classes/[classId]/students/[studentId]">) {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">
-      <Suspense>
+      <Suspense fallback={<Loading />}>
         <TeacherStudent params={params} />
       </Suspense>
     </main>

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 
 import { ar } from "@/messages/ar";
 import { TEACHER_HOME, TEACHER_SIGN_IN } from "@/server/auth/routes";
+import { Loading } from "@/ui/loading";
 
 export const metadata: Metadata = { title: ar.teacherSignIn.title };
 
@@ -13,14 +14,16 @@ export const metadata: Metadata = { title: ar.teacherSignIn.title };
 //
 // <SignIn> reads the URL, so it sits in <Suspense>: with cacheComponents, the
 // rest of the page is prerendered and Clerk's form is filled in on request.
+// The same placeholder then stays until Clerk's script has drawn its form.
 export default function TeacherSignIn() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col items-center justify-center p-4">
-      <Suspense>
+      <Suspense fallback={<Loading />}>
         <SignIn
           path={TEACHER_SIGN_IN}
           withSignUp={false}
           fallbackRedirectUrl={TEACHER_HOME}
+          fallback={<Loading />}
         />
       </Suspense>
     </main>
