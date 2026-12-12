@@ -3,15 +3,26 @@
 import { useActionState } from "react";
 
 import { ar } from "@/messages/ar";
-import { Button } from "@/ui/button";
+import { BusyButton } from "@/ui/busy-button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/ui/native-select";
 
 import { createClassAction } from "./actions";
 import { EMPTY_NEW_CLASS_FORM } from "./class-forms";
+import { catchConnectionLoss, formText } from "./connection";
+import { ConnectionLost } from "./connection-lost";
 
 const text = ar.teacher.classes;
+
+// A dropped connection keeps what was typed and chosen.
+const createClass = catchConnectionLoss(createClassAction, (_, formData) => ({
+  values: {
+    name: formText(formData, "name"),
+    grade: formText(formData, "grade"),
+  },
+  errors: [],
+}));
 
 /**
  * The form for a new class: a name and a grade. The server checks it
@@ -19,7 +30,7 @@ const text = ar.teacher.classes;
  */
 export function NewClassForm({ nameMaxLength }: { nameMaxLength: number }) {
   const [state, formAction, pending] = useActionState(
-    createClassAction,
+    createClass,
     EMPTY_NEW_CLASS_FORM,
   );
   const nameError = state.errors.includes("name");
@@ -78,9 +89,10 @@ export function NewClassForm({ nameMaxLength }: { nameMaxLength: number }) {
           </p>
         )}
       </div>
-      <Button type="submit" size="lg" disabled={pending} className="self-start">
+      <BusyButton type="submit" size="lg" busy={pending} className="self-start">
         {text.create}
-      </Button>
+      </BusyButton>
+      <ConnectionLost state={state} pending={pending} />
     </form>
   );
 }

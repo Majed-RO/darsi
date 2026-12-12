@@ -3,11 +3,13 @@
 import { useActionState } from "react";
 
 import { ar } from "@/messages/ar";
-import { Button } from "@/ui/button";
+import { BusyButton } from "@/ui/busy-button";
 import { Label } from "@/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/ui/native-select";
 
 import type { AddSubjectFormState } from "../../class-forms";
+import { catchConnectionLoss } from "../../connection";
+import { ConnectionLost } from "../../connection-lost";
 
 const text = ar.teacher.class;
 
@@ -27,7 +29,10 @@ export function AddSubjectForm({
   ) => Promise<AddSubjectFormState>;
   choices: ContentChoice[];
 }) {
-  const [state, formAction, pending] = useActionState(action, {});
+  const [state, formAction, pending] = useActionState(
+    catchConnectionLoss<AddSubjectFormState, [FormData]>(action, () => ({})),
+    {},
+  );
 
   return (
     <form action={formAction} noValidate className="flex flex-col gap-4">
@@ -57,9 +62,10 @@ export function AddSubjectForm({
           </p>
         )}
       </div>
-      <Button type="submit" size="lg" disabled={pending} className="self-start">
+      <BusyButton type="submit" size="lg" busy={pending} className="self-start">
         {text.add}
-      </Button>
+      </BusyButton>
+      <ConnectionLost state={state} pending={pending} />
     </form>
   );
 }
