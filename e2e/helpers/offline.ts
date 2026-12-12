@@ -1,4 +1,12 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+
+/**
+ * The practice app's sync line, in its header. Scoped there because a page
+ * still loading shows another status, the "جارٍ التحميل…" placeholder.
+ */
+export function syncLine(page: Page): Locator {
+  return page.getByRole("banner").getByRole("status");
+}
 
 /**
  * Waits until the practice app is saved on the "phone": its service worker

@@ -6,6 +6,7 @@ import {
   test,
 } from "@playwright/test";
 
+import { CHECK_TIMEOUT_MS } from "@/client/connection";
 import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
@@ -47,7 +48,8 @@ async function holdRequests(
       held.resolve();
       await released.promise;
     }
-    await route.fallback();
+    // The page may have given up on the request meanwhile.
+    await route.fallback().catch(() => {});
   };
   await page.route(APP, hold);
   return {
@@ -225,6 +227,94 @@ test("offline, a teacher's form says so at once, without sending the request", a
   await expect(offlineNotice(page)).toHaveCount(0);
   await addButton.click();
   await readSlip(page, "رنا");
+});
+
+// Connected but no internet (Wi-Fi without a line, data with no signal, or a
+// computer whose virtual adapters keep the browser "online"): the phone says
+// it's online, so the server is asked first, and a check left unanswered is
+// given up after its time limit instead of the form waiting a minute or more.
+test("when the server doesn't answer the check, a teacher's form gives up without sending the request", async ({
+  page,
+}) => {
+  test.slow();
+  await signIn(page, TEST_USERS.teacher.email);
+  await createClass(page);
+  const classPath = new URL(page.url()).pathname;
+  const addButton = page.getByRole("button", { name: studentsText.add });
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (actionTo(classPath)(request)) sent.push(request.url());
+  });
+
+  const check = await holdRequests(
+    page,
+    (request) =>
+      request.method() === "HEAD" && new URL(request.url()).pathname === "/",
+  );
+  await addStudent(page, "دانة");
+  await check.held;
+  // Busy while the server is asked, then the message and the line.
+  await expect(addButton).toHaveAttribute("aria-busy", "true");
+  await expect(inMain(page).getByRole("alert")).toHaveText(
+    ar.common.connectionLost,
+    { timeout: CHECK_TIMEOUT_MS + 5_000 },
+  );
+  await expect(offlineNotice(page)).toBeVisible();
+  await expect(page.getByLabel(studentsText.nameLabel)).toHaveValue("دانة");
+  await expect(addButton).toBeEnabled();
+  expect(sent).toEqual([]);
+  await expectNoSeriousA11yProblems(page);
+
+  // The server answers again: the next press clears the line and works.
+  await check.release();
+  await addButton.click();
+  await readSlip(page, "دانة");
+  await expect(offlineNotice(page)).toHaveCount(0);
+});
+
+// A link to another page asks for that page from the server, so it's
+// checked like a form: the page stays, and the line says why.
+test("a teacher's link waits for the server, and stays when it can't be reached", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  await signIn(page, TEST_USERS.teacher.email);
+  await createClass(page);
+  const classUrl = page.url();
+  const back = page.getByRole("link", { name: ar.teacher.class.back });
+
+  // Offline: the link stays put at once.
+  await context.setOffline(true);
+  await back.click();
+  await expect(offlineNotice(page)).toBeVisible();
+  expect(page.url()).toBe(classUrl);
+  await context.setOffline(false);
+  await expect(offlineNotice(page)).toHaveCount(0);
+
+  // The server doesn't answer the check: the link is busy, then gives up.
+  const check = await holdRequests(
+    page,
+    (request) =>
+      request.method() === "HEAD" && new URL(request.url()).pathname === "/",
+  );
+  await back.click();
+  await check.held;
+  await expect(back).toHaveAttribute("aria-busy", "true");
+  await expect(offlineNotice(page)).toBeVisible({
+    timeout: CHECK_TIMEOUT_MS + 5_000,
+  });
+  await expect(back).not.toHaveAttribute("aria-busy");
+  expect(page.url()).toBe(classUrl);
+  await expectNoSeriousA11yProblems(page);
+
+  // The server answers again: the same link goes to the classes.
+  await check.release();
+  await back.click();
+  await expect(
+    page.getByRole("heading", { name: ar.teacher.classes.title }),
+  ).toBeVisible();
+  await expect(offlineNotice(page)).toHaveCount(0);
 });
 
 test("offline, the student's sign-in says so at once", async ({

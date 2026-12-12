@@ -6,6 +6,7 @@ import { ar } from "@/messages/ar";
 import {
   cachedPaths,
   seedWaitingAnswers,
+  syncLine,
   waitForOfflineCopy,
 } from "./helpers/offline";
 
@@ -30,12 +31,12 @@ test("after one visit, the practice app opens offline from the phone's copy", as
     ar.practice.title,
   );
   // The page's JavaScript runs: the sync line says the phone is offline.
-  await expect(page.getByRole("status")).toContainText(ar.sync.offline);
+  await expect(syncLine(page)).toContainText(ar.sync.offline);
   // Everything the page needs (JavaScript, CSS, fonts, icons) is on the phone.
   expect(failed).toEqual([]);
 
   await context.setOffline(false);
-  await expect(page.getByRole("status")).not.toContainText(ar.sync.offline);
+  await expect(syncLine(page)).not.toContainText(ar.sync.offline);
 });
 
 test("the waiting answers' count is shown, and survives reopening offline", async ({
@@ -47,7 +48,7 @@ test("the waiting answers' count is shown, and survives reopening offline", asyn
   await seedWaitingAnswers(page, "student-synthetic-1", 3);
   await page.reload();
 
-  const status = page.getByRole("status");
+  const status = syncLine(page);
   await expect(status).toContainText("٣");
   await expect(status).toContainText(ar.sync.waiting.few);
 

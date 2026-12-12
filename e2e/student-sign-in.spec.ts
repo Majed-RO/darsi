@@ -5,7 +5,7 @@ import { isEasyPin } from "@/domain/pin";
 import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
-import { seedWaitingAnswers } from "./helpers/offline";
+import { seedWaitingAnswers, syncLine } from "./helpers/offline";
 import {
   digitsOf,
   firstSignIn,
@@ -228,7 +228,7 @@ test("switching student in one tab updates the practice app in another", async (
   const other = await context.newPage();
   await other.goto("/practice");
   await expect(currentStudent(other, "سارة")).toBeVisible();
-  const status = other.getByRole("status");
+  const status = syncLine(other);
   await expect(status).toHaveText(ar.sync.waiting.two);
 
   // Sara switches in the first tab: the second stops showing her.
