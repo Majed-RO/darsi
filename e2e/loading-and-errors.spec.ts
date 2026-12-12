@@ -1,0 +1,172 @@
+import {
+  expect,
+  type Page,
+  type Request,
+  type Route,
+  test,
+} from "@playwright/test";
+
+import { ar } from "@/messages/ar";
+
+import { expectNoSeriousA11yProblems } from "./helpers/axe";
+import { createClass, signIn } from "./helpers/classes";
+import {
+  addStudent,
+  digitsOf,
+  greeting,
+  newStudents,
+  readSlip,
+  tap,
+} from "./helpers/students";
+import { TEST_USERS } from "./helpers/teachers";
+
+// While a request runs, the page says so; when the connection drops during a
+// teacher's form, the form says so and keeps what was typed. Synthetic names,
+// and each test makes its own class.
+
+const studentsText = ar.teacher.students;
+const signInText = ar.studentSignIn;
+
+// Darsi's own requests (a path is resolved against the base URL), leaving
+// Clerk's to @clerk/testing's own routes.
+const APP = "/**";
+
+/**
+ * Holds back the page's requests that `matches` picks until `release()`;
+ * `held` resolves when the first one is waiting. Others go through.
+ */
+async function holdRequests(
+  page: Page,
+  matches: (request: Request) => boolean,
+) {
+  const held = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  const hold = async (route: Route) => {
+    if (matches(route.request())) {
+      held.resolve();
+      await released.promise;
+    }
+    await route.fallback();
+  };
+  await page.route(APP, hold);
+  return {
+    held: held.promise,
+    release: async () => {
+      released.resolve();
+      await page.unroute(APP, hold);
+    },
+  };
+}
+
+/** A Server Action call to the page at `pathname`. */
+function actionTo(pathname: string) {
+  return (request: Request) =>
+    request.method() === "POST" && new URL(request.url()).pathname === pathname;
+}
+
+/** The page's own messages (Next.js's route announcer is an alert too). */
+function inMain(page: Page) {
+  return page.getByRole("main");
+}
+
+test("a teacher's form shows it's busy, and says when the connection drops", async ({
+  page,
+}) => {
+  test.slow();
+  await signIn(page, TEST_USERS.teacher.email);
+  await createClass(page);
+  const classPath = new URL(page.url()).pathname;
+  const addButton = page.getByRole("button", { name: studentsText.add });
+
+  // Held back, the button keeps its label, shows a spinner and is busy.
+  const request = await holdRequests(page, actionTo(classPath));
+  await addStudent(page, "ليلى");
+  await request.held;
+  await expect(addButton).toHaveAttribute("aria-busy", "true");
+  await expect(addButton).toBeDisabled();
+  await expect(addButton.locator("svg")).toBeVisible();
+  await expectNoSeriousA11yProblems(page);
+  await request.release();
+  await readSlip(page, "ليلى");
+  await page.getByRole("button", { name: ar.teacher.slip.done }).click();
+  await expect(addButton).toBeEnabled();
+  await expect(addButton).not.toHaveAttribute("aria-busy");
+
+  // The connection drops: the form says so and keeps the name.
+  const drop = (route: Route) =>
+    actionTo(classPath)(route.request())
+      ? route.abort("internetdisconnected")
+      : route.fallback();
+  await page.route(APP, drop);
+  await addStudent(page, "سامي");
+  await expect(inMain(page).getByRole("alert")).toHaveText(
+    ar.common.connectionLost,
+  );
+  await expect(page.getByLabel(studentsText.nameLabel)).toHaveValue("سامي");
+  await expect(addButton).toBeEnabled();
+  await expectNoSeriousA11yProblems(page);
+
+  // Back online, the same press works and the message goes.
+  await page.unroute(APP, drop);
+  await addButton.click();
+  await readSlip(page, "سامي");
+  await expect(inMain(page).getByRole("alert")).toHaveCount(0);
+});
+
+test("a teacher's page shows a placeholder while its data loads", async ({
+  page,
+}) => {
+  await signIn(page, TEST_USERS.teacher.email);
+  const className = await createClass(page);
+  const classPath = new URL(page.url()).pathname;
+  await page.goto("/teacher");
+
+  // The navigation's data is held back; its prefetch isn't.
+  const request = await holdRequests(
+    page,
+    (request) =>
+      new URL(request.url()).pathname === classPath &&
+      request.headers()["next-router-prefetch"] === undefined,
+  );
+  await page.getByRole("link", { name: className }).click();
+  await request.held;
+  // No accessibility check here: Next.js sends the new page's <title> in the
+  // response held back, so the page has none until it's released. The
+  // placeholder itself is checked on the sign-in page below.
+  await expect(inMain(page).getByRole("status")).toHaveText(ar.common.loading);
+  await request.release();
+  await expect(page.getByRole("heading", { name: className })).toBeVisible();
+  await expect(inMain(page).getByRole("status")).toHaveCount(0);
+});
+
+test("the student's sign-in shows when it's loading and checking", async ({
+  page,
+}) => {
+  test.slow();
+  const [slip] = await newStudents(page, "هالة");
+  if (!slip) throw new Error("no slip");
+
+  // Opening the slip's link: the code is looked up behind a placeholder.
+  const lookUp = await holdRequests(page, actionTo("/sign-in"));
+  await page.goto(`/sign-in#${digitsOf(slip)}`);
+  await lookUp.held;
+  await expect(inMain(page).getByRole("status")).toHaveText(ar.common.loading);
+  await lookUp.release();
+  await expect(greeting(page, "هالة")).toBeVisible();
+
+  // The PIN: the keypad waits, and the line under it says it's checking.
+  const check = await holdRequests(page, actionTo("/sign-in"));
+  await tap(page, slip.pin);
+  await check.held;
+  await expect(inMain(page).getByRole("status")).toHaveText(ar.common.checking);
+  const keypad = page.getByRole("group", { name: signInText.keypad.label });
+  for (const key of await keypad.getByRole("button").all()) {
+    await expect(key).toBeDisabled();
+  }
+  await expectNoSeriousA11yProblems(page);
+  await check.release();
+  await expect(
+    page.getByRole("heading", { name: signInText.choose.heading }),
+  ).toBeVisible();
+  await expect(inMain(page).getByRole("status")).toHaveCount(0);
+});
