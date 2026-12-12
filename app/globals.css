@@ -126,4 +126,9 @@
   html {
     @apply font-sans;
   }
+  /* A link waiting for the server check before it's followed
+     (app/reachable-links.tsx). */
+  a[aria-busy="true"] {
+    @apply cursor-progress opacity-60;
+  }
 }

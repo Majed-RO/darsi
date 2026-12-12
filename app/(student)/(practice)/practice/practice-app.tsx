@@ -10,6 +10,7 @@ import {
   subjectsOf,
 } from "@/domain/practice-content";
 import { ar } from "@/messages/ar";
+import { Loading } from "@/ui/loading";
 
 import { SWITCH_STUDENT } from "../current-student";
 import { LessonScreen } from "./lesson-screen";
@@ -31,7 +32,9 @@ export function PracticeApp({
   const student = useCurrentStudent();
   const hash = useLocationHash();
 
-  if (hash === undefined || student === undefined) return null;
+  // Until the phone's storage and the address are read (the built page
+  // itself, too, since it's made without either).
+  if (hash === undefined || student === undefined) return <Loading />;
   // Nobody signed in: the header says so, with the way in.
   if (student === null || student === UNREADABLE) {
     return <ScreenTitle>{ar.practice.title}</ScreenTitle>;

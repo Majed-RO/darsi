@@ -2,6 +2,11 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
+import {
+  isConnectionLost,
+  noteConnectionLost,
+  whenReachable,
+} from "@/client/connection";
 import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
 import {
@@ -24,6 +29,7 @@ import { PRACTICE_HOME } from "@/server/auth/routes";
 import type { SignedInStudent } from "@/server/auth/student-session";
 import { Button } from "@/ui/button";
 import { CodeInput } from "@/ui/code-input";
+import { Loading } from "@/ui/loading";
 import { NumberText } from "@/ui/number-text";
 import { WaitingAnswers } from "@/ui/sync-status";
 
@@ -123,18 +129,28 @@ export function SignInFlow() {
     setEntry((n) => n + 1);
   }
 
-  /** Runs a step's work; a failure to reach the server shows `failed`. */
+  /**
+   * Runs a step's work; a failure to reach the server shows `failed`. Every
+   * request to the server goes through whenReachable, right before it's sent:
+   * it's sent only when the phone is online and the server answers a short
+   * check, since a phone may otherwise leave it waiting for a minute or more.
+   */
   function run(work: () => Promise<void>, failed: () => void) {
     startTransition(async () => {
       try {
         await work();
-      } catch {
+      } catch (error) {
+        if (isConnectionLost(error)) noteConnectionLost();
         failed();
       }
     });
   }
 
-  /** Checks a PIN on the server, then shows the answer (one tab at a time). */
+  /**
+   * Checks a PIN on the server, then shows the answer (one tab at a time).
+   * The server is checked once this tab holds the lock, since another tab's
+   * sign-in can keep it waiting.
+   */
   function checkPin(
     ask: () => Promise<SignInAnswer | ChoosePinAnswer>,
     student: Student,
@@ -145,14 +161,14 @@ export function SignInFlow() {
     run(
       () =>
         oneTabAtATime(SIGN_IN_LOCK, async () =>
-          answered(await ask(), student, pin, temporaryPin),
+          answered(await whenReachable(ask), student, pin, temporaryPin),
         ),
       failed,
     );
   }
 
   async function lookUp(code: string): Promise<Step> {
-    const found = await lookUpCodeAction(code);
+    const found = await whenReachable(() => lookUpCodeAction(code));
     return found.status === "found"
       ? { kind: "pin", code, displayName: found.displayName }
       : { kind: "code", error: "unknown" };
@@ -188,7 +204,7 @@ export function SignInFlow() {
         // Nobody is signed in on this phone now, so nobody is on the server.
         // The server first: if it can't be reached, the phone keeps its
         // student, and the practice app still shows who is signed in.
-        await endSessionAction();
+        await whenReachable(endSessionAction);
         // Also forgets a current student the phone has no record of (one
         // set before the phone kept records), which the practice app shows
         // as nobody.
@@ -207,6 +223,7 @@ export function SignInFlow() {
     begin().then(
       (next) => next && show(next),
       (error: unknown) => {
+        if (isConnectionLost(error)) noteConnectionLost();
         const reason = failure(error);
         show({
           kind: "code",
@@ -246,6 +263,8 @@ export function SignInFlow() {
         message: { kind: failure(error) },
       });
     }
+    // The placeholder, not the keypad, until the practice app has opened.
+    show({ kind: "starting" });
     openPractice();
   }
 
@@ -298,7 +317,7 @@ export function SignInFlow() {
 
   switch (step.kind) {
     case "starting":
-      return null;
+      return <Loading />;
 
     case "students":
       return (
@@ -559,13 +578,14 @@ function DigitsStep({
         describedBy={error ? `${id}-error` : undefined}
         invalid={Boolean(error)}
       />
-      <p
-        id={`${id}-error`}
-        role="alert"
-        className="min-h-6 text-sm text-destructive"
-      >
-        {error}
-      </p>
+      {/* One line for the step's message, or, while the digits are being
+          checked, the spinner: the last message no longer answers them. */}
+      <div className="min-h-6 text-sm">
+        {pending && <Loading label={ar.common.checking} />}
+        <p id={`${id}-error`} role="alert" className="text-destructive">
+          {!pending && error}
+        </p>
+      </div>
       {back && (
         <Button variant="ghost" onClick={back} disabled={pending}>
           {backLabel}

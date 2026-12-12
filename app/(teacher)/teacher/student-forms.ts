@@ -3,9 +3,11 @@
 
 import type { Slip } from "@/server/students/students";
 
+import type { ConnectionState } from "./connection";
+
 export type AddStudentError = "name-empty" | "name-too-long" | "name-taken";
 
-export type AddStudentFormState = {
+export type AddStudentFormState = ConnectionState & {
   /** What was typed, so a refused form keeps it. */
   name: string;
   error?: AddStudentError;
@@ -17,4 +19,4 @@ export type AddStudentFormState = {
 
 export const EMPTY_ADD_STUDENT_FORM: AddStudentFormState = { name: "" };
 
-export type ResetPinFormState = { slip?: Slip };
+export type ResetPinFormState = ConnectionState & { slip?: Slip };

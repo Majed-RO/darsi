@@ -13,6 +13,7 @@ import { getClass } from "@/server/classes/classes";
 import { AVAILABLE_CONTENT } from "@/server/content";
 import { listStudents } from "@/server/students/students";
 import { CodeText } from "@/ui/code-text";
+import { Loading } from "@/ui/loading";
 
 import { addSubjectAction } from "../../actions";
 import { toContentValue } from "../../class-forms";
@@ -40,7 +41,7 @@ export default function ClassPage({
       >
         {ar.teacher.class.back}
       </Link>
-      <Suspense>
+      <Suspense fallback={<Loading />}>
         <TeacherClass params={params} />
       </Suspense>
     </main>

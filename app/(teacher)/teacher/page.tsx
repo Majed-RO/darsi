@@ -7,6 +7,7 @@ import { gradeName } from "@/messages/grades";
 import { requireTeacher } from "@/server/auth/current-teacher";
 import { teacherClassPage } from "@/server/auth/routes";
 import { CLASS_NAME_MAX_LENGTH, listClasses } from "@/server/classes/classes";
+import { Loading } from "@/ui/loading";
 
 import { SignOutButton } from "../sign-out-button";
 import { NewClassForm } from "./new-class-form";
@@ -21,7 +22,7 @@ export default function TeacherHome() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-6">
       <h1 className="text-2xl font-bold">{ar.teacher.title}</h1>
-      <Suspense>
+      <Suspense fallback={<Loading />}>
         <SignedInTeacher />
       </Suspense>
     </main>

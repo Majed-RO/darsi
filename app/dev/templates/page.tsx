@@ -15,6 +15,7 @@ import {
 import type { ItemTemplate } from "@/domain/item";
 import { ar } from "@/messages/ar";
 import { LessonBlocks, LessonLine } from "@/ui/lesson-content";
+import { Loading } from "@/ui/loading";
 import { MathText } from "@/ui/math-text";
 import { NumberText } from "@/ui/number-text";
 
@@ -48,7 +49,7 @@ export default function TemplatesPage({
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
       <h1 className="text-2xl font-bold">{text.title}</h1>
       <p className="text-muted-foreground">{text.devOnly}</p>
-      <Suspense>
+      <Suspense fallback={<Loading />}>
         <Review searchParams={searchParams} />
       </Suspense>
     </main>

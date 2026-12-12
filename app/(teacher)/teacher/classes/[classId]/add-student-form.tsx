@@ -3,10 +3,12 @@
 import { useActionState, useState } from "react";
 
 import { ar } from "@/messages/ar";
-import { Button } from "@/ui/button";
+import { BusyButton } from "@/ui/busy-button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
+import { catchConnectionLoss, formText } from "../../connection";
+import { ConnectionLost } from "../../connection-lost";
 import {
   type AddStudentFormState,
   EMPTY_ADD_STUDENT_FORM,
@@ -31,7 +33,10 @@ export function AddStudentForm({
   nameMaxLength: number;
 }) {
   const [state, formAction, pending] = useActionState(
-    action,
+    // A dropped connection keeps the name typed.
+    catchConnectionLoss(action, (_, formData) => ({
+      name: formText(formData, "name"),
+    })),
     EMPTY_ADD_STUDENT_FORM,
   );
   const [slip, done] = useSlipOnce(state.slip);
@@ -80,9 +85,10 @@ export function AddStudentForm({
           </p>
         )}
       </div>
-      <Button type="submit" size="lg" disabled={pending} className="self-start">
+      <BusyButton type="submit" size="lg" busy={pending} className="self-start">
         {text.add}
-      </Button>
+      </BusyButton>
+      <ConnectionLost state={state} pending={pending} />
     </form>
   );
 }

@@ -2,6 +2,8 @@ import { ClerkProvider } from "@clerk/nextjs";
 
 import { TEACHER_HOME, TEACHER_SIGN_IN } from "@/server/auth/routes";
 
+import { OfflineNotice } from "../offline-notice";
+import { ReachableLinks } from "../reachable-links";
 import { clerkLocalization } from "./clerk-localization";
 
 // The teacher pages' layout, and the only place Clerk is loaded: the student
@@ -26,6 +28,8 @@ export default function TeacherLayout({ children }: LayoutProps<"/">) {
       signInFallbackRedirectUrl={TEACHER_HOME}
       afterSignOutUrl="/"
     >
+      <OfflineNotice />
+      <ReachableLinks />
       {children}
     </ClerkProvider>
   );
