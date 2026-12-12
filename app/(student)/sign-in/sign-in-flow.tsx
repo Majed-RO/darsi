@@ -130,15 +130,15 @@ export function SignInFlow() {
   }
 
   /**
-   * Runs a step's work; a failure to reach the server shows `failed`. The work
-   * starts only when the phone is online and the server answers a short check
-   * (whenReachable), since a phone may otherwise leave the request waiting
-   * for a minute or more.
+   * Runs a step's work; a failure to reach the server shows `failed`. Every
+   * request to the server goes through whenReachable, right before it's sent:
+   * it's sent only when the phone is online and the server answers a short
+   * check, since a phone may otherwise leave it waiting for a minute or more.
    */
   function run(work: () => Promise<void>, failed: () => void) {
     startTransition(async () => {
       try {
-        await whenReachable(work);
+        await work();
       } catch (error) {
         if (isConnectionLost(error)) noteConnectionLost();
         failed();
@@ -146,7 +146,11 @@ export function SignInFlow() {
     });
   }
 
-  /** Checks a PIN on the server, then shows the answer (one tab at a time). */
+  /**
+   * Checks a PIN on the server, then shows the answer (one tab at a time).
+   * The server is checked once this tab holds the lock, since another tab's
+   * sign-in can keep it waiting.
+   */
   function checkPin(
     ask: () => Promise<SignInAnswer | ChoosePinAnswer>,
     student: Student,
@@ -157,14 +161,14 @@ export function SignInFlow() {
     run(
       () =>
         oneTabAtATime(SIGN_IN_LOCK, async () =>
-          answered(await ask(), student, pin, temporaryPin),
+          answered(await whenReachable(ask), student, pin, temporaryPin),
         ),
       failed,
     );
   }
 
   async function lookUp(code: string): Promise<Step> {
-    const found = await lookUpCodeAction(code);
+    const found = await whenReachable(() => lookUpCodeAction(code));
     return found.status === "found"
       ? { kind: "pin", code, displayName: found.displayName }
       : { kind: "code", error: "unknown" };
@@ -200,7 +204,7 @@ export function SignInFlow() {
         // Nobody is signed in on this phone now, so nobody is on the server.
         // The server first: if it can't be reached, the phone keeps its
         // student, and the practice app still shows who is signed in.
-        await endSessionAction();
+        await whenReachable(endSessionAction);
         // Also forgets a current student the phone has no record of (one
         // set before the phone kept records), which the practice app shows
         // as nobody.
@@ -219,6 +223,7 @@ export function SignInFlow() {
     begin().then(
       (next) => next && show(next),
       (error: unknown) => {
+        if (isConnectionLost(error)) noteConnectionLost();
         const reason = failure(error);
         show({
           kind: "code",
