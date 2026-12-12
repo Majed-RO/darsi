@@ -2,7 +2,11 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
-import { unlessOffline } from "@/client/connection";
+import {
+  isConnectionLost,
+  noteConnectionLost,
+  whenReachable,
+} from "@/client/connection";
 import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
 import {
@@ -126,15 +130,17 @@ export function SignInFlow() {
   }
 
   /**
-   * Runs a step's work; a failure to reach the server shows `failed`, at once
-   * when the phone is offline (unlessOffline), since a phone in airplane mode
-   * may leave the request waiting for minutes.
+   * Runs a step's work; a failure to reach the server shows `failed`. The work
+   * starts only when the phone is online and the server answers a short check
+   * (whenReachable), since a phone may otherwise leave the request waiting
+   * for a minute or more.
    */
   function run(work: () => Promise<void>, failed: () => void) {
     startTransition(async () => {
       try {
-        await unlessOffline(work);
-      } catch {
+        await whenReachable(work);
+      } catch (error) {
+        if (isConnectionLost(error)) noteConnectionLost();
         failed();
       }
     });

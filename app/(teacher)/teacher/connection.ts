@@ -2,17 +2,22 @@
 // and keeps what was typed, instead of falling through to the error page or
 // spinning while a phone in airplane mode leaves the request waiting.
 
-import { isConnectionLost, unlessOffline } from "@/client/connection";
+import {
+  isConnectionLost,
+  noteConnectionLost,
+  whenReachable,
+} from "@/client/connection";
 
 /** Set in the browser when a form's last request didn't get through. */
 export type ConnectionState = { connectionLost?: true };
 
 /**
- * Wraps a form's Server Action for useActionState. When the phone is offline
- * it isn't sent (unlessOffline); that, or a failed request, becomes the state
- * `keep` returns, marked `connectionLost`. Any other failure is thrown again,
- * so redirects, not-found and server errors behave as before. A later answer
- * from the server has no mark, so the message goes.
+ * Wraps a form's Server Action for useActionState. It's sent only when the
+ * phone is online and the server answers a short check (whenReachable); not
+ * sending it, or a failed request, becomes the state `keep` returns, marked
+ * `connectionLost`, and shows the offline line. Any other failure is thrown
+ * again, so redirects, not-found and server errors behave as before. A later
+ * answer from the server has no mark, so the message goes.
  */
 export function catchConnectionLoss<
   State extends ConnectionState,
@@ -23,9 +28,10 @@ export function catchConnectionLoss<
 ): (state: State, ...args: Args) => Promise<State> {
   return async (state, ...args) => {
     try {
-      return await unlessOffline(() => action(state, ...args));
+      return await whenReachable(() => action(state, ...args));
     } catch (error) {
       if (!isConnectionLost(error)) throw error;
+      noteConnectionLost();
       return { ...(keep ? keep(state, ...args) : state), connectionLost: true };
     }
   };

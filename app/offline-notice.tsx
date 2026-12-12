@@ -3,16 +3,19 @@
 import { WifiOff } from "lucide-react";
 
 import { useOnline } from "@/client/use-online";
+import { useServerUnreachable } from "@/client/use-server-unreachable";
 import { ar } from "@/messages/ar";
 
 /**
  * A line at the top of the pages that need the server (the teacher's pages
- * and the student's sign-in) while the phone is offline, so a press or a link
- * that can't work says why. The practice app has its own sync line.
+ * and the student's sign-in) while the phone is offline, or since a check or
+ * request couldn't reach the server, so a press or a link that can't work
+ * says why. The practice app has its own sync line.
  */
 export function OfflineNotice() {
   const online = useOnline();
-  if (online) return null;
+  const unreachable = useServerUnreachable();
+  if (online && !unreachable) return null;
   return (
     <p
       role="status"

@@ -5,16 +5,23 @@ import { catchConnectionLoss, formText } from "./connection";
 
 type State = { name: string; error?: string; connectionLost?: true };
 
-// A stand-in for the browser's navigator.onLine (client/connection.ts).
+// Stand-ins for the browser (client/connection.ts): navigator.onLine, and
+// fetch for the check before each request, which the server answers unless a
+// test says otherwise. Fake timers keep the recheck from running later.
 let navigator: { onLine: boolean };
+let fetch: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
+  vi.useFakeTimers();
   navigator = { onLine: true };
+  fetch = vi.fn(async () => new Response(null));
   vi.stubGlobal("navigator", navigator);
+  vi.stubGlobal("fetch", fetch);
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 /** What a Next.js function that works by throwing throws. */
@@ -77,6 +84,17 @@ describe("catchConnectionLoss", () => {
     );
     await expect(action({ name: "" }, formData)).resolves.toEqual({
       name: "ليلى",
+      connectionLost: true,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it("doesn't send the request when the server doesn't answer the check", async () => {
+    fetch.mockRejectedValue(new TypeError("Failed to fetch"));
+    const request = vi.fn(async (state: State) => state);
+    const action = catchConnectionLoss<State, []>(request);
+    await expect(action({ name: "سامي" })).resolves.toEqual({
+      name: "سامي",
       connectionLost: true,
     });
     expect(request).not.toHaveBeenCalled();
