@@ -2,9 +2,11 @@
 // from actions.ts, which may export only async functions, and free of server
 // code, since the forms run in the browser.
 
+import type { ConnectionState } from "./connection";
+
 export type NewClassField = "name" | "grade";
 
-export type NewClassFormState = {
+export type NewClassFormState = ConnectionState & {
   /** What was typed, so a refused form keeps it. */
   values: { name: string; grade: string };
   /** The fields to fix. */
@@ -16,8 +18,10 @@ export const EMPTY_NEW_CLASS_FORM: NewClassFormState = {
   errors: [],
 };
 
-export type AddSubjectFormState = {
+export type AddSubjectFormState = ConnectionState & {
   error?: "unknown-content" | "already-added";
+  /** The choice sent, kept when the connection dropped. */
+  content?: string;
 };
 
 /**

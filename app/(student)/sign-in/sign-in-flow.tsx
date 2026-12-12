@@ -24,6 +24,7 @@ import { PRACTICE_HOME } from "@/server/auth/routes";
 import type { SignedInStudent } from "@/server/auth/student-session";
 import { Button } from "@/ui/button";
 import { CodeInput } from "@/ui/code-input";
+import { Loading } from "@/ui/loading";
 import { NumberText } from "@/ui/number-text";
 import { WaitingAnswers } from "@/ui/sync-status";
 
@@ -246,6 +247,8 @@ export function SignInFlow() {
         message: { kind: failure(error) },
       });
     }
+    // The placeholder, not the keypad, until the practice app has opened.
+    show({ kind: "starting" });
     openPractice();
   }
 
@@ -298,7 +301,7 @@ export function SignInFlow() {
 
   switch (step.kind) {
     case "starting":
-      return null;
+      return <Loading />;
 
     case "students":
       return (
@@ -559,13 +562,14 @@ function DigitsStep({
         describedBy={error ? `${id}-error` : undefined}
         invalid={Boolean(error)}
       />
-      <p
-        id={`${id}-error`}
-        role="alert"
-        className="min-h-6 text-sm text-destructive"
-      >
-        {error}
-      </p>
+      {/* One line for the step's message, or, while the digits are being
+          checked, the spinner: the last message no longer answers them. */}
+      <div className="min-h-6 text-sm">
+        {pending && <Loading label={ar.common.checking} />}
+        <p id={`${id}-error`} role="alert" className="text-destructive">
+          {!pending && error}
+        </p>
+      </div>
       {back && (
         <Button variant="ghost" onClick={back} disabled={pending}>
           {backLabel}
