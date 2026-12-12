@@ -21,6 +21,8 @@ export const ar = {
     // Beside the spinner while a sign-in code or PIN is checked.
     checking: "جارٍ التحقق…",
     connectionLost: CONNECTION_LOST,
+    // At the top of the pages that need the server, while the phone is offline.
+    offline: "لا يوجد اتصال بالإنترنت. تعمل هذه الصفحة عند عودة الاتصال.",
   },
   home: {
     studentEntrance: "دخول الطلاب",

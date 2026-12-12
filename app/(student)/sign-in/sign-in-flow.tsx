@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 
+import { unlessOffline } from "@/client/connection";
 import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
 import {
@@ -124,11 +125,15 @@ export function SignInFlow() {
     setEntry((n) => n + 1);
   }
 
-  /** Runs a step's work; a failure to reach the server shows `failed`. */
+  /**
+   * Runs a step's work; a failure to reach the server shows `failed`, at once
+   * when the phone is offline (unlessOffline), since a phone in airplane mode
+   * may leave the request waiting for minutes.
+   */
   function run(work: () => Promise<void>, failed: () => void) {
     startTransition(async () => {
       try {
-        await work();
+        await unlessOffline(work);
       } catch {
         failed();
       }

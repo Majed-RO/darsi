@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { ar } from "@/messages/ar";
 
+import { OfflineNotice } from "../../offline-notice";
 import { SignInFlow } from "./sign-in-flow";
 
 export const metadata: Metadata = { title: ar.studentSignIn.title };
@@ -12,8 +13,11 @@ export const metadata: Metadata = { title: ar.studentSignIn.title };
 // the page's Server Actions.
 export default function StudentSignIn() {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-6">
-      <SignInFlow />
-    </main>
+    <>
+      <OfflineNotice />
+      <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 p-6">
+        <SignInFlow />
+      </main>
+    </>
   );
 }

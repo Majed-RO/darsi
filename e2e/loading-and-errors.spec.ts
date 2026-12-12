@@ -186,3 +186,67 @@ test("the student's sign-in shows when it's loading and checking", async ({
   ).toBeVisible();
   await expect(inMain(page).getByRole("status")).toHaveCount(0);
 });
+
+/** The line at the top of the pages that need the server, while offline. */
+function offlineNotice(page: Page) {
+  return page.getByRole("status").filter({ hasText: ar.common.offline });
+}
+
+// Airplane mode: the phone says it's offline. A phone may leave a request
+// waiting for minutes then, so the pages don't send one.
+test("offline, a teacher's form says so at once, without sending the request", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  await signIn(page, TEST_USERS.teacher.email);
+  await createClass(page);
+  const classPath = new URL(page.url()).pathname;
+  const addButton = page.getByRole("button", { name: studentsText.add });
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (actionTo(classPath)(request)) sent.push(request.url());
+  });
+
+  // Offline: the line at the top, and the form's message at once.
+  await context.setOffline(true);
+  await expect(offlineNotice(page)).toBeVisible();
+  await addStudent(page, "رنا");
+  await expect(inMain(page).getByRole("alert")).toHaveText(
+    ar.common.connectionLost,
+  );
+  await expect(page.getByLabel(studentsText.nameLabel)).toHaveValue("رنا");
+  await expect(addButton).toBeEnabled();
+  expect(sent).toEqual([]);
+  await expectNoSeriousA11yProblems(page);
+
+  // Back online, the line goes and the same press works.
+  await context.setOffline(false);
+  await expect(offlineNotice(page)).toHaveCount(0);
+  await addButton.click();
+  await readSlip(page, "رنا");
+});
+
+test("offline, the student's sign-in says so at once", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const [slip] = await newStudents(page, "نور");
+  if (!slip) throw new Error("no slip");
+  await page.goto(`/sign-in#${digitsOf(slip)}`);
+  await expect(greeting(page, "نور")).toBeVisible();
+
+  await context.setOffline(true);
+  await expect(offlineNotice(page)).toBeVisible();
+  await tap(page, slip.pin);
+  await expect(inMain(page).getByRole("alert")).toHaveText(
+    ar.common.connectionLost,
+  );
+  const keypad = page.getByRole("group", { name: signInText.keypad.label });
+  await expect(
+    keypad.getByRole("button", { name: "1", exact: true }),
+  ).toBeEnabled();
+  await expectNoSeriousA11yProblems(page);
+  await context.setOffline(false);
+});

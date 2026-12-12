@@ -1,9 +1,21 @@
 import { notFound, redirect } from "next/navigation";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { catchConnectionLoss, formText, isConnectionLost } from "./connection";
+import { catchConnectionLoss, formText } from "./connection";
 
 type State = { name: string; error?: string; connectionLost?: true };
+
+// A stand-in for the browser's navigator.onLine (client/connection.ts).
+let navigator: { onLine: boolean };
+
+beforeEach(() => {
+  navigator = { onLine: true };
+  vi.stubGlobal("navigator", navigator);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 /** What a Next.js function that works by throwing throws. */
 function thrownBy(call: () => void): unknown {
@@ -17,16 +29,6 @@ function thrownBy(call: () => void): unknown {
 
 // What the browser's fetch() throws when the connection drops.
 const dropped = () => new TypeError("Failed to fetch");
-
-describe("isConnectionLost", () => {
-  it("is true only for fetch's TypeError", () => {
-    expect(isConnectionLost(dropped())).toBe(true);
-    expect(isConnectionLost(new Error("server failure"))).toBe(false);
-    expect(isConnectionLost(thrownBy(() => redirect("/teacher")))).toBe(false);
-    expect(isConnectionLost(thrownBy(() => notFound()))).toBe(false);
-    expect(isConnectionLost("failed")).toBe(false);
-  });
-});
 
 describe("catchConnectionLoss", () => {
   const formData = new FormData();
@@ -62,6 +64,22 @@ describe("catchConnectionLoss", () => {
       name: "سامي",
       connectionLost: true,
     });
+  });
+
+  it("doesn't send the request when the phone is offline", async () => {
+    navigator.onLine = false;
+    const request = vi.fn(async (state: State) => state);
+    const action = catchConnectionLoss<State, [FormData]>(
+      request,
+      (_, data) => ({
+        name: formText(data, "name"),
+      }),
+    );
+    await expect(action({ name: "" }, formData)).resolves.toEqual({
+      name: "ليلى",
+      connectionLost: true,
+    });
+    expect(request).not.toHaveBeenCalled();
   });
 
   it.each([
