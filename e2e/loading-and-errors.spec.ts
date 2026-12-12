@@ -317,6 +317,60 @@ test("a teacher's link waits for the server, and stays when it can't be reached"
   await expect(offlineNotice(page)).toHaveCount(0);
 });
 
+test("during a link's check, the last link clicked wins, and leaving the page cancels it", async ({
+  page,
+}) => {
+  test.slow();
+  await signIn(page, TEST_USERS.teacher.email);
+  const first = await createClass(page);
+  await page.goto("/teacher");
+  const second = await createClass(page);
+  await page.goto("/teacher");
+  const classLink = (name: string) =>
+    page.getByRole("link").filter({ hasText: name });
+  const classHeading = (name: string) =>
+    page.getByRole("heading", { level: 1, name });
+  // A link waiting for the check, even on a page Next.js keeps hidden.
+  const busyLinks = page.locator('a[aria-busy="true"]');
+  const isCheck = (request: Request) =>
+    request.method() === "HEAD" && new URL(request.url()).pathname === "/";
+
+  // Two clicks during one check: the second one is followed.
+  let check = await holdRequests(page, isCheck);
+  await classLink(first).click();
+  await check.held;
+  await classLink(second).click();
+  await expect(busyLinks).toHaveCount(1);
+  await check.release();
+  await expect(classHeading(second)).toBeVisible();
+  const secondUrl = page.url();
+
+  // A click, then the browser moves away during the check (Forward here,
+  // Back alike): the click is dropped.
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: ar.teacher.classes.title }),
+  ).toBeVisible();
+  const firstPath = await classLink(first).getAttribute("href");
+  const toFirst: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname === firstPath) {
+      toFirst.push(request.url());
+    }
+  });
+  check = await holdRequests(page, isCheck);
+  await classLink(first).click();
+  await check.held;
+  await page.goForward();
+  await expect(classHeading(second)).toBeVisible();
+  await check.release();
+  // The link is no longer busy once the check has decided.
+  await expect(busyLinks).toHaveCount(0);
+  await expect(classHeading(second)).toBeVisible();
+  expect(page.url()).toBe(secondUrl);
+  expect(toFirst).toEqual([]);
+});
+
 test("offline, the student's sign-in says so at once", async ({
   page,
   context,
