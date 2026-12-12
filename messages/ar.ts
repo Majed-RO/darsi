@@ -3,6 +3,11 @@
 // Numbers are never written into these texts: they're shown with the number
 // component (ADR 011).
 
+// A request that never reached the server, or whose answer never came back.
+// Shared by the teacher forms and the student's sign-in.
+const CONNECTION_LOST =
+  "تعذّر الاتصال. تأكّد من اتصالك بالإنترنت وحاول مرة أخرى.";
+
 export const ar = {
   app: {
     name: "دَرْسي",
@@ -11,6 +16,11 @@ export const ar = {
   common: {
     // Between two parts of one label: "الرياضيات، الصف السابع".
     separator: "، ",
+    // Beside the spinner of a part of a page that waits for its data.
+    loading: "جارٍ التحميل…",
+    // Beside the spinner while a sign-in code or PIN is checked.
+    checking: "جارٍ التحقق…",
+    connectionLost: CONNECTION_LOST,
   },
   home: {
     studentEntrance: "دخول الطلاب",
@@ -135,6 +145,14 @@ export const ar = {
     body: "لم نجد هذه الصفحة. ربما تغيّر رابطها، أو أنها ليست من صفحاتك.",
     home: "العودة إلى الصفحة الرئيسية",
   },
+  // An unexpected failure while showing a page (app/error.tsx), or the whole
+  // app (app/global-error.tsx). It never shows the error's details.
+  error: {
+    title: "حدث خطأ غير متوقع",
+    body: "لم نتمكّن من عرض هذه الصفحة. حاول مرة أخرى، أو عُد إلى الصفحة الرئيسية.",
+    retry: "حاول مرة أخرى",
+    home: "العودة إلى الصفحة الرئيسية",
+  },
   // Clerk's sign-in screen. Clerk brings its own Arabic translation; these are
   // the texts on our screen that it leaves in English or words differently.
   teacherSignIn: {
@@ -153,7 +171,7 @@ export const ar = {
   studentSignIn: {
     title: "دخول الطلاب",
     // Any failure to reach the server: the sign-in pages need a connection.
-    failed: "تعذّر الاتصال. تأكّد من اتصالك بالإنترنت وحاول مرة أخرى.",
+    failed: CONNECTION_LOST,
     // An older version of Darsi, open in another tab or as the installed
     // app, keeps the phone's storage from being updated.
     blocked: "دَرْسي مفتوح في نافذة أخرى أو في التطبيق. أغلقه، ثم حاول مرة أخرى.",
