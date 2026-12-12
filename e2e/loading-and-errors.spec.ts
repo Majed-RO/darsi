@@ -14,6 +14,7 @@ import {
   addStudent,
   digitsOf,
   greeting,
+  MATH_7_LABEL,
   newStudents,
   readSlip,
   tap,
@@ -111,6 +112,21 @@ test("a teacher's form shows it's busy, and says when the connection drops", asy
   await addButton.click();
   await readSlip(page, "سامي");
   await expect(inMain(page).getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: ar.teacher.slip.done }).click();
+
+  // A choice is kept too: the subject form, after a dropped connection.
+  const classText = ar.teacher.class;
+  const subjectField = page.getByLabel(classText.subjectLabel);
+  await page.route(APP, drop);
+  await subjectField.selectOption({ label: MATH_7_LABEL });
+  await page.getByRole("button", { name: classText.add }).click();
+  await expect(inMain(page).getByRole("alert")).toHaveText(
+    ar.common.connectionLost,
+  );
+  await expect(subjectField.locator("option:checked")).toHaveText(MATH_7_LABEL);
+  await page.unroute(APP, drop);
+  await page.getByRole("button", { name: classText.add }).click();
+  await expect(page.getByText(classText.allAdded)).toBeVisible();
 });
 
 test("a teacher's page shows a placeholder while its data loads", async ({

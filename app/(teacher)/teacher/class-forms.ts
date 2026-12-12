@@ -20,6 +20,8 @@ export const EMPTY_NEW_CLASS_FORM: NewClassFormState = {
 
 export type AddSubjectFormState = ConnectionState & {
   error?: "unknown-content" | "already-added";
+  /** The choice sent, kept when the connection dropped. */
+  content?: string;
 };
 
 /**

@@ -8,7 +8,7 @@ import { Label } from "@/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/ui/native-select";
 
 import type { AddSubjectFormState } from "../../class-forms";
-import { catchConnectionLoss } from "../../connection";
+import { catchConnectionLoss, formText } from "../../connection";
 import { ConnectionLost } from "../../connection-lost";
 
 const text = ar.teacher.class;
@@ -30,7 +30,11 @@ export function AddSubjectForm({
   choices: ContentChoice[];
 }) {
   const [state, formAction, pending] = useActionState(
-    catchConnectionLoss<AddSubjectFormState, [FormData]>(action, () => ({})),
+    // A dropped connection keeps the subject chosen.
+    catchConnectionLoss<AddSubjectFormState, [FormData]>(
+      action,
+      (_, formData) => ({ content: formText(formData, "content") }),
+    ),
     {},
   );
 
@@ -43,7 +47,11 @@ export function AddSubjectForm({
           name="content"
           required
           className="w-full"
-          defaultValue=""
+          // A select takes its default only when it first appears, and the
+          // form's reset returns to that; a new key builds it again with the
+          // choice kept (none after an answer from the server).
+          key={state.content ?? ""}
+          defaultValue={state.content ?? ""}
           aria-invalid={state.error ? true : undefined}
           aria-describedby={state.error ? "subject-content-error" : undefined}
         >
