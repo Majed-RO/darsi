@@ -8,6 +8,8 @@ const ALLOWED = [
   // The practice app's one page.
   /^\/practice$/,
   // Next.js's JavaScript, CSS and fonts. Their names change with their content.
+  // The build keeps only those the practice page loads
+  // (scripts/offline/practice-files.ts).
   /^\/_next\/static\//,
   // The web app manifest and its icons.
   /^\/manifest\.webmanifest$/,
@@ -21,6 +23,15 @@ export function mayBeCached(path: string): boolean {
 
 // Without these, the practice app doesn't open offline.
 const REQUIRED = ["/practice", "/manifest.webmanifest"];
+
+/**
+ * Whether a file's text holds Clerk's code, which signs teachers in and has
+ * no place on a student's phone. Clerk's bundled code names its packages
+ * (`@clerk/nextjs`, `@clerk/shared`…).
+ */
+export function holdsClerkCode(text: string): boolean {
+  return text.includes("@clerk/");
+}
 
 /**
  * What's wrong with a service worker's list of paths to keep: paths it may

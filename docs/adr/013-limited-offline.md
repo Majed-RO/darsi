@@ -1,7 +1,7 @@
 # ADR 013: Limited offline: the service worker and the phone-side store
 
 - **Status:** Accepted; for changes made in another tab, superseded by [ADR 005](005-student-sign-in.md)
-- **Date:** 2026-12-04
+- **Date:** 2026-12-04; only the practice page's static files kept from 2026-12-13
 
 ## Context
 
@@ -21,8 +21,10 @@ Several constraints shape how:
   - The worker is type-checked with its own `tsconfig.json`, because a worker has different globals from a page.
 - **Only the practice app is cached.**
   - The worker is registered with the scope `/practice`, so it never controls the sign-in or teacher pages.
-  - It precaches only the `/practice` page, Next.js's static files (JavaScript, CSS and fonts), the web app manifest and the icons, and serves those from the phone.
+  - It precaches only the `/practice` page, the static files the page loads (JavaScript, CSS and fonts), the web app manifest and the icons, and serves those from the phone.
   - The static files and icons are found by file patterns. The page and the manifest are listed by URL, with the build ID as their version, because where Next.js writes generated pages depends on the build: on Vercel, its build adapter uses another folder layout, where a file pattern would quietly find nothing.
+  - Of the static files, only the page's are kept (`scripts/offline/practice-files.ts`). They're read from the lists Next.js writes for each page, which stay in place with Vercel's adapter: the runtime shared by every page (`page/build-manifest.json`), the page's own JavaScript and CSS, with its layouts and its error and not-found screens (`page_client-reference-manifest.js`), and the fonts its CSS names. The polyfills are left out, because every browser Next.js supports skips them (`noModule`). The build fails if a list is missing or empty, if a listed file isn't found, or if a file kept holds Clerk's code, so the teacher pages' code stays off a student's phone.
+  - **A weight budget:** the build prints the JavaScript the practice page loads, compressed with brotli as Vercel serves it, and fails above 250 kB. It was about 192 kB when the budget was set.
   - Every other request goes to the network as if there were no worker. There is no runtime caching.
   - `client/cache-rules.ts` holds the allowlist and what's required. The build fails if the precache list holds anything else or misses the page, the manifest or the static files, and an end-to-end test checks what the browser actually keeps.
   - Query parameters are ignored when matching, except Next.js's `_rsc`, which marks a request for server data.
@@ -40,14 +42,15 @@ Several constraints shape how:
 - **Persistent storage** is requested (`navigator.storage.persist()`) each time the practice app opens. Chrome decides without asking the user.
 - **The sync line** at the top of the practice app shows whether the phone is offline (`navigator.onLine`) and how many of the current student's answers are waiting. The counted word follows Arabic's plural forms, picked by `messages/plural.ts`.
 - **Tests:**
-  - unit tests of the store with `fake-indexeddb`, of the allowlist and of the plural forms;
-  - end-to-end tests on a production build with Playwright's offline mode: the page must come from the service worker with no failed request, and a control proves that a page that was never saved doesn't open.
+  - unit tests of the store with `fake-indexeddb`, of the allowlist, of reading the page's files (on a small fake build) and of the plural forms;
+  - end-to-end tests on a production build with Playwright's offline mode: the page must come from the service worker with no failed request, and a control proves that a page that was never saved doesn't open. The browser's cache must hold only allowed paths, and no script with Clerk's code.
 
 ## Consequences
 
 - The offline copy works with Turbopack and `cacheComponents`, and Next.js's rendering is untouched.
 - A sign-in or teacher page can't be served from the phone. The scope and the allowlist each guarantee it, and both the build and the tests check it.
-- The phone precaches all of Next.js's static files, including the teacher pages' code, because the build doesn't say which file belongs to which page. That's about 350 KB compressed today, mostly files the page loads anyway. It grows with the app and should be revisited if it gets large.
+- The phone keeps only what the practice page loads: 31 URLs, about 920 kB uncompressed (fonts included) when this was set, instead of every static file of the app. Before, it kept the teacher pages' code too, Clerk's included, because the build's file patterns can't tell which file belongs to which page.
+- The page's lists are Next.js's internal files, not a public API. If a Next.js update moves or reshapes them, the build stops with a message naming the list, rather than leaving the phone without the practice app; reading them is then updated, with a short trial on a build with Vercel's adapter.
 - A deployment reaches a phone at its second opening: the first downloads the new version, the next one uses it. The page (about 3 KB) is downloaded again with every deployment, and the static files only when they change.
 - Local and CI builds have no build adapter, so the end-to-end tests don't see Vercel's layout; the build's check of the list is what catches a page missing there.
 - The build has a second step, and its output only exists in production builds. Serwist's config function deletes `public/sw.js` when it's loaded, so only the build should load `serwist.config.ts`.
