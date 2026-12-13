@@ -16,6 +16,7 @@ import {
   setCurrentStudent,
   StoreBlockedError,
   storedStudents,
+  studentAnswers,
   waitingAnswers,
   type AttemptRecord,
   type Store,
@@ -115,6 +116,30 @@ describe("students on one phone", () => {
     expect(await currentStudentId(store)).toBe(SARA);
     expect(await countWaiting(store, SARA)).toBe(0);
     expect(await waitingAnswers(store, AHMAD)).toEqual([answer(AHMAD, 1)]);
+  });
+});
+
+describe("studentAnswers", () => {
+  it("gives a student's answers, waiting and synced, oldest first", async () => {
+    await addAnswer(store, answer(AHMAD, 3));
+    await addAnswer(store, answer(AHMAD, 1));
+    await addAnswer(store, answer(AHMAD, 2));
+    await markSynced(store, AHMAD, [answer(AHMAD, 1).id]);
+
+    expect(await studentAnswers(store, AHMAD)).toEqual([
+      answer(AHMAD, 1),
+      answer(AHMAD, 2),
+      answer(AHMAD, 3),
+    ]);
+  });
+
+  it("never gives another student's answers", async () => {
+    await addAnswer(store, answer(AHMAD, 1));
+    await addAnswer(store, answer(SARA, 2));
+    await markSynced(store, SARA, [answer(SARA, 2).id]);
+
+    expect(await studentAnswers(store, AHMAD)).toEqual([answer(AHMAD, 1)]);
+    expect(await studentAnswers(store, SARA)).toEqual([answer(SARA, 2)]);
   });
 });
 

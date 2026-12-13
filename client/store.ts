@@ -177,11 +177,29 @@ export async function waitingAnswers(
     studentId,
     "waiting",
   ]);
-  return rows
-    .map((row) => row.attempt)
-    .sort((a, b) =>
-      a.answeredAt < b.answeredAt ? -1 : a.answeredAt > b.answeredAt ? 1 : 0,
-    );
+  return rows.map((row) => row.attempt).sort(byAnsweredAt);
+}
+
+/**
+ * All of a student's answers on this phone, waiting or synced, oldest first:
+ * what their progress and their level in a skill are worked out from.
+ */
+export async function studentAnswers(
+  store: Store,
+  studentId: string,
+): Promise<AttemptRecord[]> {
+  const tx = store.transaction("attempts");
+  const index = tx.store.index("by-student-status");
+  const [waiting, synced] = await Promise.all([
+    index.getAll([studentId, "waiting"]),
+    index.getAll([studentId, "synced"]),
+    tx.done,
+  ]);
+  return [...waiting, ...synced].map((row) => row.attempt).sort(byAnsweredAt);
+}
+
+function byAnsweredAt(a: AttemptRecord, b: AttemptRecord): number {
+  return a.answeredAt < b.answeredAt ? -1 : a.answeredAt > b.answeredAt ? 1 : 0;
 }
 
 /** How many of a student's answers are waiting to be sent. */

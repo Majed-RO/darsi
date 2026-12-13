@@ -34,8 +34,26 @@ describe("screenFromHash", () => {
     });
   });
 
+  it("opens a round of practice on a skill", () => {
+    expect(
+      screenFromHash(
+        "#palestine/math/grade-7/order-of-operations/multiply/practice",
+      ),
+    ).toEqual({
+      kind: "practice",
+      place: MATH_7,
+      unit: "order-of-operations",
+      skill: "multiply",
+    });
+  });
+
   it.each([
     "#palestine",
+    "#palestine/math/grade-7/practice",
+    "#palestine/math/grade-7/unit/practice/practice/practice",
+    "#palestine/math/grade-7/unit/skill/practice/",
+    "#palestine/math/grade-7/unit/skill/Practice",
+    "#palestine/math/grade-7/unit/Skill/practice",
     "#palestine/math",
     "#palestine/math/grade-7/order-of-operations",
     "#palestine/math/grade-7/order-of-operations/multiply/more",
@@ -62,6 +80,9 @@ describe("hashOf", () => {
     expect(
       hashOf({ kind: "lesson", place: MATH_7, unit: "u", skill: "s" }),
     ).toBe("#palestine/math/grade-7/u/s");
+    expect(
+      hashOf({ kind: "practice", place: MATH_7, unit: "u", skill: "s" }),
+    ).toBe("#palestine/math/grade-7/u/s/practice");
   });
 
   const id = fc
@@ -76,7 +97,7 @@ describe("hashOf", () => {
     fc.constant({ kind: "subjects" as const }),
     fc.record({ kind: fc.constant("subject" as const), place }),
     fc.record({
-      kind: fc.constant("lesson" as const),
+      kind: fc.constantFrom("lesson" as const, "practice" as const),
       place,
       unit: id,
       skill: id,

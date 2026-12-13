@@ -1,9 +1,16 @@
 "use client";
 
+import { skillTemplates } from "@content/templates";
+
 import { useLocationHash } from "@/client/use-location-hash";
 import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
 import { samePlace } from "@/domain/content";
-import { type PracticeScreen, screenFromHash } from "@/domain/practice-address";
+import type { ItemTemplate } from "@/domain/item";
+import {
+  hashOf,
+  type PracticeScreen,
+  screenFromHash,
+} from "@/domain/practice-address";
 import {
   findSkill,
   type PracticeSubject,
@@ -14,6 +21,7 @@ import { Loading } from "@/ui/loading";
 
 import { SWITCH_STUDENT } from "../current-student";
 import { LessonScreen } from "./lesson-screen";
+import { PracticeRoundScreen } from "./practice-round-screen";
 import { ScreenTitle } from "./screen-parts";
 import { SubjectScreen } from "./subject-screen";
 import { SubjectsScreen } from "./subjects-screen";
@@ -21,7 +29,8 @@ import { SubjectsScreen } from "./subjects-screen";
 // The practice app (ADR 018): one page, kept on the phone, whose screens are
 // chosen by the address's hash (domain/practice-address.ts). It's given the
 // content when the page is built, and shows only the signed-in student's
-// subjects.
+// subjects. The skills' item templates are code, not data, so they're
+// imported here, in the browser's code, rather than passed by the page.
 
 export function PracticeApp({
   subjects,
@@ -55,14 +64,28 @@ export function PracticeApp({
     );
   }
 
-  // A new screen for each address, so it opens at its top (ScreenTitle).
+  // A new screen for each address, so it opens at its top (ScreenTitle), and
+  // for each student, so a round started for one student (before a switch in
+  // another tab) never saves answers for the next.
   return (
     <Screen
-      key={hash}
+      key={`${student.id}${hash}`}
       screen={screenFromHash(hash)}
       subjects={subjectsOf(subjects, student.subjects)}
+      studentId={student.id}
     />
   );
+}
+
+/** A skill's item templates, or undefined if the build has none for it. */
+function templatesOf(
+  subject: PracticeSubject,
+  unit: string,
+  skill: string,
+): readonly ItemTemplate[] | undefined {
+  return skillTemplates.find(
+    (s) => samePlace(s, subject.place) && s.unit === unit && s.skill === skill,
+  )?.templates;
 }
 
 /**
@@ -73,23 +96,37 @@ export function PracticeApp({
 function Screen({
   screen,
   subjects,
+  studentId,
 }: {
   screen: PracticeScreen;
   subjects: readonly PracticeSubject[];
+  studentId: string;
 }) {
-  if (screen.kind !== "subjects") {
-    const subject = subjects.find((s) => samePlace(s.place, screen.place));
-    if (subject) {
-      const found =
-        screen.kind === "lesson"
-          ? findSkill(subject, screen.unit, screen.skill)
-          : undefined;
-      return found ? (
-        <LessonScreen subject={subject} skill={found.skill} />
-      ) : (
-        <SubjectScreen subject={subject} />
-      );
-    }
+  if (screen.kind === "subjects") return <SubjectsScreen subjects={subjects} />;
+
+  const subject = subjects.find((s) => samePlace(s.place, screen.place));
+  if (!subject) return <SubjectsScreen subjects={subjects} />;
+  if (screen.kind === "subject") return <SubjectScreen subject={subject} />;
+
+  const found = findSkill(subject, screen.unit, screen.skill);
+  if (!found) return <SubjectScreen subject={subject} />;
+  const templates = templatesOf(subject, screen.unit, screen.skill);
+  if (screen.kind === "practice" && templates) {
+    return (
+      <PracticeRoundScreen
+        subject={subject}
+        unit={found.unit}
+        skill={found.skill}
+        templates={templates}
+        studentId={studentId}
+      />
+    );
   }
-  return <SubjectsScreen subjects={subjects} />;
+  return (
+    <LessonScreen
+      subject={subject}
+      skill={found.skill}
+      practice={templates && hashOf({ ...screen, kind: "practice" })}
+    />
+  );
 }

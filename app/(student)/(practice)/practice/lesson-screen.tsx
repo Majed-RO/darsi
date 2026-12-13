@@ -2,20 +2,24 @@ import type { UnitBundle } from "@/domain/content";
 import { hashOf } from "@/domain/practice-address";
 import type { PracticeSubject } from "@/domain/practice-content";
 import { ar } from "@/messages/ar";
+import { Button } from "@/ui/button";
 import { LessonBlocks, LessonLine } from "@/ui/lesson-content";
 
 import { BackLink, ScreenTitle } from "./screen-parts";
 
 /**
  * A skill's lesson: what the student will be able to do, the explanation,
- * and one quick question whose answer opens on request.
+ * one quick question whose answer opens on request, and the way to practise.
  */
 export function LessonScreen({
   subject,
   skill,
+  practice,
 }: {
   subject: PracticeSubject;
   skill: UnitBundle["skills"][number];
+  /** The address of a round of practice, if the skill has questions. */
+  practice?: string;
 }) {
   const { lesson } = skill;
   const text = ar.practice.lesson;
@@ -51,6 +55,11 @@ export function LessonScreen({
           </p>
         </details>
       </section>
+      {practice && (
+        <Button asChild size="lg" className="h-12 text-base">
+          <a href={practice}>{ar.practice.round.start}</a>
+        </Button>
+      )}
     </>
   );
 }
