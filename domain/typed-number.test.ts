@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { readTypedNumber } from "./answer";
 import {
   deleteLast,
-  MAX_TYPED_DIGITS,
   NOTHING_TYPED,
   toggleMinus,
   typeDigit,
@@ -59,9 +58,12 @@ describe("the answer keypad", () => {
     expect(press("00").digits).toBe("0");
   });
 
-  it("stops at the longest number", () => {
-    const full = "9".repeat(MAX_TYPED_DIGITS);
-    expect(press(`${full}9`).digits).toBe(full);
+  it("takes any number an answer can be, and stops past the largest", () => {
+    const largest = String(Number.MAX_SAFE_INTEGER); // 9007199254740991
+    expect(typedValue(press("1000000"))).toBe(1_000_000);
+    expect(typedValue(press(`-${largest}`))).toBe(-Number.MAX_SAFE_INTEGER);
+    expect(press(`${largest}0`).digits).toBe(largest);
+    expect(press("9007199254740992").digits).toBe("900719925474099");
   });
 
   it("deletes the last digit, then the sign", () => {

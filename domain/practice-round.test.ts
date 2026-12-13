@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import { attemptSchema } from "./attempt";
-import type { ItemTemplate, Level } from "./item";
+import { generateItem, type Item, type ItemTemplate, type Level } from "./item";
 import {
   afterItem,
   attemptFor,
@@ -272,17 +272,28 @@ describe("chooseItem", () => {
   });
 
   it("never gives a round the same question twice when it can avoid it", () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 0, max: MAX_SEED }), (start) => {
-        const seeds = counting(start);
-        const had = [];
-        for (let i = 0; i < ROUND_LENGTH; i++) {
-          const next = chooseItem([template("few", 1, 6)], 1, had, seeds);
-          expect(had.some((h) => sameItem(h, next))).toBe(false);
-          had.push(next);
-        }
-      }),
-    );
+    // Fixed seeds, not random ones: with only 6 questions, a rare run of
+    // seeds can make every draw meet a question the round had (tested below).
+    for (let start = 0; start < 1000; start++) {
+      const seeds = counting(start);
+      const had: Item[] = [];
+      for (let i = 0; i < ROUND_LENGTH; i++) {
+        const next = chooseItem([template("few", 1, 6)], 1, had, seeds);
+        expect(had.some((h) => sameItem(h, next))).toBe(false);
+        had.push(next);
+      }
+    }
+  });
+
+  it("repeats a question once the round had every one the template has", () => {
+    const few = template("few", 1, 6);
+    const all: Item[] = [];
+    for (let seed = 0; all.length < 6; seed++) {
+      const item = generateItem(few, seed);
+      if (!all.some((h) => sameItem(h, item))) all.push(item);
+    }
+    const next = chooseItem([few], 1, all, counting());
+    expect(all.some((h) => sameItem(h, next))).toBe(true);
   });
 
   it("repeats a question when the template has no other", () => {

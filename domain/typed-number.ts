@@ -7,9 +7,6 @@
 
 import { toArabicIndicDigits } from "./digits.ts";
 
-/** Enough digits for any answer a question asks for. */
-export const MAX_TYPED_DIGITS = 6;
-
 export type TypedNumber = {
   /** Western digits, as typed; never a leading zero before another digit. */
   digits: string;
@@ -20,12 +17,16 @@ export const NOTHING_TYPED: TypedNumber = { digits: "", negative: false };
 
 const DIGIT = /^[0-9]$/;
 
-/** After a digit key: the digit added, unless the number is full. */
+/**
+ * After a digit key: the digit added, unless the number would pass the
+ * largest an answer can be (`Number.MAX_SAFE_INTEGER`, 16 digits).
+ */
 export function typeDigit(typed: TypedNumber, digit: string): TypedNumber {
   if (!DIGIT.test(digit)) throw new RangeError(`Not a digit: ${digit}`);
   if (typed.digits === "0") return { ...typed, digits: digit };
-  if (typed.digits.length >= MAX_TYPED_DIGITS) return typed;
-  return { ...typed, digits: typed.digits + digit };
+  const digits = typed.digits + digit;
+  if (!Number.isSafeInteger(Number(digits))) return typed;
+  return { ...typed, digits };
 }
 
 /** After the minus key: the sign turned the other way. */
