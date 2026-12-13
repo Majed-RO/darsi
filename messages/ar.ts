@@ -274,13 +274,63 @@ export const ar = {
       check: "تحقّق من فهمك",
       showAnswer: "أظهر الإجابة",
     },
-    // Temporary, until the practice screen: whether the browser keeps this
-    // phone's data, for checking on a real phone without developer tools.
-    storageCheck: {
-      label: "تخزين هذا الجهاز:",
-      persistent: "محميّ",
-      "may-be-cleared": "قد يمسحه المتصفح",
-      unsupported: "غير معروف",
+    // Darsi's keypad for a number answer.
+    keypad: {
+      answer: "إجابتك",
+      label: "لوحة الأرقام",
+      // The key that makes the number negative, and back.
+      minus: "سالب",
+      delete: "احذف آخر رقم",
+    },
+    // A round of practice questions on one skill.
+    round: {
+      start: "ابدأ التدريب",
+      // "السؤال ٢ من ٥".
+      question: "السؤال",
+      of: "من",
+      // The buttons of a choice, comparison or true/false question.
+      options: "اختر إجابتك",
+      true: "صح",
+      false: "خطأ",
+      check: "تحقّق",
+      // Feedback praises the effort and the method, and changes from one
+      // question to the next (messages/in-turn.ts), so it stays worth
+      // reading. Without vowel marks, "أحسنت" and "نجحت" suit any student.
+      right: {
+        firstTry: [
+          "أحسنت! إجابة صحيحة.",
+          "ممتاز! أصبت من المحاولة الأولى.",
+          "رائع! هذا هو الجواب الصحيح.",
+          "إجابة صحيحة، عمل متقن!",
+        ],
+        secondTry: [
+          "أحسنت! نجحت هذه المرة.",
+          "رائع، صحّحت إجابتك بنفسك!",
+          "هكذا تمامًا! المحاولة الثانية كانت صحيحة.",
+        ],
+      },
+      tryAgain: [
+        "ليست صحيحة هذه المرة. فكّر قليلًا وحاول مرة أخرى.",
+        "لا بأس، حاول مرة أخرى.",
+      ],
+      wrong: "لا بأس، نتعلّم من الأخطاء. الإجابة الصحيحة هي:",
+      next: "السؤال التالي",
+      finish: "النتيجة",
+      saveFailed: "تعذّر حفظ إجابتك على هذا الجهاز.",
+      retrySave: "حاول الحفظ مرة أخرى",
+      summary: {
+        title: "انتهت الجولة",
+        // "الإجابات الصحيحة من المحاولة الأولى: ٣ من ٥".
+        firstTry: "الإجابات الصحيحة من المحاولة الأولى:",
+        // How the round went (domain/practice-round.ts, roundVerdict).
+        verdict: {
+          all: "جولة رائعة! كل إجاباتك صحيحة من المحاولة الأولى.",
+          most: "أداء جيد! جولة أخرى تجعلك أقوى.",
+          few: "كل جولة تقرّبك من الإتقان. لنجرّب جولة أخرى!",
+        },
+        again: "جولة أخرى",
+        backToLesson: "العودة إلى الدرس",
+      },
     },
   },
   // The sync state line at the top of the practice app.

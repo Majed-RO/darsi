@@ -8,7 +8,6 @@ import { practiceSubjects } from "@/domain/practice-content";
 import { ar } from "@/messages/ar";
 
 import { PracticeApp } from "./practice-app";
-import { StorageCheck } from "./storage-check";
 
 export const metadata: Metadata = { title: ar.practice.title };
 
@@ -21,13 +20,11 @@ const subjects = practiceSubjects(
 );
 
 // The practice app: a static page the service worker caches, so it opens
-// offline. Until the practice screen replaces it, the storage line shows
-// whether the phone's storage is protected.
+// offline.
 export default function Practice() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">
       <PracticeApp subjects={subjects} />
-      <StorageCheck />
     </main>
   );
 }
