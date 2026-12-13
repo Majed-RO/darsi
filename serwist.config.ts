@@ -9,10 +9,28 @@ import path from "node:path";
 import { serwist, type SerwistOptions } from "@serwist/next/config";
 
 import { precacheListProblems } from "./client/cache-rules.ts";
+import {
+  checkedWeight,
+  kB,
+  keepPracticeFiles,
+  practiceFiles,
+  SCRIPTS_BUDGET_BYTES,
+} from "./scripts/offline/practice-files.ts";
 
 type ManifestTransform = NonNullable<
   SerwistOptions["manifestTransforms"]
 >[number];
+
+// Keeps, of Next.js's static files, only those the practice page loads, so
+// the teacher pages' code, Clerk's included, stays off the phone. Serwist
+// runs it before turning the build's paths into URLs, as keepPracticeFiles
+// needs.
+const keepOnly =
+  (distDir: string, files: readonly string[]): ManifestTransform =>
+  (entries) => ({
+    manifest: keepPracticeFiles(entries, distDir, files),
+    warnings: [],
+  });
 
 // Fails the build if the list holds anything the phone may not keep (such as
 // the sign-in pages), or misses what the practice app needs. Runs last, on
@@ -50,6 +68,12 @@ const addGeneratedPages =
 const config = await serwist.withNextConfig((nextConfig) => {
   const distDir = nextConfig.distDir;
   const buildId = readFileSync(path.join(distDir, "BUILD_ID"), "utf8").trim();
+  const practice = practiceFiles(distDir);
+  // Printed on every build, so the practice app's weight can be followed.
+  const weight = checkedWeight(distDir, practice.scripts);
+  console.log(
+    `The practice app's JavaScript: ${kB(weight)} compressed (budget ${kB(SCRIPTS_BUDGET_BYTES)})`,
+  );
   return {
     swSrc: "client/service-worker/sw.ts",
     swDest: "public/sw.js",
@@ -57,11 +81,19 @@ const config = await serwist.withNextConfig((nextConfig) => {
     // included.
     precachePrerendered: false,
     globPatterns: [
-      // JavaScript, CSS and fonts. Serwist's own list leaves the fonts out.
+      // JavaScript, CSS and fonts, of which keepPracticeFiles keeps the
+      // practice page's. Serwist's own list leaves the fonts out.
       `${distDir}/static/**/*.{js,css,woff2}`,
       "public/icons/*.png",
     ],
-    manifestTransforms: [addGeneratedPages(buildId)],
+    manifestTransforms: [
+      keepOnly(distDir, [
+        ...practice.scripts,
+        ...practice.styles,
+        ...practice.assets,
+      ]),
+      addGeneratedPages(buildId),
+    ],
   };
 });
 

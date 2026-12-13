@@ -119,3 +119,23 @@ export async function cachedPaths(page: Page): Promise<string[]> {
     return paths;
   });
 }
+
+/** The scripts the service workers have stored, with their text. */
+export async function cachedScripts(
+  page: Page,
+): Promise<{ path: string; text: string }[]> {
+  return page.evaluate(async () => {
+    const scripts: { path: string; text: string }[] = [];
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        const path = new URL(request.url).pathname;
+        const response = await cache.match(request);
+        if (path.endsWith(".js") && response) {
+          scripts.push({ path, text: await response.text() });
+        }
+      }
+    }
+    return scripts;
+  });
+}

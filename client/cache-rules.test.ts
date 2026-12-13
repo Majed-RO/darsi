@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { mayBeCached, precacheListProblems } from "./cache-rules";
+import {
+  holdsClerkCode,
+  mayBeCached,
+  precacheListProblems,
+} from "./cache-rules";
+
+describe("holdsClerkCode", () => {
+  it("finds Clerk's bundled code by its packages' names", () => {
+    expect(holdsClerkCode('n({packageName:"@clerk/nextjs"})')).toBe(true);
+    expect(holdsClerkCode("from '@clerk/shared/react'")).toBe(true);
+  });
+
+  it("passes other code", () => {
+    expect(holdsClerkCode("export const practice = () => {};")).toBe(false);
+  });
+});
 
 describe("mayBeCached", () => {
   it.each([

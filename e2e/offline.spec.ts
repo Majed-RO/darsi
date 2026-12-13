@@ -1,10 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-import { mayBeCached } from "@/client/cache-rules";
+import { holdsClerkCode, mayBeCached } from "@/client/cache-rules";
 import { ar } from "@/messages/ar";
 
 import {
   cachedPaths,
+  cachedScripts,
   seedWaitingAnswers,
   syncLine,
   waitForOfflineCopy,
@@ -92,4 +93,12 @@ test("the phone keeps the practice app and nothing else", async ({ page }) => {
 
   expect(paths).toContain("/practice");
   expect(paths.filter((path) => !mayBeCached(path))).toEqual([]);
+
+  // Only the practice app's own code: none of the teacher pages', which
+  // signs teachers in with Clerk.
+  const scripts = await cachedScripts(page);
+  expect(scripts.length).toBeGreaterThan(0);
+  expect(
+    scripts.filter(({ text }) => holdsClerkCode(text)).map(({ path }) => path),
+  ).toEqual([]);
 });
