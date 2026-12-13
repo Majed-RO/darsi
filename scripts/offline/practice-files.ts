@@ -93,6 +93,14 @@ export function practiceFiles(distDir: string): PracticeFiles {
       files.map((file) => file.path),
     ),
   );
+  // The root layout imports the app's styles and font, so a page without a
+  // stylesheet means the lists changed, not the app: offline, the practice
+  // app would open unstyled.
+  if (styles.size === 0) {
+    throw new Error(
+      `The practice page's stylesheets aren't listed (ADR 013). Has Next.js changed its lists?`,
+    );
+  }
   const assets = new Set(
     [...styles].flatMap((style) =>
       stylesheetAssets(style, readFileSync(path.join(distDir, style), "utf8")),

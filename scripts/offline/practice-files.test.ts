@@ -136,6 +136,14 @@ describe("practiceFiles", () => {
     expect(() => practiceFiles(distDir)).toThrow(/own files aren't listed/);
   });
 
+  it("stops the build when the page's stylesheets aren't listed", () => {
+    const distDir = build({
+      ...BUILD,
+      [CLIENT_MANIFEST]: clientManifest({ ...LISTS, entryCSSFiles: {} }),
+    });
+    expect(() => practiceFiles(distDir)).toThrow(/stylesheets aren't listed/);
+  });
+
   it("runs the client manifest without access to Node.js", () => {
     const distDir = build({
       ...BUILD,
