@@ -27,7 +27,7 @@ const withMisconceptions = (
 });
 
 describe("collisionReport", () => {
-  it("says nothing when the misconceptions never give the same answer", () => {
+  it("says nothing when the misconceptions never give the same wrong answer", () => {
     const apart = withMisconceptions({ same: (a) => a, before: (a) => a - 1 });
     expect(collisionReport(apart, 50)).toEqual([]);
   });

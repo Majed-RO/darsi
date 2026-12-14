@@ -269,18 +269,21 @@ export function checkAnswer(
 
 /**
  * The misconceptions that give the same wrong answer as another on an
- * item, in groups: on that item, an answer any of them gives is attributed
- * to none. The template tests report how often this happens.
+ * item, in groups: on that item, that answer is attributed to none. The
+ * template tests report how often this happens. Misconceptions that give
+ * the right answer aren't counted, since that answer is simply right.
  */
 export function collidingMisconceptions(
   template: ItemTemplate,
   numbers: Numbers,
 ): string[][] {
+  const right = JSON.stringify(template.answerOf(numbers));
   const byAnswer = new Map<string, string[]>();
   const misconceptions: readonly Misconception<string, Answer>[] =
     template.misconceptions;
   for (const m of misconceptions) {
     const key = JSON.stringify(m.answerOf(numbers));
+    if (key === right) continue;
     byAnswer.set(key, [...(byAnswer.get(key) ?? []), m.id]);
   }
   return [...byAnswer.values()].filter((ids) => ids.length > 1);

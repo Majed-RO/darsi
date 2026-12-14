@@ -306,6 +306,17 @@ describe("collidingMisconceptions", () => {
     );
   });
 
+  it("leaves out misconceptions that give the right answer, which is simply right", () => {
+    const { answerOf } = addThenMultiply;
+    const right = changed({
+      misconceptions: [
+        { id: "one", answerOf, message: "." },
+        { id: "other", answerOf, message: "." },
+      ],
+    });
+    expect(collidingMisconceptions(right, { a: 2, b: 3, c: 4 })).toEqual([]);
+  });
+
   it("tells answers of different types apart", () => {
     const mixed = changed({
       misconceptions: [

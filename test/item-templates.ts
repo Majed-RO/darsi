@@ -13,10 +13,10 @@
 // and compared with it over thousands of seeds. `examples` gives items on
 // which each misconception's wrong answer must be recognized as that
 // misconception, so no other misconception may give the same answer there.
-// The tests also report how often two misconceptions give the same answer,
-// which attributes it to neither: a template where that's frequent needs
-// other numbers. The tests run on whichever content root they're in: the
-// sample in this repo's CI, the real content in its own repo's CI.
+// The tests also report how often two misconceptions give the same wrong
+// answer, which attributes it to neither: a template where that's frequent
+// needs other numbers. The tests run on whichever content root they're in:
+// the sample in this repo's CI, the real content in its own repo's CI.
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -121,12 +121,12 @@ export function testTemplates(
       }
 
       if (misconceptions.length > 1) {
-        it(`reports how often its misconceptions give the same answer, over ${runs} seeds`, () => {
+        it(`reports how often its misconceptions give the same wrong answer, over ${runs} seeds`, () => {
           const report = collisionReport(template, runs);
           // Printed only when there's something to see.
           if (report.length > 0) {
             console.info(
-              `${template.id}: misconceptions that give the same answer, so the answer is attributed to none:\n${report.join("\n")}`,
+              `${template.id}: misconceptions that give the same wrong answer, so it's attributed to none:\n${report.join("\n")}`,
             );
           }
         });
@@ -166,8 +166,9 @@ export function testTemplates(
 }
 
 /**
- * How often a template's misconceptions give the same answer, over the items
- * of the seeds 0 to `runs` − 1: a line for each group that does, or none.
+ * How often a template's misconceptions give the same wrong answer, over the
+ * items of the seeds 0 to `runs` − 1: a line for each group that does, or
+ * none.
  */
 export function collisionReport(
   template: ItemTemplate,
