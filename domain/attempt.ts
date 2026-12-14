@@ -51,7 +51,10 @@ export const attemptSchema = z.strictObject({
   answer: z.string().min(1),
   /** The phone's verdict; the server records its own beside it. */
   correct: z.boolean(),
-  /** The misconception a wrong answer matched, or null. */
+  /**
+   * The entry of the subject's misconception library a wrong answer showed,
+   * or null: none matched, or more than one did.
+   */
   misconceptionId: idSchema.nullable(),
   /** When the student answered, by the phone's clock (ISO 8601, UTC). */
   answeredAt: z.iso.datetime(),

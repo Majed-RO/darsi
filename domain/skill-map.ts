@@ -1,5 +1,6 @@
 // A unit's skill map: its skills in the order they're learned, each with the
-// skills of the same unit that should be mastered first (ADR 007).
+// skills of the same unit that should be mastered first (ADR 007). A skill's
+// ID is unique within its subject, not only its unit.
 //
 // The content build refuses a map with a problem, so the app can rely on a
 // map that has none: every prerequisite exists, and no skill depends on
@@ -99,6 +100,39 @@ function findCycles(byId: ReadonlyMap<string, SkillNode>): string[][] {
     if (!state.has(skill.id)) walk(skill);
   }
   return cycles;
+}
+
+/** A skill ID that a unit uses when another unit of its subject already does. */
+export type RepeatedSkill = {
+  skill: string;
+  /** The unit that uses it again, by the name the caller gave it. */
+  unit: string;
+  /** The first unit that uses it. */
+  first: string;
+};
+
+/**
+ * The skill IDs of a subject's units that an earlier unit, in the given
+ * order, already uses. A skill's ID is unique within its subject, across its
+ * grades, so it names one skill wherever it's used. A skill listed twice in
+ * one unit is a problem of that unit's map, so it isn't reported here.
+ */
+export function repeatedSkills(
+  units: readonly { name: string; skills: readonly Pick<SkillNode, "id">[] }[],
+): RepeatedSkill[] {
+  const first = new Map<string, string>();
+  const repeated: RepeatedSkill[] = [];
+  for (const unit of units) {
+    for (const skill of new Set(unit.skills.map(({ id }) => id))) {
+      const earlier = first.get(skill);
+      if (earlier === undefined) {
+        first.set(skill, unit.name);
+      } else {
+        repeated.push({ skill, unit: unit.name, first: earlier });
+      }
+    }
+  }
+  return repeated;
 }
 
 /**

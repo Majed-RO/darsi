@@ -12,8 +12,11 @@
 // `answer` is the test's own calculation, written apart from the template's,
 // and compared with it over thousands of seeds. `examples` gives items on
 // which each misconception's wrong answer must be recognized as that
-// misconception. The tests run on whichever content root they're in: the
-// sample in this repo's CI, the real content in its own repo's CI.
+// misconception, so no other misconception may give the same answer there.
+// The tests also report how often two misconceptions give the same wrong
+// answer, which attributes it to neither: a template where that's frequent
+// needs other numbers. The tests run on whichever content root they're in:
+// the sample in this repo's CI, the real content in its own repo's CI.
 
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
@@ -22,6 +25,7 @@ import type { Answer } from "@/domain/answer";
 import type { Line, MathToken } from "@/domain/content";
 import {
   checkAnswer,
+  collidingMisconceptions,
   generateItem,
   type ItemTemplate,
   itemProblems,
@@ -108,13 +112,22 @@ export function testTemplates(
               wrong,
               `the example ${JSON.stringify(numbers)} gives the right answer`,
             ).not.toBe(right);
-            expect(checkAnswer(template, numbers, wrong as Answer)).toEqual({
-              correct: false,
-              misconception: {
-                id,
-                ...(misconception?.review && { review: misconception.review }),
-              },
-            });
+            expect(
+              checkAnswer(template, numbers, wrong as Answer),
+              `on the example ${JSON.stringify(numbers)}, another misconception gives the same answer`,
+            ).toEqual({ correct: false, misconception: { id } });
+          }
+        });
+      }
+
+      if (misconceptions.length > 1) {
+        it(`reports how often its misconceptions give the same wrong answer, over ${runs} seeds`, () => {
+          const report = collisionReport(template, runs);
+          // Printed only when there's something to see.
+          if (report.length > 0) {
+            console.info(
+              `${template.id}: misconceptions that give the same wrong answer, so it's attributed to none:\n${report.join("\n")}`,
+            );
           }
         });
       }
@@ -150,6 +163,30 @@ export function testTemplates(
       }
     });
   }
+}
+
+/**
+ * How often a template's misconceptions give the same wrong answer, over the
+ * items of the seeds 0 to `runs` − 1: a line for each group that does, or
+ * none.
+ */
+export function collisionReport(
+  template: ItemTemplate,
+  runs: number,
+): string[] {
+  const counts = new Map<string, number>();
+  for (let seed = 0; seed < runs; seed++) {
+    const { numbers } = generateItem(template, seed);
+    for (const ids of collidingMisconceptions(template, numbers)) {
+      const names = ids.map((id) => `"${id}"`);
+      const group = `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+      counts.set(group, (counts.get(group) ?? 0) + 1);
+    }
+  }
+  return [...counts].map(
+    ([group, count]) =>
+      `  ${group}: ${count} of ${runs} items (${((count / runs) * 100).toFixed(1)}%)`,
+  );
 }
 
 /**

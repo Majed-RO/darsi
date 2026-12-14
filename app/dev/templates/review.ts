@@ -1,15 +1,17 @@
 // What the template review page shows of a template (ADR 007): a few items,
 // each with every text filled in, so a person can review the texts as a
-// student would see them.
+// student would see them; and the texts of the subjects' misconception
+// libraries.
 
 import type { Answer, CompareSign } from "@/domain/answer";
-import type { Line } from "@/domain/content";
+import type { Line, UnitBundle } from "@/domain/content";
 import {
   generateItem,
   type ItemTemplate,
   itemProblems,
   itemText,
 } from "@/domain/item";
+import { fillText } from "@/domain/item-text";
 import { isSeed, MAX_SEED } from "@/domain/rng";
 
 /** How many examples of each template the page shows at once. */
@@ -30,12 +32,7 @@ export type Example =
       /** A choice's options, in the order a student sees them. */
       options?: { text: Line; correct: boolean }[];
       answer: ShownAnswer;
-      misconceptions: {
-        id: string;
-        review?: string;
-        answer: ShownAnswer;
-        message: Line;
-      }[];
+      misconceptions: { id: string; answer: ShownAnswer; message: Line }[];
       hints: Line[];
       solution: Line[];
     }
@@ -84,7 +81,6 @@ export function example(template: ItemTemplate, seed: number): Example {
       answer: shown(right),
       misconceptions: template.misconceptions.map((m) => ({
         id: m.id,
-        ...(m.review && { review: m.review }),
         answer: shown(m.answerOf(item.numbers as never)),
         message: fill(m.message),
       })),
@@ -94,6 +90,33 @@ export function example(template: ItemTemplate, seed: number): Example {
   } catch (error) {
     return { seed, ok: false, problem: String(error) };
   }
+}
+
+/** A misconception entry's text (its title or belief), ready to show. */
+export function entryLine(text: string): Line {
+  return fillText(text, {});
+}
+
+/**
+ * A skill's title, from any built unit of the subject, since a skill's ID is
+ * unique within its subject; its ID when no built unit has it.
+ */
+export function skillTitle(
+  units: readonly UnitBundle[],
+  place: { curriculum: string; subject: string },
+  skill: string,
+): string {
+  for (const unit of units) {
+    if (
+      unit.curriculum !== place.curriculum ||
+      unit.subject !== place.subject
+    ) {
+      continue;
+    }
+    const found = unit.skills.find(({ id }) => id === skill);
+    if (found) return found.title;
+  }
+  return skill;
 }
 
 /** The seeds the page shows from `first`, which the address may give. */

@@ -57,6 +57,21 @@ const template = (fields = "") => `{
 const templatesFile = (...templates: string[]) =>
   `export default [${templates.join(", ")}];\n`;
 
+/** A template's field naming the library entry "same". */
+const NAMES_SAME = `misconceptions: [{ id: "same", answerOf: ({ a }) => a, message: "أضف واحدًا." }]`;
+
+const LIBRARY = "sample/math/misconceptions.ts";
+
+/** A sound misconception library entry; `fields` replace its own. */
+const entry = (fields = "") => `{
+  id: "same", title: "يكرر العدد", belief: "يظن أن العدد يلي نفسه.",
+  reviewed: true, source: "teaching",
+  ${fields}
+}`;
+
+const libraryFile = (...entries: string[]) =>
+  `export default [${entries.join(", ")}];\n`;
+
 /** A skill's templates and their test file, which the build only requires. */
 const templatesOf = (skill: string, file = templatesFile(template())) => ({
   [`${UNIT}/skills/${skill}/templates.ts`]: file,
@@ -225,13 +240,13 @@ describe("buildContent", () => {
       "sample/math/grade-7/grade.ts": unitFile('units: ["demo", "basics"]'),
       "sample/math/grade-7/basics/unit.ts": unitFile(
         `title: "أساسيات", published: true, skills: [
-          { id: "add", title: "الجمع", kind: "core" },
+          { id: "count", title: "العدّ", kind: "core" },
         ]`,
       ),
-      "sample/math/grade-7/basics/skills/add/lesson.md": lesson(),
-      "sample/math/grade-7/basics/skills/add/templates.ts":
+      "sample/math/grade-7/basics/skills/count/lesson.md": lesson(),
+      "sample/math/grade-7/basics/skills/count/templates.ts":
         templatesFile(template()),
-      "sample/math/grade-7/basics/skills/add/templates.test.ts": "",
+      "sample/math/grade-7/basics/skills/count/templates.test.ts": "",
     });
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     expect(result.catalog.subjects[0]?.units.map(({ unit }) => unit)).toEqual([
@@ -289,18 +304,91 @@ describe("buildContent", () => {
   it("accepts levels with no gap, and a review of a prerequisite", async () => {
     const result = await build({
       ...SOUND,
+      [LIBRARY]: libraryFile(entry('review: ["add"]')),
       ...templatesOf(
         "order",
         templatesFile(
           template(),
           template('id: "next-two", level: 2'),
-          template(
-            `id: "next-three", misconceptions: [{ id: "same", answerOf: ({ a }) => a, message: "أضف واحدًا.", review: "add" }]`,
-          ),
+          template(`id: "next-three", ${NAMES_SAME}`),
         ),
       ),
     });
     expect(result.ok ? [] : result.problems).toEqual([]);
+  });
+
+  describe("the misconception library", () => {
+    it("is given with the build, and needed only when a template names an entry", async () => {
+      const result = await build({
+        ...SOUND,
+        [LIBRARY]: libraryFile(entry(), entry('id: "unused", reviewed: false')),
+        ...templatesOf("order", templatesFile(template(NAMES_SAME))),
+      });
+      if (!result.ok) throw new Error(JSON.stringify(result.problems));
+      expect(result.misconceptions).toEqual([
+        {
+          curriculum: "sample",
+          subject: "math",
+          entries: [
+            expect.objectContaining({ id: "same", review: [], retired: false }),
+            expect.objectContaining({ id: "unused", reviewed: false }),
+          ],
+        },
+      ]);
+
+      const without = await build(SOUND);
+      expect(without.ok && without.misconceptions).toEqual([]);
+    });
+
+    it("lets a skill name an entry whose review is that skill itself", async () => {
+      expect(
+        await problemsOf({
+          ...SOUND,
+          [LIBRARY]: libraryFile(entry('review: ["add"]')),
+          // Reviewing add is suggested from order; from add itself, nothing.
+          ...templatesOf("add", templatesFile(template(NAMES_SAME))),
+          ...templatesOf("order", templatesFile(template(NAMES_SAME))),
+        }),
+      ).toEqual([]);
+    });
+
+    it("refuses an unreviewed entry in a published unit, but not in a draft", async () => {
+      const unreviewed = {
+        ...SOUND,
+        [LIBRARY]: libraryFile(entry("reviewed: false")),
+        ...templatesOf("add", templatesFile(template(NAMES_SAME))),
+      };
+      expect(await problemsOf(unreviewed)).toEqual([
+        {
+          file: `${UNIT}/skills/add/templates.ts`,
+          message:
+            'the template "next": the unit is published, so the misconception "same" must be reviewed in misconceptions.ts (reviewed: true)',
+        },
+      ]);
+      expect(
+        await problemsOf({
+          ...unreviewed,
+          [`${UNIT}/unit.ts`]: unitFile(
+            `title: "وحدة", published: false, ${SKILLS}`,
+          ),
+        }),
+      ).toEqual([]);
+    });
+
+    it("reports its own problems, without blaming the templates that name it", async () => {
+      expect(
+        await problemsOf({
+          ...SOUND,
+          [LIBRARY]: libraryFile(entry(), entry()),
+          ...templatesOf("add", templatesFile(template(NAMES_SAME))),
+        }),
+      ).toEqual([
+        {
+          file: LIBRARY,
+          message: '1.id: the misconception "same" is defined twice',
+        },
+      ]);
+    });
   });
 
   describe("refuses templates", () => {
@@ -352,15 +440,41 @@ describe("buildContent", () => {
         templatesProblem("add", 'the template "next" is defined twice'),
       ],
       [
-        "a review of a skill that isn't a prerequisite",
-        templatesOf(
+        "a misconception the subject has no library for",
+        templatesOf("add", templatesFile(template(NAMES_SAME))),
+        templatesProblem(
           "add",
-          templatesFile(
-            template(
-              `misconceptions: [{ id: "same", answerOf: ({ a }) => a, message: "أضف واحدًا.", review: "order" }]`,
-            ),
-          ),
+          'the template "next": the misconception "same" isn\'t in the subject\'s misconceptions.ts',
         ),
+      ],
+      [
+        "a misconception that isn't in the library",
+        {
+          [LIBRARY]: libraryFile(entry('id: "other"')),
+          ...templatesOf("add", templatesFile(template(NAMES_SAME))),
+        },
+        templatesProblem(
+          "add",
+          'the template "next": the misconception "same" isn\'t in the subject\'s misconceptions.ts',
+        ),
+      ],
+      [
+        "a retired misconception",
+        {
+          [LIBRARY]: libraryFile(entry("retired: true")),
+          ...templatesOf("add", templatesFile(template(NAMES_SAME))),
+        },
+        templatesProblem(
+          "add",
+          'the template "next": the misconception "same" is retired in misconceptions.ts, so no template may use it',
+        ),
+      ],
+      [
+        "a review of a skill that isn't a prerequisite",
+        {
+          [LIBRARY]: libraryFile(entry('review: ["order"]')),
+          ...templatesOf("add", templatesFile(template(NAMES_SAME))),
+        },
         templatesProblem(
           "add",
           'the template "next": the misconception "same" suggests reviewing "order", which isn\'t a prerequisite of "add" in unit.ts',
@@ -421,7 +535,27 @@ describe("buildContent", () => {
         {
           file: "sample/math/grade-13",
           message:
-            "a subject's folder holds its subject.ts and grade folders named grade-1 to grade-12",
+            "a subject's folder holds its subject.ts, its misconceptions.ts and grade folders named grade-1 to grade-12",
+        },
+      ],
+      [
+        "a skill ID that another unit of the subject uses",
+        {
+          "sample/math/grade-6/grade.ts": unitFile('units: ["basics"]'),
+          "sample/math/grade-6/basics/unit.ts": unitFile(
+            `title: "أساسيات", published: true, skills: [
+              { id: "add", title: "الجمع", kind: "core" },
+            ]`,
+          ),
+          "sample/math/grade-6/basics/skills/add/lesson.md": lesson(),
+          "sample/math/grade-6/basics/skills/add/templates.ts":
+            templatesFile(template()),
+          "sample/math/grade-6/basics/skills/add/templates.test.ts": "",
+        },
+        {
+          file: `${UNIT}/unit.ts`,
+          message:
+            'the skill "add" is also in grade-6/basics: a skill\'s ID is unique within its subject',
         },
       ],
       [
@@ -624,6 +758,7 @@ describe("writeContent", () => {
       result.bundles[0],
     );
     expect(await read("units.json")).toEqual(result.bundles);
+    expect(await read("misconceptions.json")).toEqual(result.misconceptions);
     expect(await readFile(join(out, "templates.ts"), "utf8")).toBe(
       templateIndex(result.templateFiles, out),
     );

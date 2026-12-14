@@ -12,7 +12,7 @@ export const multiplyTwo = {
   question: "ما ناتج `{a} × {b}`؟",
   misconceptions: [
     {
-      id: "added",
+      id: "added-instead",
       answerOf: ({ a, b }) => a + b,
       message: "يبدو أنك جمعت العددين. الضرب جمعٌ متكرر، وليس جمعًا مرة واحدة.",
     },
