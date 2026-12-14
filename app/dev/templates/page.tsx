@@ -1,3 +1,4 @@
+import misconceptionsJson from "@content/misconceptions.json";
 import { skillTemplates } from "@content/templates";
 import unitsJson from "@content/units.json";
 import type { Metadata } from "next";
@@ -13,6 +14,12 @@ import {
   unitBundleSchema,
 } from "@/domain/content";
 import type { ItemTemplate } from "@/domain/item";
+import {
+  findEntry,
+  type MisconceptionLibrary,
+  misconceptionLibrariesSchema,
+  reviewSkills,
+} from "@/domain/misconception-library";
 import { ar } from "@/messages/ar";
 import { LessonBlocks, LessonLine } from "@/ui/lesson-content";
 import { Loading } from "@/ui/loading";
@@ -20,12 +27,14 @@ import { MathText } from "@/ui/math-text";
 import { NumberText } from "@/ui/number-text";
 
 import {
+  entryLine,
   type Example,
   example,
   exampleSeeds,
   firstSeed,
   nextFirstSeed,
   type ShownAnswer,
+  skillTitle,
 } from "./review";
 
 export const metadata: Metadata = { title: ar.dev.templates.title };
@@ -34,13 +43,19 @@ const text = ar.dev.templates;
 
 const units = z.array(unitBundleSchema).parse(unitsJson);
 
+const libraries = misconceptionLibrariesSchema.parse(misconceptionsJson);
+
+/** What the page shows beside a misconception: its library entry's. */
+type ShownEntry = { title: Line; review: string[] };
+
 type SearchParams = PageProps<"/dev/templates">["searchParams"];
 
 // The template review page (ADR 007): every built skill's lesson and item
 // templates, with a few items of each and all their texts, drawn as a student
-// sees them. Only `pnpm dev` serves it; every production build, previews
-// included, answers 404. Editing a templates.ts shows here at once, since the
-// page imports the content's own files.
+// sees them, then each subject's misconception library. Only `pnpm dev`
+// serves it; every production build, previews included, answers 404. Editing
+// a templates.ts shows here at once, since the page imports the content's own
+// files.
 export default function TemplatesPage({
   searchParams,
 }: PageProps<"/dev/templates">) {
@@ -75,16 +90,21 @@ async function Review({ searchParams }: { searchParams: SearchParams }) {
       {units.map((unit) => (
         <UnitReview key={unitKey(unit)} unit={unit} seeds={seeds} />
       ))}
+      {libraries.map((library) => (
+        <LibraryReview key={libraryName(library)} library={library} />
+      ))}
     </>
   );
 }
+
+const libraryName = (library: MisconceptionLibrary) =>
+  `${library.curriculum}/${library.subject}`;
 
 const unitKey = (unit: UnitBundle) =>
   `${unit.curriculum}/${unit.subject}/${unit.grade}/${unit.unit}`;
 
 function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
-  const titleOf = (skill: string) =>
-    unit.skills.find(({ id }) => id === skill)?.title ?? skill;
+  const titleOf = (skill: string) => skillTitle(units, unit, skill);
   return (
     <section className="flex flex-col gap-4">
       <h2 className="flex items-center gap-2 text-xl font-bold">
@@ -99,6 +119,15 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
               entry.unit === unit.unit &&
               entry.skill === skill.id,
           )?.templates ?? [];
+        const entryOf = (id: string): ShownEntry | undefined => {
+          const entry = findEntry(libraries, unit, id);
+          return (
+            entry && {
+              title: entryLine(entry.title),
+              review: reviewSkills(entry, skill.id).map(titleOf),
+            }
+          );
+        };
         return (
           <section
             key={skill.id}
@@ -133,7 +162,7 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
                 key={template.id}
                 template={template}
                 seeds={seeds}
-                titleOf={titleOf}
+                entryOf={entryOf}
               />
             ))}
           </section>
@@ -146,11 +175,11 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
 function TemplateReview({
   template,
   seeds,
-  titleOf,
+  entryOf,
 }: {
   template: ItemTemplate;
   seeds: number[];
-  titleOf: (skill: string) => string;
+  entryOf: (id: string) => ShownEntry | undefined;
 }) {
   return (
     <article className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
@@ -167,7 +196,7 @@ function TemplateReview({
         <ExampleReview
           key={seed}
           example={example(template, seed)}
-          titleOf={titleOf}
+          entryOf={entryOf}
         />
       ))}
     </article>
@@ -176,10 +205,10 @@ function TemplateReview({
 
 function ExampleReview({
   example,
-  titleOf,
+  entryOf,
 }: {
   example: Example;
-  titleOf: (skill: string) => string;
+  entryOf: (id: string) => ShownEntry | undefined;
 }) {
   return (
     <div className="flex flex-col gap-2 border-t pt-3 leading-loose">
@@ -214,23 +243,32 @@ function ExampleReview({
           {example.misconceptions.length > 0 && (
             <Part title={text.misconceptions}>
               <ul className="flex list-disc flex-col gap-1 ps-6">
-                {example.misconceptions.map((m) => (
-                  <li key={m.id}>
-                    <bdi dir="ltr">
-                      <code>{m.id}</code>
-                    </bdi>
-                    <br />
-                    {text.wrongAnswer} <AnswerText answer={m.answer} />
-                    <br />
-                    <LessonLine line={m.message} />
-                    {m.review && (
-                      <>
-                        <br />
-                        {text.suggestsReview} {titleOf(m.review)}
-                      </>
-                    )}
-                  </li>
-                ))}
+                {example.misconceptions.map((m) => {
+                  const entry = entryOf(m.id);
+                  return (
+                    <li key={m.id}>
+                      <bdi dir="ltr">
+                        <code>{m.id}</code>
+                      </bdi>
+                      {entry && (
+                        <strong className="ms-2">
+                          <LessonLine line={entry.title} />
+                        </strong>
+                      )}
+                      <br />
+                      {text.wrongAnswer} <AnswerText answer={m.answer} />
+                      <br />
+                      <LessonLine line={m.message} />
+                      {entry && entry.review.length > 0 && (
+                        <>
+                          <br />
+                          {text.suggestsReview}{" "}
+                          {entry.review.join(ar.common.separator)}
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </Part>
           )}
@@ -250,6 +288,50 @@ function ExampleReview({
         </p>
       )}
     </div>
+  );
+}
+
+/** Every entry of a subject's misconception library, with all its texts. */
+function LibraryReview({ library }: { library: MisconceptionLibrary }) {
+  return (
+    <section className="flex flex-col gap-4">
+      <h2 className="flex flex-wrap items-center gap-2 text-xl font-bold">
+        {text.library}
+        <bdi dir="ltr">
+          <code className="text-base">{libraryName(library)}</code>
+        </bdi>
+      </h2>
+      {library.entries.map((entry) => (
+        <article
+          key={entry.id}
+          className="flex flex-col gap-2 rounded-xl border p-4 leading-loose"
+        >
+          <h3 className="flex flex-wrap items-center gap-2 font-bold">
+            <bdi dir="ltr">
+              <code>{entry.id}</code>
+            </bdi>
+            <Tag>{entry.reviewed ? text.reviewed : text.notReviewed}</Tag>
+            <Tag>{text.source[entry.source]}</Tag>
+            {entry.retired && <Tag>{text.retired}</Tag>}
+          </h3>
+          <p className="font-bold">
+            <LessonLine line={entryLine(entry.title)} />
+          </p>
+          <p>
+            <strong className="me-1">{text.belief}</strong>
+            <LessonLine line={entryLine(entry.belief)} />
+          </p>
+          {entry.review.length > 0 && (
+            <p>
+              {text.suggestsReview}{" "}
+              {entry.review
+                .map((skill) => skillTitle(units, library, skill))
+                .join(ar.common.separator)}
+            </p>
+          )}
+        </article>
+      ))}
+    </section>
   );
 }
 

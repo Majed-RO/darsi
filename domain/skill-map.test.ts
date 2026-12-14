@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   dependsOn,
   recommendedNextSkill,
+  repeatedSkills,
   type SkillNode,
   skillMapProblems,
 } from "./skill-map";
@@ -179,6 +180,49 @@ describe("skillMapProblems", () => {
           true,
         );
       }),
+    );
+  });
+});
+
+describe("repeatedSkills", () => {
+  const unit = (name: string, ...ids: string[]) => ({
+    name,
+    skills: ids.map((id) => skill(id)),
+  });
+
+  it("finds nothing when each unit of a subject has its own skills", () => {
+    expect(
+      repeatedSkills([
+        unit("grade-6/whole-numbers", "compare-whole"),
+        unit("grade-7/integers", "number-line", "compare-integers"),
+      ]),
+    ).toEqual([]);
+  });
+
+  it("finds a skill ID used again in another unit, in any grade", () => {
+    expect(
+      repeatedSkills([
+        unit("grade-6/whole-numbers", "compare"),
+        unit("grade-7/integers", "number-line", "compare"),
+        unit("grade-7/fractions", "compare"),
+      ]),
+    ).toEqual([
+      {
+        skill: "compare",
+        unit: "grade-7/integers",
+        first: "grade-6/whole-numbers",
+      },
+      {
+        skill: "compare",
+        unit: "grade-7/fractions",
+        first: "grade-6/whole-numbers",
+      },
+    ]);
+  });
+
+  it("leaves a skill listed twice in one unit to that unit's map", () => {
+    expect(repeatedSkills([unit("grade-7/integers", "add", "add")])).toEqual(
+      [],
     );
   });
 });

@@ -6,6 +6,7 @@
 //
 //   LICENSE.md                                   the content's license
 //   <curriculum>/<subject>/subject.ts
+//   <curriculum>/<subject>/misconceptions.ts       its misconception library
 //   <curriculum>/<subject>/grade-<n>/grade.ts      its units, in teaching order
 //   <curriculum>/<subject>/grade-<n>/<unit>/unit.ts
 //   …/<unit>/skills/<skill>/lesson.md
@@ -52,9 +53,17 @@ import {
   templatesFileSchema,
 } from "../../domain/item.ts";
 import {
+  type MisconceptionEntry,
+  type MisconceptionLibrary,
+  misconceptionsFileSchema,
+  reviewSkills,
+} from "../../domain/misconception-library.ts";
+import {
   dependsOn,
+  repeatedSkills,
   type SkillMapProblem,
   skillMapProblems,
+  type SkillNode,
 } from "../../domain/skill-map.ts";
 import { compileLesson } from "./lesson.ts";
 import { type ContentFile, contentVersion } from "./version.ts";
@@ -83,6 +92,20 @@ export type BuiltContent = {
   catalog: Catalog;
   bundles: UnitBundle[];
   templateFiles: TemplateFile[];
+  /** Each subject's misconception library, for the subjects that have one. */
+  misconceptions: MisconceptionLibrary[];
+};
+
+/** What a subject's units are checked against, and add to. */
+type SubjectContext = {
+  /**
+   * Its misconception library: empty without `misconceptions.ts`, undefined
+   * when the file has a problem (reported), so templates aren't checked
+   * against it.
+   */
+  library: readonly MisconceptionEntry[] | undefined;
+  /** Its units' skills, for the check that each skill ID is used once. */
+  units: { name: string; file: string; skills: readonly SkillNode[] }[];
 };
 
 export type BuildResult =
@@ -90,6 +113,7 @@ export type BuildResult =
 
 const LICENSE = "LICENSE.md";
 const SUBJECT_FILE = "subject.ts";
+const MISCONCEPTIONS_FILE = "misconceptions.ts";
 const GRADE_FILE = "grade.ts";
 const UNIT_FILE = "unit.ts";
 const LESSON_FILE = "lesson.md";
@@ -116,6 +140,7 @@ export async function buildContent(
   const catalog: Catalog = { subjects: [] };
   const bundles: UnitBundle[] = [];
   const templateFiles: TemplateFile[] = [];
+  const misconceptions: MisconceptionLibrary[] = [];
 
   const rootEntries = await entriesOf(root);
   if (!rootEntries.some((entry) => entry.isFile() && entry.name === LICENSE)) {
@@ -146,39 +171,73 @@ export async function buildContent(
     path: string,
   ): Promise<void> {
     const entries = await entriesOf(path);
+    const has = (name: string) =>
+      entries.some((entry) => entry.isFile() && entry.name === name);
     const file = join(path, SUBJECT_FILE);
     let title: string | undefined;
-    if (entries.some((e) => e.isFile() && e.name === SUBJECT_FILE)) {
+    if (has(SUBJECT_FILE)) {
       title = (await loadData(file, subjectFileSchema, report))?.title;
     } else {
       report(file, `a subject's folder needs its ${SUBJECT_FILE}`);
     }
 
+    // The library is optional: without it, no template may name a
+    // misconception, which the templates' check reports.
+    const context: SubjectContext = { library: [], units: [] };
+    if (has(MISCONCEPTIONS_FILE)) {
+      const library = await loadData(
+        join(path, MISCONCEPTIONS_FILE),
+        misconceptionsFileSchema,
+        report,
+      );
+      if (library) {
+        misconceptions.push({ curriculum, subject, entries: library });
+      }
+      context.library = library;
+    }
+
     for (const entry of entries) {
       const entryPath = join(path, entry.name);
-      if (entry.isFile() && entry.name === SUBJECT_FILE) continue;
+      if (
+        entry.isFile() &&
+        [SUBJECT_FILE, MISCONCEPTIONS_FILE].includes(entry.name)
+      ) {
+        continue;
+      }
       const grade = entry.isDirectory()
         ? gradeFromFolder(entry.name)
         : undefined;
       if (grade === undefined) {
         report(
           entryPath,
-          `a subject's folder holds its ${SUBJECT_FILE} and grade folders named grade-1 to grade-12`,
+          `a subject's folder holds its ${SUBJECT_FILE}, its ${MISCONCEPTIONS_FILE} and grade folders named grade-1 to grade-12`,
         );
         continue;
       }
-      const units = await buildGrade(curriculum, subject, grade, entryPath);
+      const place = { curriculum, subject, grade };
+      const units = await buildGrade(place, entryPath, context);
       if (title !== undefined) {
-        catalog.subjects.push({ curriculum, subject, grade, title, units });
+        catalog.subjects.push({ ...place, title, units });
       }
+    }
+
+    for (const { skill, unit, first } of repeatedSkills(context.units)) {
+      const { file } = context.units.find(({ name }) => name === unit) ?? {};
+      report(
+        file ?? path,
+        `the skill "${skill}" is also in ${first}: a skill's ID is unique within its subject`,
+      );
     }
   }
 
   async function buildGrade(
-    curriculum: string,
-    subject: string,
-    grade: number,
+    {
+      curriculum,
+      subject,
+      grade,
+    }: Pick<UnitBundle, "curriculum" | "subject" | "grade">,
     path: string,
+    context: SubjectContext,
   ): Promise<Catalog["subjects"][number]["units"]> {
     const entries = await entriesOf(path);
     const gradeFile = join(path, GRADE_FILE);
@@ -238,7 +297,7 @@ export async function buildContent(
     const units: Catalog["subjects"][number]["units"] = [];
     for (const unit of sequence) {
       const place = { curriculum, subject, grade, unit };
-      const built = await buildUnit(place, join(path, unit));
+      const built = await buildUnit(place, join(path, unit), context);
       if (!built) continue;
       const { bundle } = built;
       if (bundle.published || options.includeDrafts) {
@@ -257,6 +316,7 @@ export async function buildContent(
   async function buildUnit(
     place: Pick<UnitBundle, "curriculum" | "subject" | "grade" | "unit">,
     path: string,
+    context: SubjectContext,
   ): Promise<
     { bundle: UnitBundle; templateFiles: TemplateFile[] } | undefined
   > {
@@ -296,6 +356,11 @@ export async function buildContent(
       return entry.name;
     });
     if (!unit) return undefined;
+    context.units.push({
+      name: `grade-${place.grade}/${place.unit}`,
+      file: unitFile,
+      skills: unit.skills,
+    });
 
     for (const problem of skillMapProblems(unit.skills)) {
       report(unitFile, describeSkillMapProblem(problem));
@@ -318,7 +383,12 @@ export async function buildContent(
         unit,
         assets,
       );
-      const templates = await checkTemplates(skillPath, skill.id, unit);
+      const templates = await checkTemplates(
+        skillPath,
+        skill.id,
+        unit,
+        context.library,
+      );
       if (lesson) skills.push({ ...skill, lesson });
       if (templates)
         templateFiles.push({ ...place, skill: skill.id, path: templates });
@@ -376,6 +446,7 @@ export async function buildContent(
     skillPath: string,
     skill: string,
     unit: UnitData,
+    library: SubjectContext["library"],
   ): Promise<string | undefined> {
     const entries = await entriesOf(skillPath, { optional: true });
     // A missing skill folder is reported once, for its lesson.
@@ -411,11 +482,32 @@ export async function buildContent(
           "the unit is published, so every template must be reviewed (reviewed: true)",
         );
       }
-      for (const { id, review } of template.misconceptions) {
-        if (review !== undefined && !dependsOn(unit.skills, skill, review)) {
+      for (const { id } of template.misconceptions) {
+        // A library that didn't load is reported; its uses can't be checked.
+        if (!library) break;
+        const entry = library.find((e) => e.id === id);
+        if (!entry) {
           named(
-            `the misconception "${id}" suggests reviewing "${review}", which isn't a prerequisite of "${skill}" in ${UNIT_FILE}`,
+            `the misconception "${id}" isn't in the subject's ${MISCONCEPTIONS_FILE}`,
           );
+          continue;
+        }
+        if (entry.retired) {
+          named(
+            `the misconception "${id}" is retired in ${MISCONCEPTIONS_FILE}, so no template may use it`,
+          );
+        }
+        if (unit.published && !entry.reviewed) {
+          named(
+            `the unit is published, so the misconception "${id}" must be reviewed in ${MISCONCEPTIONS_FILE} (reviewed: true)`,
+          );
+        }
+        for (const review of reviewSkills(entry, skill)) {
+          if (!dependsOn(unit.skills, skill, review)) {
+            named(
+              `the misconception "${id}" suggests reviewing "${review}", which isn't a prerequisite of "${skill}" in ${UNIT_FILE}`,
+            );
+          }
         }
       }
       for (let seed = 0; seed < BUILD_SEEDS; seed++) {
@@ -452,14 +544,15 @@ export async function buildContent(
       compare(a.subject, b.subject) ||
       a.grade - b.grade,
   );
-  return { ok: true, catalog, bundles, templateFiles };
+  return { ok: true, catalog, bundles, templateFiles, misconceptions };
 }
 
 /**
  * Writes the build's output: `catalog.json`, each unit's bundle at
  * `units/<curriculum>/<subject>/grade-<n>/<unit>.json`, and every bundle in
- * `units.json`, and `templates.ts`, the index of every built skill's templates.
- * The folder is written
+ * `units.json`, the subjects' misconception libraries in
+ * `misconceptions.json`, and `templates.ts`, the index of every built skill's
+ * templates. The folder is written
  * beside the old one, then swapped in, so a reader never sees half of it.
  * Each run works in its own folder beside it, so two builds running at once
  * (say `pnpm test` and `pnpm test:int`) never remove each other's files; the
@@ -488,6 +581,10 @@ async function writeOutput(
   await writeFile(join(next, "catalog.json"), JSON.stringify(built.catalog));
   // Every unit in one file, which the practice page passes to the phone.
   await writeFile(join(next, "units.json"), JSON.stringify(built.bundles));
+  await writeFile(
+    join(next, "misconceptions.json"),
+    JSON.stringify(built.misconceptions),
+  );
   await writeFile(
     join(next, "templates.ts"),
     templateIndex(built.templateFiles, out),

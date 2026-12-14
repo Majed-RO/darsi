@@ -1,15 +1,17 @@
 import { describe, expect, it } from "vitest";
 
-import type { Line } from "@/domain/content";
+import type { Line, UnitBundle } from "@/domain/content";
 import type { ItemTemplate } from "@/domain/item";
 import { MAX_SEED } from "@/domain/rng";
 
 import {
+  entryLine,
   EXAMPLES,
   example,
   exampleSeeds,
   firstSeed,
   nextFirstSeed,
+  skillTitle,
 } from "./review";
 
 const base = {
@@ -31,7 +33,6 @@ const numberTemplate = {
   misconceptions: [
     {
       id: "multiplied",
-      review: "multiply",
       answerOf: ({ a, b }) => a * b,
       message: "ضربت `{a}` في `{b}`.",
     },
@@ -69,11 +70,7 @@ describe("example", () => {
       seed: 7,
       answer: { kind: "number", value: a + b },
       misconceptions: [
-        {
-          id: "multiplied",
-          review: "multiply",
-          answer: { kind: "number", value: a * b },
-        },
+        { id: "multiplied", answer: { kind: "number", value: a * b } },
       ],
     });
     expect(shown.options).toBeUndefined();
@@ -120,6 +117,33 @@ describe("example", () => {
     const shown = example(broken, 0);
     expect(shown).toMatchObject({ seed: 0, ok: false });
     expect(!shown.ok && shown.problem).toContain("multiplied");
+  });
+});
+
+describe("misconception entries", () => {
+  it("turns an entry's text into a line, math included", () => {
+    expect(numbersIn(entryLine("يكتب `-3 + 5 = -8`."))).toEqual([-3, 5, -8]);
+  });
+
+  it("finds a skill's title in any built unit of the subject", () => {
+    const unit = (name: string, subject: string, skills: string[]) =>
+      ({
+        curriculum: "palestine",
+        subject,
+        grade: 7,
+        unit: name,
+        skills: skills.map((id) => ({ id, title: `title of ${id}` })),
+      }) as unknown as UnitBundle;
+    const units = [
+      unit("first", "math", ["add"]),
+      unit("second", "math", ["multiply"]),
+      unit("other", "science", ["measure"]),
+    ];
+    const math = { curriculum: "palestine", subject: "math" };
+
+    expect(skillTitle(units, math, "multiply")).toBe("title of multiply");
+    // Not another subject's skill: its ID stands instead.
+    expect(skillTitle(units, math, "measure")).toBe("measure");
   });
 });
 

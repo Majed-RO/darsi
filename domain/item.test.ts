@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   checkAnswer,
+  collidingMisconceptions,
   generateItem,
   type ItemTemplate,
   itemProblems,
@@ -42,7 +43,6 @@ const addThenMultiply = {
       id: "added-instead",
       answerOf: ({ a, b, c }) => a + b + c,
       message: "هل ضربت `{b} × {c}`؟",
-      review: "multiply",
     },
   ],
   hints: ["أي العمليتين نبدأ بها؟", "اضرب `{b} × {c}` أولًا."],
@@ -246,15 +246,22 @@ describe("checkAnswer", () => {
     });
   });
 
-  it("gives the skill a misconception suggests reviewing", () => {
+  it("matches each misconception by its own wrong answer", () => {
     expect(checkAnswer(addThenMultiply, numbers, 9)).toEqual({
       correct: false,
-      misconception: { id: "added-instead", review: "multiply" },
+      misconception: { id: "added-instead" },
     });
   });
 
   it("matches no misconception to another wrong answer", () => {
     expect(checkAnswer(addThenMultiply, numbers, 15)).toEqual({
+      correct: false,
+    });
+  });
+
+  it("attributes an answer two misconceptions give to neither", () => {
+    // 1 + 1 × 2 is 3, and both (1 + 1) × 2 and 1 + 1 + 2 give 4.
+    expect(checkAnswer(addThenMultiply, { a: 1, b: 1, c: 2 }, 4)).toEqual({
       correct: false,
     });
   });
@@ -280,6 +287,33 @@ describe("checkAnswer", () => {
       correct: false,
       misconception: { id: "left-to-right" },
     });
+  });
+});
+
+describe("collidingMisconceptions", () => {
+  it("groups the misconceptions that give the same answer on an item", () => {
+    expect(
+      collidingMisconceptions(addThenMultiply, { a: 1, b: 1, c: 2 }),
+    ).toEqual([["left-to-right", "added-instead"]]);
+  });
+
+  it("finds none when each gives its own answer, or there's only one", () => {
+    expect(
+      collidingMisconceptions(addThenMultiply, { a: 2, b: 3, c: 4 }),
+    ).toEqual([]);
+    expect(collidingMisconceptions(smallest, { a: -3, b: 0, c: 5 })).toEqual(
+      [],
+    );
+  });
+
+  it("tells answers of different types apart", () => {
+    const mixed = changed({
+      misconceptions: [
+        { id: "one", answerOf: () => 1, message: "." },
+        { id: "other", answerOf: () => "1", message: "." },
+      ],
+    });
+    expect(collidingMisconceptions(mixed, { a: 2, b: 3, c: 4 })).toEqual([]);
   });
 });
 
@@ -486,14 +520,24 @@ describe("itemTemplateSchema", () => {
     ).not.toEqual([]);
   });
 
-  it("refuses a misconception defined twice", () => {
+  it("refuses a misconception named twice", () => {
     const twice = [
       addThenMultiply.misconceptions[0],
       addThenMultiply.misconceptions[0],
     ];
     expect(issues({ ...addThenMultiply, misconceptions: twice })).toEqual([
-      'the misconception "left-to-right" is defined twice',
+      'the misconception "left-to-right" is named twice: a template names each entry once',
     ]);
+  });
+
+  it("refuses a skill to review on a misconception: it's the library entry's", () => {
+    const [first] = addThenMultiply.misconceptions;
+    expect(
+      issues({
+        ...addThenMultiply,
+        misconceptions: [{ ...first, review: "multiply" }],
+      }),
+    ).toEqual([expect.stringMatching(/review/)]);
   });
 
   it("refuses a file without templates", () => {

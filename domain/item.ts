@@ -59,14 +59,16 @@ export const ANSWER_PLACEHOLDER = "answer";
 
 /** A wrong answer students are known to give, and what to tell them. */
 export interface Misconception<Name extends string, A> {
-  /** Unique in its template, in the same form as a skill's ID. */
+  /**
+   * The entry of the subject's misconception library (`misconceptions.ts`)
+   * this wrong answer shows, which says what to review. A template names an
+   * entry once.
+   */
   id: string;
   /** The wrong answer this misconception gives for the item's numbers. */
   answerOf(numbers: Numbers<Name>): A;
   /** What the student is told, as a text with placeholders. */
   message: string;
-  /** A prerequisite of the skill to suggest reviewing when it repeats. */
-  review?: string;
 }
 
 interface TemplateBase<Name extends string> {
@@ -239,11 +241,16 @@ export function itemText(
 
 export type Checked = {
   correct: boolean;
-  /** The misconception a wrong answer matches, if any. */
-  misconception?: { id: string; review?: string };
+  /** The misconception a wrong answer shows, when exactly one gives it. */
+  misconception?: { id: string };
 };
 
-/** Whether an answer to an item is right, and which misconception it shows. */
+/**
+ * Whether an answer to an item is right, and which misconception it shows.
+ * A wrong answer that two or more misconceptions give is attributed to none:
+ * nothing tells which belief the student holds, and the wrong one would
+ * suggest reviewing the wrong skill.
+ */
 export function checkAnswer(
   template: ItemTemplate,
   numbers: Numbers,
@@ -253,15 +260,30 @@ export function checkAnswer(
   if (given === expected) return { correct: true };
   const misconceptions: readonly Misconception<string, Answer>[] =
     template.misconceptions;
-  const match = misconceptions.find((m) => m.answerOf(numbers) === given);
-  if (!match) return { correct: false };
-  return {
-    correct: false,
-    misconception: {
-      id: match.id,
-      ...(match.review && { review: match.review }),
-    },
-  };
+  const [match, ...others] = misconceptions.filter(
+    (m) => m.answerOf(numbers) === given,
+  );
+  if (!match || others.length > 0) return { correct: false };
+  return { correct: false, misconception: { id: match.id } };
+}
+
+/**
+ * The misconceptions that give the same wrong answer as another on an
+ * item, in groups: on that item, an answer any of them gives is attributed
+ * to none. The template tests report how often this happens.
+ */
+export function collidingMisconceptions(
+  template: ItemTemplate,
+  numbers: Numbers,
+): string[][] {
+  const byAnswer = new Map<string, string[]>();
+  const misconceptions: readonly Misconception<string, Answer>[] =
+    template.misconceptions;
+  for (const m of misconceptions) {
+    const key = JSON.stringify(m.answerOf(numbers));
+    byAnswer.set(key, [...(byAnswer.get(key) ?? []), m.id]);
+  }
+  return [...byAnswer.values()].filter((ids) => ids.length > 1);
 }
 
 // ---------------------------------------------------------------------------
@@ -424,7 +446,6 @@ export const itemTemplateSchema = z
         id: idSchema,
         answerOf: fn,
         message: hidingTextSchema,
-        review: idSchema.optional(),
       }),
     ),
     hints: z.tuple([hidingTextSchema, hidingTextSchema]),
@@ -451,7 +472,7 @@ export const itemTemplateSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["misconceptions", i, "id"],
-          message: `the misconception "${id}" is defined twice`,
+          message: `the misconception "${id}" is named twice: a template names each entry once`,
         });
       }
     }

@@ -25,7 +25,6 @@ export const addThenMultiply = {
       id: "added-instead",
       answerOf: ({ a, b, c }) => a + b + c,
       message: "يبدو أنك جمعت `{b}` و`{c}` بدل أن تضربهما.",
-      review: "multiply",
     },
   ],
   hints: [

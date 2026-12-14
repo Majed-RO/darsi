@@ -367,6 +367,13 @@ export const ar = {
       misconceptions: "أخطاء متوقعة",
       wrongAnswer: "الإجابة:",
       suggestsReview: "مراجعة مقترحة:",
+      library: "مكتبة الأخطاء الشائعة",
+      belief: "الفكرة الخاطئة:",
+      source: {
+        teaching: "من الخبرة التعليمية",
+        observed: "لوحظ في درسي",
+      },
+      retired: "لم يعد يُستخدم",
       hints: "التلميحات",
       solution: "الحل",
       true: "صح",
