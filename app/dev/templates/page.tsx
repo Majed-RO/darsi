@@ -157,6 +157,16 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
                 </Part>
               </div>
             </details>
+            {skill.anotherWay && (
+              <details>
+                <summary className="cursor-pointer font-medium">
+                  {text.anotherWay}
+                </summary>
+                <div className="mt-2 flex flex-col gap-3 leading-loose">
+                  <LessonBlocks blocks={skill.anotherWay} />
+                </div>
+              </details>
+            )}
             {templates.map((template) => (
               <TemplateReview
                 key={template.id}

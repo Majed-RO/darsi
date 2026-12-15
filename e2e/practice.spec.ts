@@ -1,18 +1,22 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { toWesternDigits } from "@/domain/digits";
+import { ROUND_LENGTH } from "@/domain/practice-round";
 import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 import { syncLine, waitForOfflineCopy } from "./helpers/offline";
 import { addMath7, firstSignIn, newStudents } from "./helpers/students";
 
-// Journey 4's start: a student practises a skill in rounds of 5 questions,
-// answered on Darsi's keypad or with buttons, with a second try after a
-// wrong answer and the right answer after a second wrong one. Every answer is
-// saved on the phone, so the waiting count grows, offline too. The questions
-// are the sample's (content-sample/): the test reads each question's numbers
-// from the screen and works out the answer itself.
+// Journey 4: a student practises a skill in rounds of 5 questions, answered
+// on Darsi's keypad or with buttons, with a second try after a wrong answer
+// and the right answer after a second wrong one. A wrong answer shows its
+// misconception's message, hints come on request, a second wrong answer shows
+// the worked solution, and a repeated mistake suggests reviewing an earlier
+// skill. Every answer is saved on the phone, so the waiting count grows,
+// offline too. The questions are the sample's (content-sample/): the test
+// reads each question's numbers from the screen and works out the answer
+// itself.
 
 const text = ar.practice.round;
 const SKILL = "/practice#palestine/math/grade-7/order-of-operations";
@@ -202,6 +206,157 @@ test("a student practises a round, with a second try, and the answers wait on th
   await context.setOffline(false);
 });
 
+/** A number in Arabic-Indic digits, as the screen draws it. */
+function arabic(value: number): string {
+  return String(value).replace(/[0-9]/g, toArabicIndic);
+}
+
+const WITHOUT_BRACKETS = `${SKILL}/without-brackets`;
+
+test("a wrong answer shows its misconception, hints come on request, and two wrong answers show the worked solution", async ({
+  page,
+}) => {
+  test.slow();
+  await signedInStudent(page, "سلمى");
+  await page.goto(`${WITHOUT_BRACKETS}/practice`);
+  await expect(page.getByText(`${text.question}١${text.of}٥`)).toBeVisible();
+  const [a, b, c] = await questionNumbers(page);
+
+  // Two hints, one at a time, each taking the focus; then no more.
+  await page.getByRole("button", { name: text.hint.ask }).click();
+  const hint = (number: number) =>
+    page
+      .getByRole("listitem")
+      .filter({ hasText: `${text.hint.label}${arabic(number)}` });
+  await expect(hint(1)).toContainText("أي العمليتين نبدأ بها");
+  await expect(hint(1)).toBeFocused();
+  await page.getByRole("button", { name: text.hint.another }).click();
+  await expect(hint(2)).toContainText("ابدأ بالضرب");
+  await expect(hint(2)).toBeFocused();
+  await expect(
+    page.getByRole("button", { name: text.hint.another }),
+  ).toHaveCount(0);
+  await expectNoSeriousA11yProblems(page);
+
+  // Adding b and c instead of multiplying them, except where that gives the
+  // right answer (b = c = 2): then adding first, the other misconception.
+  const right = a! + b! * c!;
+  const addedInstead = a! + b! + c! !== right;
+  const mistake = addedInstead ? a! + b! + c! : (a! + b!) * c!;
+  const message = addedInstead
+    ? "بدل أن تضربهما"
+    : "يبدو أنك جمعت أولًا. في هذه العبارة نبدأ بالضرب، ثم نجمع.";
+  await answerNumber(page, mistake);
+  await expect(shown(page)).toContainText(message);
+  await expect(shown(page)).toContainText(text.tryAgain[0]!);
+
+  // The same mistake again: its message, the right answer and the worked
+  // solution, step by step, ending with the right answer.
+  await answerNumber(page, mistake);
+  await expect(shown(page)).toContainText(message);
+  await expect(shown(page)).toContainText(`${text.wrong}${arabic(right)}`);
+  const solution = page.getByRole("region", { name: text.solution });
+  await expect(solution.getByRole("listitem")).toHaveCount(2);
+  await expect(solution.getByRole("listitem").last()).toContainText(
+    arabic(right),
+  );
+
+  // At the easiest level, the skill's second explanation opens in place.
+  await page.getByText(text.anotherWay).click();
+  await expect(page.getByText("مجموعات متساوية")).toBeVisible();
+  await expectNoSeriousA11yProblems(page);
+
+  // Both tries were saved with the hints seen and the misconception shown.
+  const attempts = await savedAttempts(page);
+  expect(attempts.map((t) => [t.tryNumber, t.hintsBefore])).toEqual([
+    [1, 2],
+    [2, 2],
+  ]);
+  expect(attempts.map((t) => t.misconceptionId)).toEqual(
+    Array(2).fill(addedInstead ? "added-instead" : "left-to-right"),
+  );
+  expect(attempts[0]).toMatchObject({
+    skill: "without-brackets",
+    ambiguousMisconceptionIds: [],
+  });
+});
+
+test("the same misconception on two questions suggests reviewing an earlier skill", async ({
+  page,
+}) => {
+  test.slow();
+  await signedInStudent(page, "مريم");
+  await page.goto(`${WITHOUT_BRACKETS}/practice`);
+  const suggestion = page.getByText(
+    `${text.suggestReview.before}ضرب عددين صغيرين${text.suggestReview.after}`,
+  );
+
+  // Adding b and c instead of multiplying them, on two questions; each time
+  // right on the second try. Not on a question where adding gives the right
+  // answer (b = c = 2): that one is answered right at once.
+  let matched = 0;
+  for (let question = 1; matched < 2; question++) {
+    expect(question, "two questions to add b and c on").toBeLessThanOrEqual(
+      ROUND_LENGTH,
+    );
+    await expect(
+      page.getByText(`${text.question}${arabic(question)}${text.of}٥`),
+    ).toBeVisible();
+    const [a, b, c] = await questionNumbers(page);
+    if (b! + c! !== b! * c!) {
+      await answerNumber(page, a! + b! + c!);
+      await expect(shown(page)).toContainText("بدل أن تضربهما");
+      matched++;
+    }
+    await answerNumber(page, a! + b! * c!);
+    await expect(
+      page.getByRole("button", {
+        name: new RegExp(`^(${text.next}|${text.finish})$`),
+      }),
+    ).toBeVisible();
+    if (matched < 2) {
+      // Not before the mistake repeats.
+      await expect(suggestion).toHaveCount(0);
+      await page.getByRole("button", { name: text.next }).click();
+    }
+  }
+  await expect(suggestion).toBeVisible();
+  await expectNoSeriousA11yProblems(page);
+
+  // The suggestion opens the earlier skill's lesson, which leads back.
+  await page.getByRole("link", { name: text.suggestReview.go }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`${MULTIPLY}/review-for/without-brackets$`),
+  );
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "ضرب عددين صغيرين",
+  );
+  await expect(
+    page.getByRole("link", { name: "ترتيب العمليات دون أقواس" }),
+  ).toHaveAttribute(
+    "href",
+    "#palestine/math/grade-7/order-of-operations/without-brackets/practice",
+  );
+
+  // Its round is recorded as a suggested review.
+  await page.getByRole("link", { name: text.start }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`${MULTIPLY}/review-for/without-brackets/practice$`),
+  );
+  await multiply(page, true);
+  await expect(shown(page)).toHaveText(text.right.firstTry[0]!);
+  const attempts = await savedAttempts(page);
+  expect(attempts.at(-1)).toMatchObject({
+    kind: "suggested-review",
+    skill: "multiply",
+  });
+  expect(
+    attempts
+      .filter((t) => t.skill === "without-brackets")
+      .every((t) => t.kind === "practice"),
+  ).toBe(true);
+});
+
 test("a choice question is answered with its buttons", async ({ page }) => {
   test.slow();
   await signedInStudent(page, "هدى");
@@ -220,11 +375,13 @@ test("a choice question is answered with its buttons", async ({ page }) => {
     .filter({ hasNotText: new RegExp(`^${sum}$`) })
     .first();
 
-  // Choosing marks the button, and "check" sends it.
+  // Choosing marks the button, and "check" sends it. Each wrong option is a
+  // misconception's answer, so its message comes before "try again".
   await wrong.click();
   await expect(wrong).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: text.check }).click();
-  await expect(shown(page)).toHaveText(text.tryAgain[0]!);
+  await expect(shown(page).locator("p")).toHaveCount(2);
+  await expect(shown(page).locator("p").last()).toHaveText(text.tryAgain[0]!);
   await expect(right).toHaveAttribute("aria-pressed", "false");
   await right.click();
   await page.getByRole("button", { name: text.check }).click();

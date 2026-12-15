@@ -314,6 +314,31 @@ export const ar = {
         "لا بأس، حاول مرة أخرى.",
       ],
       wrong: "لا بأس، نتعلّم من الأخطاء. الإجابة الصحيحة هي:",
+      // Two hints, on request, one at a time: "تلميح ١".
+      hint: {
+        ask: "اطلب تلميحًا",
+        another: "تلميح آخر",
+        label: "تلميح",
+      },
+      // The worked solution, after a second wrong answer.
+      solution: "طريقة الحل:",
+      // A second explanation of the skill, after a question at the easiest
+      // level ends wrong; it opens in place.
+      anotherWay: "جرّب طريقة أخرى",
+      // When the same mistake repeats: a suggestion, never an order. The
+      // earlier skill's title goes between the two parts: "يبدو أن مراجعة
+      // «ضرب عددين صغيرين» ستساعدك."
+      suggestReview: {
+        before: "يبدو أن مراجعة «",
+        after: "» ستساعدك.",
+        go: "انتقل إلى المراجعة",
+      },
+      // The way back to the skill a suggested review came from: "العودة إلى
+      // «ترتيب العمليات دون أقواس»".
+      backTo: {
+        before: "العودة إلى «",
+        after: "»",
+      },
       next: "السؤال التالي",
       finish: "النتيجة",
       saveFailed: "تعذّر حفظ إجابتك على هذا الجهاز.",
@@ -356,6 +381,8 @@ export const ar = {
       seeds: "الأمثلة من البذرة",
       otherExamples: "أمثلة أخرى",
       lesson: "الدرس",
+      // The skill's second explanation (another-way.md).
+      anotherWay: "الشرح بطريقة أخرى",
       level: "المستوى",
       reviewed: "مُراجَع",
       notReviewed: "لم يُراجَع",

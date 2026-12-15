@@ -6,8 +6,22 @@ import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore, studentAnswers } from "@/client/store";
 import { type Answer, COMPARE_SIGNS, type CompareSign } from "@/domain/answer";
 import { type Attempt, attemptSchema } from "@/domain/attempt";
-import type { UnitBundle } from "@/domain/content";
+import type { Block, Line, UnitBundle } from "@/domain/content";
 import {
+  afterAnswer,
+  canAskHint,
+  misconceptionMessage,
+  NEW_QUESTION,
+  offersAnotherWay,
+  questionOutcome,
+  type QuestionState,
+  reviewSuggestion,
+  shownHints,
+  withHint,
+  workedSolution,
+} from "@/domain/feedback";
+import {
+  type Checked,
   checkAnswer,
   type Item,
   type ItemTemplate,
@@ -24,8 +38,8 @@ import {
   levelFromAttempts,
   type LevelState,
   type Outcome,
-  outcomeOf,
   ROUND_LENGTH,
+  type RoundKind,
   roundVerdict,
   type SkillPlace,
 } from "@/domain/practice-round";
@@ -39,7 +53,7 @@ import { inTurn } from "@/messages/in-turn";
 import { AnswerKeypad } from "@/ui/answer-keypad";
 import { BusyButton } from "@/ui/busy-button";
 import { Button } from "@/ui/button";
-import { LessonLine } from "@/ui/lesson-content";
+import { LessonBlocks, LessonLine } from "@/ui/lesson-content";
 import { Loading } from "@/ui/loading";
 import { MathText } from "@/ui/math-text";
 import { NumberText } from "@/ui/number-text";
@@ -52,8 +66,17 @@ import { BackLink, ScreenTitle } from "./screen-parts";
 // the student's queue, before the student sees whether it was right, so
 // nothing answered is lost if they leave. The level the round starts at is
 // worked out from the attempts already saved.
+//
+// Feedback follows domain/feedback.ts: the message of the misconception an
+// answer shows, two hints on request, the worked solution after a second
+// wrong answer, and, when a question ends, a suggested review of an earlier
+// skill or the skill's second explanation. A round started from a suggested
+// review is recorded as one, and leads back to the skill it was for.
 
 const text = ar.practice.round;
+
+/** A skill of the unit, and the address that opens it. */
+type SkillLink = { title: string; href: string };
 
 export function PracticeRoundScreen({
   subject,
@@ -61,6 +84,7 @@ export function PracticeRoundScreen({
   skill,
   templates,
   studentId,
+  reviewFor,
 }: {
   subject: PracticeSubject;
   unit: UnitBundle;
@@ -68,14 +92,32 @@ export function PracticeRoundScreen({
   /** The skill's item templates: at least one, as the build requires. */
   templates: readonly ItemTemplate[];
   studentId: string;
+  /** The skill of the unit that suggested reviewing this one, if any. */
+  reviewFor?: UnitBundle["skills"][number];
 }) {
   const [round, setRound] = useState(0);
+  const onSkill = { place: subject.place, unit: unit.unit };
   const lesson = hashOf({
     kind: "lesson",
-    place: subject.place,
-    unit: unit.unit,
+    ...onSkill,
     skill: skill.id,
+    ...(reviewFor && { reviewFor: reviewFor.id }),
   });
+  // A review of another skill of the unit, suggested from this one.
+  const reviewLink = (id: string): SkillLink | undefined => {
+    const review = unit.skills.find((s) => s.id === id);
+    return (
+      review && {
+        title: review.title,
+        href: hashOf({
+          kind: "lesson",
+          ...onSkill,
+          skill: id,
+          reviewFor: skill.id,
+        }),
+      }
+    );
+  };
   return (
     <>
       <BackLink href={lesson}>{skill.title}</BackLink>
@@ -84,11 +126,21 @@ export function PracticeRoundScreen({
         // Another round starts afresh, from the attempts saved so far.
         key={round}
         again={round > 0}
+        kind={reviewFor ? "suggested-review" : "practice"}
         skill={{ ...subject.place, unit: unit.unit, skill: skill.id }}
         contentVersion={unit.contentVersion}
         templates={templates}
+        anotherWay={skill.anotherWay}
+        library={subject.misconceptions}
+        reviewLink={reviewLink}
         studentId={studentId}
         lesson={lesson}
+        backTo={
+          reviewFor && {
+            title: reviewFor.title,
+            href: hashOf({ kind: "practice", ...onSkill, skill: reviewFor.id }),
+          }
+        }
         onAgain={() => setRound((r) => r + 1)}
       />
     </>
@@ -100,9 +152,9 @@ type Question = {
   item: Item;
   /** Shared by every try at the question, so its attempts are grouped. */
   key: string;
-  tryNumber: number;
-  /** What the student's last answer showed: a second try, or how it ended. */
-  shown?: "try-again" | Outcome;
+  state: QuestionState;
+  /** Earlier skills to review, suggested when the question ended. */
+  review?: SkillLink[];
 };
 
 type RoundState = {
@@ -111,24 +163,51 @@ type RoundState = {
   questions: Question[];
   outcomes: Outcome[];
   finished: boolean;
+  /**
+   * The student's attempts: those saved before the round, then the round's
+   * own, which a repeated misconception is looked for in.
+   */
+  attempts: Attempt[];
+  /** The misconceptions whose review the round has already suggested. */
+  suggested: string[];
+};
+
+/** What the round needs to know of the content, when a question ends. */
+type RoundContent = {
+  skill: SkillPlace;
+  top: Level;
+  library: PracticeSubject["misconceptions"];
+  reviewLink: (id: string) => SkillLink | undefined;
 };
 
 function Round({
   again,
+  kind,
   skill,
   contentVersion,
   templates,
+  anotherWay,
+  library,
+  reviewLink,
   studentId,
   lesson,
+  backTo,
   onAgain,
 }: {
   /** Not the screen's first round: the focus starts on its first question. */
   again: boolean;
+  kind: RoundKind;
   skill: SkillPlace;
   contentVersion: string;
   templates: readonly ItemTemplate[];
+  /** The skill's second explanation, if it has one. */
+  anotherWay?: Block[];
+  library: PracticeSubject["misconceptions"];
+  reviewLink: (id: string) => SkillLink | undefined;
   studentId: string;
   lesson: string;
+  /** The skill a suggested review leads back to. */
+  backTo?: SkillLink;
   onAgain: () => void;
 }) {
   const top = topLevel(templates);
@@ -147,21 +226,20 @@ function Round({
       randomSeed,
     ),
     key: crypto.randomUUID(),
-    tryNumber: 1,
+    state: NEW_QUESTION,
   });
 
   // The level the student reached in the skill, from the attempts saved.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      let level = levelFromAttempts([], skill, top);
+      let attempts: Attempt[] = [];
       try {
         const saved = await studentAnswers(await getStore(), studentId);
-        const attempts = saved.flatMap((record) => {
+        attempts = saved.flatMap((record) => {
           const parsed = attemptSchema.safeParse(record);
           return parsed.success ? [parsed.data] : [];
         });
-        level = levelFromAttempts(attempts, skill, top);
       } catch {
         // The phone's storage can't be read now: practice still works,
         // from level 1, and saving each answer tells the student if it
@@ -169,11 +247,14 @@ function Round({
       }
       if (cancelled) return;
       try {
+        const level = levelFromAttempts(attempts, skill, top);
         setState({
           level,
           questions: [newQuestion(level.level, [])],
           outcomes: [],
           finished: false,
+          attempts,
+          suggested: [],
         });
       } catch (error) {
         setFailure({ error });
@@ -194,6 +275,7 @@ function Round({
       <Summary
         clean={cleanCount(state.outcomes)}
         lesson={lesson}
+        backTo={backTo}
         onAgain={onAgain}
       />
     );
@@ -201,7 +283,8 @@ function Round({
 
   const question = state.questions.at(-1)!;
   const template = templates.find((t) => t.id === question.item.templateId)!;
-  const ended = question.shown !== undefined && question.shown !== "try-again";
+  const ended = questionOutcome(question.state) !== undefined;
+  const content: RoundContent = { skill, top, library, reviewLink };
 
   async function save(attempt: Attempt) {
     setSaving(true);
@@ -214,7 +297,7 @@ function Round({
       return;
     }
     setSaving(false);
-    setState((current) => current && afterAnswer(current, attempt, top));
+    setState((current) => current && afterSaved(current, attempt, content));
   }
 
   function answer(given: Answer) {
@@ -222,16 +305,29 @@ function Round({
       attemptFor({
         id: crypto.randomUUID(),
         studentId,
+        kind,
         skill,
         contentVersion,
         item: question.item,
         itemKey: question.key,
-        tryNumber: question.tryNumber,
-        hintsBefore: 0,
+        tryNumber: question.state.tryNumber,
+        hintsBefore: question.state.hints,
         answer: given,
         checked: checkAnswer(template, question.item.numbers, given),
         answeredAt: new Date().toISOString(),
       }),
+    );
+  }
+
+  function askHint() {
+    setState(
+      (current) =>
+        current && {
+          ...current,
+          questions: current.questions.map((q, i, all) =>
+            i === all.length - 1 ? { ...q, state: withHint(q.state) } : q,
+          ),
+        },
     );
   }
 
@@ -255,24 +351,45 @@ function Round({
     // small phone's screen without scrolling.
     <section aria-labelledby="question" className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <p className="flex gap-1 text-sm text-muted-foreground">
-          {text.question}
-          <NumberText value={number} />
-          {text.of}
-          <NumberText value={ROUND_LENGTH} />
-        </p>
+        {/* The hint button shares the question number's row, so it costs
+            the keypad no room. */}
+        <div className="flex min-h-8 items-center justify-between gap-2">
+          <p className="flex gap-1 text-sm text-muted-foreground">
+            {text.question}
+            <NumberText value={number} />
+            {text.of}
+            <NumberText value={ROUND_LENGTH} />
+          </p>
+          {!unsaved && canAskHint(question.state) && (
+            <HintButton first={question.state.hints === 0} onClick={askHint} />
+          )}
+        </div>
         <QuestionText
           // Focus moves to each new question, and to the second try, but not
           // to the screen's first question, where it stays on the title.
-          focus={again || number > 1 || question.tryNumber > 1}
+          focus={again || number > 1 || question.state.tryNumber > 1}
           id="question"
-          focusKey={`${question.key}-${question.tryNumber}`}
+          focusKey={`${question.key}-${question.state.tryNumber}`}
         >
           <LessonLine line={question.item.question} />
         </QuestionText>
+        <Hints
+          hints={shownHints(template, question.item.numbers, question.state)}
+        />
         {/* Right under the question, where it takes no space while empty. */}
         <Shown question={question} number={number} template={template} />
       </div>
+      {questionOutcome(question.state) === "wrong" && (
+        <Solution steps={workedSolution(template, question.item.numbers)} />
+      )}
+      {offersAnotherWay(
+        question.state,
+        question.item.level,
+        anotherWay !== undefined,
+      ) && <AnotherWay blocks={anotherWay ?? []} />}
+      {question.review?.map((review) => (
+        <ReviewSuggestion key={review.href} review={review} />
+      ))}
       {unsaved ? (
         <div className="flex flex-col gap-3">
           <p role="alert" className="text-destructive">
@@ -289,7 +406,7 @@ function Round({
       ) : (
         <AnswerForm
           // A fresh form for each try: nothing typed, nothing chosen.
-          key={`${question.key}-${question.tryNumber}`}
+          key={`${question.key}-${question.state.tryNumber}`}
           item={question.item}
           saving={saving}
           onAnswer={answer}
@@ -301,30 +418,44 @@ function Round({
 
 /**
  * The round after an answer was saved: a second try after a first wrong
- * answer, otherwise the question ends and the level steps.
+ * answer; otherwise the question ends, the level steps, and a review is
+ * suggested if a misconception repeated.
  */
-function afterAnswer(
+function afterSaved(
   state: RoundState,
   attempt: Attempt,
-  top: Level,
+  { skill, top, library, reviewLink }: RoundContent,
 ): RoundState {
   const questions = state.questions.slice(0, -1);
   const question = state.questions.at(-1)!;
-  const outcome = outcomeOf([attempt]);
+  const checked: Checked = {
+    correct: attempt.correct,
+    ...(attempt.misconceptionId !== null && {
+      misconception: { id: attempt.misconceptionId },
+    }),
+  };
+  const answered = { ...question, state: afterAnswer(question.state, checked) };
+  const attempts = [...state.attempts, attempt];
+  const outcome = questionOutcome(answered.state);
   if (outcome === undefined) {
-    return {
-      ...state,
-      questions: [
-        ...questions,
-        { ...question, tryNumber: question.tryNumber + 1, shown: "try-again" },
-      ],
-    };
+    return { ...state, questions: [...questions, answered], attempts };
   }
+
+  const suggestion = reviewSuggestion({
+    attempts,
+    skill,
+    itemKey: question.key,
+    library,
+    suggested: state.suggested,
+  });
+  const review = suggestion?.skills.flatMap((id) => reviewLink(id) ?? []);
   return {
     ...state,
     level: afterItem(state.level, outcome, top),
-    questions: [...questions, { ...question, shown: outcome }],
+    questions: [...questions, { ...answered, review }],
     outcomes: [...state.outcomes, outcome],
+    attempts,
+    suggested: [...state.suggested, ...(suggestion?.misconceptions ?? [])],
   };
 }
 
@@ -357,9 +488,10 @@ function QuestionText({
 }
 
 /**
- * What the last answer showed, announced without moving the focus. Praise
- * and "try again" take turns by the question's number, so they change from
- * one question to the next.
+ * What the last answer showed, announced without moving the focus: the
+ * message of the misconception a wrong answer shows, then "try again" or
+ * the right answer. Praise and "try again" take turns by the question's
+ * number, so they change from one question to the next.
  */
 function Shown({
   question,
@@ -371,24 +503,135 @@ function Shown({
   number: number;
   template: ItemTemplate;
 }) {
-  const { shown } = question;
+  const { shown } = question.state;
+  const message =
+    shown?.kind === "right"
+      ? undefined
+      : misconceptionMessage(
+          template,
+          question.item.numbers,
+          shown?.misconception,
+        );
   return (
-    <div role="status" className="font-medium">
-      {(shown === "clean" || shown === "helped") && (
+    <div role="status" className="flex flex-col gap-1 font-medium">
+      {shown?.kind === "right" && (
         <p className="text-green-700 dark:text-green-400">
           {inTurn(
-            shown === "clean" ? text.right.firstTry : text.right.secondTry,
+            shown.outcome === "clean"
+              ? text.right.firstTry
+              : text.right.secondTry,
             number,
           )}
         </p>
       )}
-      {shown === "try-again" && <p>{inTurn(text.tryAgain, number)}</p>}
-      {shown === "wrong" && (
+      {message && (
+        <p>
+          <LessonLine line={message} />
+        </p>
+      )}
+      {shown?.kind === "try-again" && <p>{inTurn(text.tryAgain, number)}</p>}
+      {shown?.kind === "wrong" && (
         <p className="flex flex-wrap items-center gap-2">
           {text.wrong}
           <RightAnswer template={template} item={question.item} />
         </p>
       )}
+    </div>
+  );
+}
+
+/** The hints the student asked for; each new one takes the focus. */
+function Hints({ hints }: { hints: Line[] }) {
+  if (hints.length === 0) return null;
+  return (
+    <ol className="flex flex-col gap-2">
+      {hints.map((hint, i) => (
+        <Hint key={i} number={i + 1} hint={hint} />
+      ))}
+    </ol>
+  );
+}
+
+function Hint({ number, hint }: { number: number; hint: Line }) {
+  const ref = useRef<HTMLLIElement>(null);
+  // Shown when it's asked for, so the focus moves to it at once, before the
+  // button that asked for it can disappear.
+  useEffect(() => ref.current?.focus(), []);
+  return (
+    <li
+      ref={ref}
+      tabIndex={-1}
+      className="rounded-lg bg-muted p-3 outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <strong className="me-1 inline-flex gap-1">
+        {text.hint.label}
+        <NumberText value={number} />
+      </strong>
+      <LessonLine line={hint} />
+    </li>
+  );
+}
+
+function HintButton({
+  first,
+  onClick,
+}: {
+  /** No hint was shown yet. */
+  first: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <Button type="button" variant="outline" size="sm" onClick={onClick}>
+      {first ? text.hint.ask : text.hint.another}
+    </Button>
+  );
+}
+
+/** The worked solution, step by step, after a second wrong answer. */
+function Solution({ steps }: { steps: Line[] }) {
+  return (
+    <section aria-labelledby="solution" className="flex flex-col gap-2">
+      <h3 id="solution" className="font-bold">
+        {text.solution}
+      </h3>
+      <ol className="flex list-[arabic-indic] flex-col gap-1 ps-6 leading-loose">
+        {steps.map((step, i) => (
+          <li key={i}>
+            <LessonLine line={step} />
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/** The skill's second explanation, opened in place, so the round goes on. */
+function AnotherWay({ blocks }: { blocks: Block[] }) {
+  return (
+    <details className="rounded-xl border p-4">
+      <summary className="cursor-pointer font-medium">
+        {text.anotherWay}
+      </summary>
+      <div className="mt-3 flex flex-col gap-4 leading-loose">
+        <LessonBlocks blocks={blocks} />
+      </div>
+    </details>
+  );
+}
+
+/** A review of an earlier skill, suggested and never forced. */
+function ReviewSuggestion({ review }: { review: SkillLink }) {
+  const { before, after, go } = text.suggestReview;
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border p-4">
+      <p>
+        {before}
+        {review.title}
+        {after}
+      </p>
+      <Button asChild variant="outline" className="self-start">
+        <a href={review.href}>{go}</a>
+      </Button>
     </div>
   );
 }
@@ -525,14 +768,19 @@ function choicesOf(item: Item): { value: Answer; label: ReactNode }[] {
   }
 }
 
-/** The end of the round: how it went, and where to go next. */
+/**
+ * The end of the round: how it went, and where to go next, back to the
+ * skill it was a review for, if it was one.
+ */
 function Summary({
   clean,
   lesson,
+  backTo,
   onAgain,
 }: {
   clean: number;
   lesson: string;
+  backTo?: SkillLink;
   onAgain: () => void;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -558,10 +806,25 @@ function Summary({
         <Button size="lg" className="h-12 text-base" onClick={onAgain}>
           {text.summary.again}
         </Button>
+        {backTo && <BackToButton backTo={backTo} />}
         <Button asChild size="lg" variant="outline" className="h-12 text-base">
           <a href={lesson}>{text.summary.backToLesson}</a>
         </Button>
       </div>
     </section>
+  );
+}
+
+/** Back to the skill a suggested review was for: "العودة إلى «…»". */
+function BackToButton({ backTo }: { backTo: SkillLink }) {
+  const { before, after } = text.backTo;
+  return (
+    <Button asChild size="lg" variant="outline" className="h-12 text-base">
+      <a href={backTo.href}>
+        {before}
+        {backTo.title}
+        {after}
+      </a>
+    </Button>
   );
 }
