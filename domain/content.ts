@@ -9,6 +9,7 @@
 //   …/grade-<n>/grade.ts                        the grade's units, in order
 //   …/grade-<n>/<unit>/unit.ts                  the unit and its skills, in order
 //   …/grade-<n>/<unit>/skills/<skill>/lesson.md the skill's lesson
+//   …/skills/<skill>/another-way.md             optional: a second explanation
 //
 // The *file* schemas check what authors write. The *bundle* and *catalog*
 // schemas describe what the build writes and the app reads: lessons there are
@@ -103,6 +104,16 @@ export const lessonFrontMatterSchema = z.strictObject({
 
 export type LessonFrontMatter = z.output<typeof lessonFrontMatterSchema>;
 
+/**
+ * The front matter of a skill's optional `another-way.md`: a second
+ * explanation of the skill, offered to a student who keeps getting its
+ * easiest questions wrong. Its objective and quick check are the lesson's.
+ */
+export const anotherWayFrontMatterSchema = z.strictObject({
+  /** Set to true by the person who reviewed the explanation's every text. */
+  reviewed: z.boolean(),
+});
+
 // ---------------------------------------------------------------------------
 // Compiled lessons
 
@@ -165,9 +176,12 @@ export const blockSchema = z.discriminatedUnion("type", [
 
 export type Block = z.infer<typeof blockSchema>;
 
+/** The explanation of a lesson or a second explanation: at least a block. */
+export const bodySchema = z.array(blockSchema).min(1);
+
 export const lessonSchema = z.strictObject({
   objective: lineSchema,
-  body: z.array(blockSchema).min(1),
+  body: bodySchema,
   check: z.strictObject({ question: lineSchema, answer: lineSchema }),
 });
 
@@ -220,6 +234,8 @@ export const unitBundleSchema = z.strictObject({
         kind: z.enum(SKILL_KINDS),
         prerequisites: z.array(idSchema),
         lesson: lessonSchema,
+        /** The skill's second explanation, if it has one. */
+        anotherWay: bodySchema.optional(),
       }),
     )
     .min(1),
