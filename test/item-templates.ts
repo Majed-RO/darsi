@@ -32,6 +32,7 @@ import {
   itemTemplateSchema,
   itemText,
   type Numbers,
+  singleNumber,
 } from "@/domain/item";
 import { MAX_SEED } from "@/domain/rng";
 
@@ -136,8 +137,9 @@ export function testTemplates(
         it("gives no hint that shows the answer, on the examples", () => {
           for (const numbers of Object.values(examples).flat()) {
             const right = answer(numbers);
+            // A hint's number line is checked on every seed, by itemProblems.
             for (const hint of template.hints) {
-              const shown = numbersIn(itemText(template, numbers, hint));
+              const shown = numbersIn(itemText(template, numbers, hint).line);
               expect(
                 shown,
                 `a hint shows ${String(right)} for ${JSON.stringify(numbers)}`,
@@ -151,10 +153,10 @@ export function testTemplates(
         it("gives no hint that shows the right option, on the examples", () => {
           for (const numbers of Object.values(examples).flat()) {
             const option = template.options[answer(numbers) as number] ?? "";
-            const right = itemText(template, numbers, option);
+            const right = itemText(template, numbers, option).line;
             for (const hint of template.hints) {
               expect(
-                shows(itemText(template, numbers, hint), right),
+                shows(itemText(template, numbers, hint).line, right),
                 `a hint shows the right option for ${JSON.stringify(numbers)}`,
               ).toBe(false);
             }
@@ -218,18 +220,8 @@ export function optionShowing(
   numbers: Numbers,
   value: number,
 ): number {
-  const shows = (line: Line) => {
-    const [only, ...rest] = line;
-    return (
-      rest.length === 0 &&
-      only?.type === "math" &&
-      only.tokens.length === 1 &&
-      only.tokens[0]?.type === "number" &&
-      only.tokens[0].value === value
-    );
-  };
-  return (template.options ?? []).findIndex((text) =>
-    shows(itemText(template, numbers, text)),
+  return (template.options ?? []).findIndex(
+    (text) => singleNumber(itemText(template, numbers, text).line) === value,
   );
 }
 

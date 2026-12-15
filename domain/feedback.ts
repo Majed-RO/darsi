@@ -23,10 +23,10 @@
 // question too, so the end of this one suggests reviewing multiplication.
 
 import { countsTowardMastery, MAX_HINTS, MAX_TRIES } from "./attempt.ts";
-import type { Line } from "./content.ts";
 import {
   type Checked,
   type ItemTemplate,
+  type ItemText,
   itemText,
   type Level,
   type Numbers,
@@ -128,14 +128,15 @@ export function afterAnswer(
 }
 
 // ---------------------------------------------------------------------------
-// The texts a question shows, filled with its numbers
+// The texts a question shows, filled with its numbers, each with the number
+// line drawn under it, if it has one
 
 /** The hints shown so far. */
 export function shownHints(
   template: ItemTemplate,
   numbers: Numbers,
   question: QuestionState,
-): Line[] {
+): ItemText[] {
   return template.hints
     .slice(0, question.hints)
     .map((hint) => itemText(template, numbers, hint));
@@ -146,16 +147,16 @@ export function misconceptionMessage(
   template: ItemTemplate,
   numbers: Numbers,
   id: string | undefined,
-): Line | undefined {
+): ItemText | undefined {
   const misconception = template.misconceptions.find((m) => m.id === id);
   return misconception && itemText(template, numbers, misconception.message);
 }
 
-/** The worked solution, one line a step. */
+/** The worked solution, one text a step. */
 export function workedSolution(
   template: ItemTemplate,
   numbers: Numbers,
-): Line[] {
+): ItemText[] {
   return template.solution.map((step) => itemText(template, numbers, step));
 }
 

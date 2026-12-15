@@ -1,0 +1,268 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+
+import {
+  fillNumberLine,
+  MAX_MARKED_SPAN,
+  type NumberLineSpec,
+} from "@/domain/number-line";
+
+import {
+  crowded,
+  describeNumberLine,
+  NumberLineDrawing,
+  wholeNumberSpacing,
+} from "./number-line";
+
+const lineOf = (spec: NumberLineSpec) => fillNumberLine(spec, {});
+
+const render = (spec: NumberLineSpec) =>
+  renderToStaticMarkup(
+    createElement(NumberLineDrawing, { line: lineOf(spec) }),
+  );
+
+/**
+ * Each number laid over the drawing, after the SVG: its text, its place in
+ * percent, whether it's in a bubble, and its classes.
+ */
+function labels(html: string) {
+  const overlay = html.slice(
+    html.indexOf("</svg>") + "</svg>".length,
+    html.lastIndexOf("</div>"),
+  );
+  return overlay
+    .split('<span class="absolute ')
+    .slice(1)
+    .map((piece) => {
+      const [, className = "", left, top, inner = ""] =
+        /^([^"]*)" style="left:([\d.]+)%;top:([\d.]+)%">(.*)<\/span>$/.exec(
+          piece,
+        ) ?? [];
+      return {
+        text: inner.replace(/<[^>]+>/g, ""),
+        left: Number(left),
+        top: Number(top),
+        bubble: className.includes("rounded-lg"),
+        className,
+      };
+    });
+}
+
+const ticksOnly = (shown: ReturnType<typeof labels>) =>
+  shown.filter((label) => !label.bubble);
+const bubbles = (shown: ReturnType<typeof labels>) =>
+  shown.filter((label) => label.bubble);
+
+/** The drawing's height, in the SVG's units. */
+const heightOf = (html: string) =>
+  Number(/viewBox="0 0 320 ([\d.]+)"/.exec(html)?.[1]);
+
+describe("NumberLineDrawing", () => {
+  it("runs left to right, as a picture described for screen readers", () => {
+    const html = render({ from: -2, to: 2, points: [{ at: 1 }] });
+    expect(html).toMatch(
+      /^<div dir="ltr" role="img" aria-label="خط الأعداد من سالب ٢ إلى ٢\. نقطة عند ١\." class="[^"]*">/,
+    );
+    expect(html).toContain('<svg viewBox="0 0 320 ');
+    expect(html).toContain('aria-hidden="true"');
+  });
+
+  it("shows every tick's number through the number display, left to right", () => {
+    const shown = labels(render({ from: -3, to: 3 }));
+    // NumberText writes a negative's minus first, and its bdi draws it on
+    // the right of the digits.
+    expect(shown.map((label) => label.text)).toEqual([
+      "-٣",
+      "-٢",
+      "-١",
+      "٠",
+      "١",
+      "٢",
+      "٣",
+    ]);
+    const lefts = shown.map((label) => label.left);
+    expect(lefts).toEqual([...lefts].sort((a, b) => a - b));
+    expect(new Set(shown.map((label) => label.top)).size).toBe(1);
+  });
+
+  it("puts the line's ends and zero where the steps say", () => {
+    const [first, , middle, , last] = labels(
+      render({ from: -20, to: 20, step: 10 }),
+    );
+    expect(first?.left).toBe(7.5);
+    expect(middle?.left).toBe(50);
+    expect(last?.left).toBe(92.5);
+  });
+
+  it("draws small marks between the ticks, without numbers", () => {
+    const html = render({ from: -4, to: 4, step: 2 });
+    // 1 line, 5 ticks and 4 small marks, but only the ticks' 5 numbers.
+    expect(html.match(/<line /g)).toHaveLength(10);
+    expect(labels(html)).toHaveLength(5);
+  });
+
+  it("keeps small marks at least 6 units apart, about 6 px on a phone", () => {
+    expect(wholeNumberSpacing(MAX_MARKED_SPAN)).toBeGreaterThanOrEqual(6);
+    expect(wholeNumberSpacing(MAX_MARKED_SPAN + 1)).toBeLessThan(6);
+  });
+
+  it("draws a crowded line's numbers smaller, so they don't touch", () => {
+    expect(crowded(lineOf({ from: -60, to: 60, step: 10 }))).toBe(true);
+    expect(crowded(lineOf({ from: -12, to: 12, step: 2 }))).toBe(true);
+    expect(crowded(lineOf({ from: -10, to: 10, step: 2 }))).toBe(false);
+    expect(crowded(lineOf({ from: 0, to: 12 }))).toBe(false);
+    const [first] = labels(render({ from: -60, to: 60, step: 10 }));
+    expect(first?.className).toContain("text-xs");
+  });
+
+  it("hides the number under a point that hides it, and shows a shown point's number in a bubble above it", () => {
+    const shown = labels(
+      render({
+        from: -2,
+        to: 2,
+        points: [{ at: -1, label: false }, { at: 2 }],
+      }),
+    );
+    expect(ticksOnly(shown).map((label) => label.text)).toEqual([
+      "-٢",
+      "٠",
+      "١",
+      "٢",
+    ]);
+    const [bubble, ...others] = bubbles(shown);
+    expect(others).toEqual([]);
+    expect(bubble).toMatchObject({ text: "٢", left: 92.5 });
+    expect(bubble?.top).toBeLessThan(shown[0]?.top ?? 0);
+  });
+
+  it("shows a point between two ticks in its bubble only", () => {
+    const shown = labels(
+      render({ from: -20, to: 20, step: 10, points: [{ at: -7 }] }),
+    );
+    expect(ticksOnly(shown)).toHaveLength(5);
+    expect(bubbles(shown).map((label) => label.text)).toEqual(["-٧"]);
+  });
+
+  it("makes room above the line only for what it draws there", () => {
+    expect(heightOf(render({ from: -2, to: 2 }))).toBe(44);
+    expect(
+      heightOf(render({ from: -2, to: 2, points: [{ at: 1, label: false }] })),
+    ).toBe(44);
+    expect(heightOf(render({ from: -2, to: 2, points: [{ at: 1 }] }))).toBe(71);
+    expect(
+      heightOf(render({ from: -2, to: 2, arcs: [{ from: 0, to: 2 }] })),
+    ).toBe(103);
+    expect(
+      heightOf(
+        render({ from: -2, to: 2, arcs: [{ from: 0, to: 2, label: false }] }),
+      ),
+    ).toBe(79);
+  });
+
+  it("shows an arc's length in units above its middle, unless it hides it", () => {
+    const shown = labels(
+      render({
+        from: -4,
+        to: 4,
+        arcs: [
+          { from: 0, to: 4 },
+          { from: -4, to: 0, label: false },
+        ],
+      }),
+    );
+    expect(bubbles(shown)).toEqual([
+      expect.objectContaining({ text: "٤ وحدات", left: 71.25 }),
+    ]);
+  });
+
+  it("counts an arc's length as Arabic counts", () => {
+    const length = (to: number) =>
+      bubbles(labels(render({ from: 0, to: 12, arcs: [{ from: 0, to }] })))[0]
+        ?.text;
+    expect(length(1)).toBe("وحدة واحدة");
+    expect(length(2)).toBe("وحدتان");
+    expect(length(10)).toBe("١٠ وحدات");
+    expect(length(11)).toBe("١١ وحدةً");
+  });
+
+  it("puts a point's bubble beside its arcs, on the other side, or under the line when they leave both ways", () => {
+    const shown = labels(
+      render({
+        from: 0,
+        to: 10,
+        points: [{ at: 0 }, { at: 3 }, { at: 8 }],
+        arcs: [
+          { from: 0, to: 3, arrow: true, label: false },
+          { from: 3, to: 8, arrow: true, label: false },
+        ],
+      }),
+    );
+    const bubbleOf = (text: string) =>
+      bubbles(shown).find((label) => label.text === text);
+    // 0's arc leaves to the right, so its bubble is on the left; 8's arc
+    // comes from the left, so its bubble is on the right.
+    expect(bubbleOf("٠")?.className).toContain("-100%");
+    expect(bubbleOf("٨")?.className).toContain("translate-x-1.5");
+    // 3 has an arc on each side: its bubble takes its tick's number's place.
+    const tickTop = ticksOnly(shown)[0]?.top;
+    expect(bubbleOf("٣")?.top).toBe(tickTop);
+    expect(ticksOnly(shown).map((label) => label.text)).not.toContain("٣");
+  });
+
+  it("draws arcs dashed, a move with an arrowhead, in purple with the point it ends at", () => {
+    const html = render({
+      from: 0,
+      to: 4,
+      points: [{ at: 2 }, { at: 4 }],
+      arcs: [
+        { from: 0, to: 2, arrow: true },
+        { from: 2, to: 4 },
+      ],
+    });
+    expect(html.match(/<path /g)).toHaveLength(2);
+    expect(html.match(/stroke-dasharray="5 4"/g)).toHaveLength(2);
+    // The line's two ends, and the move's head.
+    expect(html.match(/<polyline /g)).toHaveLength(3);
+    expect(html).toMatch(/<g class="stroke-purple-600[^"]*"><path [^>]*>/);
+    expect(html).toMatch(
+      /<g class="stroke-blue-500[^"]*"><path [^>]*><\/path><\/g>/,
+    );
+    expect(html.match(/<circle class="fill-purple-600/g)).toHaveLength(1);
+    expect(html.match(/<circle class="fill-blue-500/g)).toHaveLength(1);
+  });
+});
+
+describe("describeNumberLine", () => {
+  it("says the range, each point and each arc, with negatives said in words", () => {
+    expect(
+      describeNumberLine(
+        lineOf({
+          from: -6,
+          to: 6,
+          points: [{ at: 4 }, { at: -5, label: false }],
+          arcs: [
+            { from: 0, to: 2 },
+            { from: -1, to: -4, arrow: true, label: false },
+          ],
+        }),
+      ),
+    ).toBe(
+      "خط الأعداد من سالب ٦ إلى ٦. نقطة عند ٤. نقطة دون رقم. قوس من ٠ إلى ٢، طوله وحدتان. سهم من سالب ١ إلى سالب ٤.",
+    );
+  });
+
+  it("says an arc's length in units, as Arabic counts", () => {
+    expect(
+      describeNumberLine(
+        lineOf({ from: -6, to: 6, arcs: [{ from: 4, to: -3 }] }),
+      ),
+    ).toBe("خط الأعداد من سالب ٦ إلى ٦. قوس من ٤ إلى سالب ٣، طوله ٧ وحدات.");
+  });
+
+  it("says the step when the ticks aren't 1 apart", () => {
+    expect(describeNumberLine(lineOf({ from: -60, to: 60, step: 10 }))).toBe(
+      "خط الأعداد من سالب ٦٠ إلى ٦٠، بين كل علامتين ١٠.",
+    );
+  });
+});

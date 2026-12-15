@@ -40,11 +40,23 @@ export const addNegative = {
   ],
   hints: [
     "العدد `{b}` سالب، فإضافته تشبه الطرح.",
-    "على خط الأعداد: ابدأ من `{a}`، وتحرّك نحو الأعداد السالبة.",
+    {
+      text: "على خط الأعداد: ابدأ من `{a}`، وتحرّك إلى اليسار نحو الأعداد السالبة.",
+      numberLine: { from: -10, to: 10, step: 2, points: [{ at: "a" }] },
+    },
   ],
   solution: [
     "إضافة عدد سالب مثل طرح العدد المقابل له: `{a} + {b} = {a} - {size}`.",
-    "`{a} - {size} = {sum}`",
+    {
+      text: "`{a} - {size} = {sum}`",
+      numberLine: {
+        from: -10,
+        to: 10,
+        step: 2,
+        points: [{ at: "a" }, { at: "sum" }],
+        arcs: [{ from: "a", to: "sum", arrow: true }],
+      },
+    },
   ],
 } satisfies ItemTemplate<"a" | "b">;
 

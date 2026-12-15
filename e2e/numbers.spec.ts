@@ -1,7 +1,11 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { formatInteger, toWesternDigits } from "@/domain/digits";
+import { ar } from "@/messages/ar";
+import { arabicPluralForm } from "@/messages/plural";
 import { SUBTRACTION_SIGN } from "@/ui/math-text";
 
+import { expectNoSeriousA11yProblems } from "./helpers/axe";
 import { storeStudent } from "./helpers/offline";
 
 // How the browser actually draws numbers and expressions (ADR 011). The
@@ -101,3 +105,96 @@ test("subtraction is drawn with its own, wider sign than a negative's minus", as
   expect(subtractionBox!.x).toBeLessThan(negativeBox!.x);
   expect(subtractionBox!.x).toBeGreaterThan(threeBox!.x);
 });
+
+test("a number line runs left to right, each negative's minus on the right of its digits", async ({
+  page,
+}) => {
+  // The demo's practice question, "a + b" with a from 1 to 9: its second
+  // hint draws a on a line from -10 to 10 by twos, and its worked solution
+  // draws the move from a to the sum.
+  await page.goto(`${LESSON}/practice`);
+  const round = ar.practice.round;
+  const question = page.getByRole("heading", { level: 2 });
+  await expect(question).toBeVisible();
+  const [a = 0, b = 0] = [
+    ...toWesternDigits((await question.textContent()) ?? "").matchAll(
+      /-?[0-9]+/g,
+    ),
+  ].map((match) => Number(match[0]));
+
+  await page.getByRole("button", { name: round.hint.ask }).click();
+  await page.getByRole("button", { name: round.hint.another }).click();
+  const line = page.getByRole("img", { name: /^خط الأعداد من سالب ١٠ إلى ١٠/ });
+  await expect(line).toHaveAttribute("dir", "ltr");
+  await expect(line).toHaveAttribute(
+    "aria-label",
+    `خط الأعداد من سالب ١٠ إلى ١٠، بين كل علامتين ٢. نقطة عند ${formatInteger(a)}.`,
+  );
+
+  // The ticks' numbers are the bottom row, from -10 on the left to 10 on
+  // the right; a's number is also in a bubble above its point.
+  const numbers = await line.locator("bdi").evaluateAll((elements) =>
+    elements.map((el) => {
+      const box = el.getBoundingClientRect();
+      return {
+        text: el.textContent ?? "",
+        x: box.left + box.width / 2,
+        bottom: Math.round(box.bottom),
+      };
+    }),
+  );
+  const lowest = Math.max(...numbers.map((n) => n.bottom));
+  const ticks = numbers
+    .filter((n) => n.bottom === lowest)
+    .sort((p, q) => p.x - q.x);
+  expect(ticks.map((t) => Number(toWesternDigits(t.text)))).toEqual([
+    -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10,
+  ]);
+  expect(numbers).toHaveLength(12);
+  const bubble = numbers.find((n) => n.bottom < lowest);
+  expect(bubble?.text).toBe(formatInteger(a));
+
+  for (const negative of await line.locator("bdi", { hasText: /^-/ }).all()) {
+    const [minus, ...digits] = await characterPositions(negative);
+    for (const digit of digits) expect(minus).toBeGreaterThan(digit);
+  }
+
+  // It fits a phone's screen.
+  const box = await line.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectNoSeriousA11yProblems(page);
+
+  // Two wrong answers show the worked solution, with the move drawn from a
+  // to the sum.
+  const wrong = page
+    .getByRole("group", { name: round.options })
+    .getByRole("button")
+    .filter({ hasNotText: new RegExp(`^${formatInteger(a + b)}$`) })
+    .first();
+  for (let i = 0; i < 2; i++) {
+    await wrong.click();
+    await page.getByRole("button", { name: round.check }).click();
+  }
+  await expect(
+    page.getByRole("img", {
+      name: `خط الأعداد من سالب ١٠ إلى ١٠، بين كل علامتين ٢. نقطة عند ${spoken(a)}. نقطة عند ${spoken(a + b)}. سهم من ${spoken(a)} إلى ${spoken(a + b)}، طوله ${units(-b)}.`,
+    }),
+  ).toBeVisible();
+});
+
+/** A number as the drawings' descriptions say it: "سالب ٤". */
+function spoken(value: number): string {
+  return value < 0
+    ? `${ar.practice.numberLine.minus} ${formatInteger(-value)}`
+    : formatInteger(value);
+}
+
+/** A length as the drawings' descriptions say it: "وحدتان", "٧ وحدات". */
+function units(count: number): string {
+  const form = arabicPluralForm(count);
+  const word = ar.practice.numberLine.units[form];
+  return form === "one" || form === "two"
+    ? word
+    : `${formatInteger(count)} ${word}`;
+}

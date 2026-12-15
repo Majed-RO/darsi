@@ -162,26 +162,28 @@ describe("a question's texts", () => {
     expect(shownHints(addThenMultiply, numbers, NEW_QUESTION)).toEqual([]);
     const two = withHint(withHint(NEW_QUESTION));
     expect(shownHints(addThenMultiply, numbers, two)).toEqual([
-      [{ type: "text", text: "أي العمليتين نبدأ بها؟" }],
-      [
-        { type: "text", text: "اضرب " },
-        {
-          type: "math",
-          tokens: [
-            { type: "number", value: 3 },
-            { type: "operator", operator: "×" },
-            { type: "number", value: 4 },
-          ],
-        },
-        { type: "text", text: " أولًا." },
-      ],
+      { line: [{ type: "text", text: "أي العمليتين نبدأ بها؟" }] },
+      {
+        line: [
+          { type: "text", text: "اضرب " },
+          {
+            type: "math",
+            tokens: [
+              { type: "number", value: 3 },
+              { type: "operator", operator: "×" },
+              { type: "number", value: 4 },
+            ],
+          },
+          { type: "text", text: " أولًا." },
+        ],
+      },
     ]);
   });
 
   it("fills a misconception's message, and gives none for no misconception", () => {
     expect(
       misconceptionMessage(addThenMultiply, numbers, "left-to-right"),
-    ).toEqual([{ type: "text", text: "يبدو أنك جمعت أولًا." }]);
+    ).toEqual({ line: [{ type: "text", text: "يبدو أنك جمعت أولًا." }] });
     expect(
       misconceptionMessage(addThenMultiply, numbers, undefined),
     ).toBeUndefined();
@@ -193,7 +195,7 @@ describe("a question's texts", () => {
   it("fills the worked solution, a line a step, with the answer", () => {
     const solution = workedSolution(addThenMultiply, numbers);
     expect(solution).toHaveLength(2);
-    expect(solution[1]).toContainEqual({
+    expect(solution[1]?.line).toContainEqual({
       type: "math",
       tokens: [
         { type: "number", value: 2 },

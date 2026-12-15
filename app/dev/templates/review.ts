@@ -8,8 +8,10 @@ import type { Line, UnitBundle } from "@/domain/content";
 import {
   generateItem,
   type ItemTemplate,
+  type ItemText,
   itemProblems,
   itemText,
+  type TemplateText,
 } from "@/domain/item";
 import { fillText } from "@/domain/item-text";
 import { isSeed, MAX_SEED } from "@/domain/rng";
@@ -28,13 +30,14 @@ export type Example =
   | {
       seed: number;
       ok: true;
-      question: Line;
+      /** Each text with its number line, if it has one. */
+      question: ItemText;
       /** A choice's options, in the order a student sees them. */
       options?: { text: Line; correct: boolean }[];
       answer: ShownAnswer;
-      misconceptions: { id: string; answer: ShownAnswer; message: Line }[];
-      hints: Line[];
-      solution: Line[];
+      misconceptions: { id: string; answer: ShownAnswer; message: ItemText }[];
+      hints: ItemText[];
+      solution: ItemText[];
     }
   /** A template that fails for this seed, with what went wrong. */
   | { seed: number; ok: false; problem: string };
@@ -51,7 +54,7 @@ export function example(template: ItemTemplate, seed: number): Example {
     if (problems.length > 0)
       return { seed, ok: false, problem: problems.join("; ") };
     const item = generateItem(template, seed);
-    const fill = (text: string) => itemText(template, item.numbers, text);
+    const fill = (text: TemplateText) => itemText(template, item.numbers, text);
     const shown = (answer: Answer): ShownAnswer => {
       switch (template.kind) {
         case "number":
@@ -63,7 +66,7 @@ export function example(template: ItemTemplate, seed: number): Example {
         case "choice":
           return {
             kind: "choice",
-            option: fill(template.options[answer as number] ?? ""),
+            option: fill(template.options[answer as number] ?? "").line,
           };
       }
     };

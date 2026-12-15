@@ -1,6 +1,8 @@
 import type { Block, Inline, Line } from "@/domain/content";
+import type { ItemText } from "@/domain/item";
 
 import { MathText } from "./math-text";
+import { NumberLineDrawing } from "./number-line";
 
 // A lesson as the content build compiles it (ADR 007): blocks of lines, and
 // lines of text, bold text and math. Every expression goes through MathText,
@@ -9,6 +11,20 @@ import { MathText } from "./math-text";
 /** One line: a paragraph's text, a list item, a question or an answer. */
 export function LessonLine({ line }: { line: Line }) {
   return line.map((inline, index) => <Piece key={index} inline={inline} />);
+}
+
+/**
+ * A practice question's text (a hint, a misconception message, a step of the
+ * worked solution): its line, then the number line drawn under it, if any.
+ * The drawing is a block, so the text goes where a `<div>` may, not a `<p>`.
+ */
+export function ItemTextView({ text }: { text: ItemText }) {
+  return (
+    <>
+      <LessonLine line={text.line} />
+      {text.numberLine && <NumberLineDrawing line={text.numberLine} />}
+    </>
+  );
 }
 
 function Piece({ inline }: { inline: Inline }) {

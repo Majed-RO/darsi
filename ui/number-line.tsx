@@ -1,0 +1,422 @@
+import type { ReactNode } from "react";
+
+import { formatInteger } from "@/domain/digits";
+import {
+  arcLength,
+  type NumberLine,
+  positionOf,
+  smallMarksOf,
+  ticksOf,
+} from "@/domain/number-line";
+import { ar } from "@/messages/ar";
+import { arabicPluralForm } from "@/messages/plural";
+
+import { NumberText } from "./number-text";
+
+// A number line under a text of a practice question (domain/number-line.ts).
+// Like every number line, it runs left to right, so its box is `dir="ltr"`
+// (ADR 011). An SVG draws the line, the ticks, the points and the arcs; the
+// numbers are NumberText, laid over it at the same places, so each negative's
+// minus is on the right of its digits, as everywhere else. Every tick shows
+// its number under the line, except one under a point that hides it. When
+// the ticks are more than 1 apart, small unlabelled marks show the whole
+// numbers between them, if they fit, so a student sees there's a number there
+// and can count to it.
+//
+// A point that shows its number also shows it in a bubble above it, beside
+// the feet of its arcs, so an arc never crosses it. An arc is dashed, its
+// length in a bubble above its top, counted in units as the school books do.
+// A move is purple, with an arrowhead at its end, and the point it ends at is
+// purple too; everything else is blue, and the line and its numbers are navy.
+
+/** The SVG's width, in its own units; it's drawn as wide as its box. */
+const WIDTH = 320;
+
+/** From each end of the SVG to the first or last tick: room for a number. */
+const MARGIN = 24;
+
+/** A point's radius. */
+const DOT = 5;
+
+/** How far the middle of a point's bubble is above the line. */
+const BUBBLE_RISE = 23;
+
+/**
+ * How high an arc's top is above its feet, just above its points: a long
+ * arc's, and a short arc's at least. In between, it's 0.4 of its width, so a
+ * short arc doesn't become a tall loop.
+ */
+const ARC_RISE = 32;
+const MIN_ARC_RISE = 18;
+
+function riseOf(width: number): number {
+  return Math.min(ARC_RISE, Math.max(MIN_ARC_RISE, 0.4 * Math.abs(width)));
+}
+
+/** Where an arc's feet are, just above the points they stand on. */
+const FEET = DOT + 2;
+
+/** How far a tick and a small mark reach above and below the line. */
+const TICK = 5;
+const SMALL_MARK = 3;
+
+/**
+ * The distance between two whole numbers on a line of a given span, in the
+ * SVG's units (about a pixel each on a phone). The domain's
+ * `MAX_MARKED_SPAN` keeps small marks at least 6 apart, as a test checks.
+ */
+export function wholeNumberSpacing(span: number): number {
+  return (WIDTH - 2 * MARGIN) / span;
+}
+
+/** The line, its ticks and their numbers. */
+const NAVY = {
+  stroke: "stroke-indigo-900 dark:stroke-indigo-200",
+  text: "text-indigo-900 dark:text-indigo-100",
+};
+
+type Colour = { fill: string; stroke: string; bubble: string };
+
+/** A move and the point it ends at. */
+const PURPLE: Colour = {
+  fill: "fill-purple-600 dark:fill-purple-400",
+  stroke: "stroke-purple-600 dark:stroke-purple-400",
+  bubble:
+    "border-purple-400 bg-fuchsia-100 text-purple-900 dark:bg-purple-950 dark:text-purple-100",
+};
+
+/** Any other point or arc. */
+const BLUE: Colour = {
+  fill: "fill-blue-500 dark:fill-blue-400",
+  stroke: "stroke-blue-500 dark:stroke-blue-400",
+  bubble:
+    "border-blue-400 bg-blue-100 text-indigo-900 dark:bg-blue-950 dark:text-blue-100",
+};
+
+const BUBBLE = "rounded-lg border px-1.5 py-1 font-medium";
+
+/**
+ * Where a point's bubble goes: above it, or beside its arcs' feet on the
+ * other side, so no arc crosses it. A point with arcs on both sides has its
+ * bubble under the line instead, in place of its tick's number.
+ */
+type Side = "above" | "left" | "right" | "under";
+
+/** How each side moves a bubble from the point's place. */
+const SIDE_CLASS: Record<Side, string> = {
+  above: "-translate-x-1/2",
+  under: "-translate-x-1/2",
+  right: "translate-x-1.5",
+  left: "translate-x-[calc(-100%-0.375rem)]",
+};
+
+function sideOf(line: NumberLine, at: number): Side {
+  /** Which way each of the point's arcs leaves it: -1 left, 1 right. */
+  const ways = new Set(
+    line.arcs.flatMap((arc) => {
+      if (arc.from === at) return [Math.sign(arc.to - at)];
+      if (arc.to === at) return [Math.sign(arc.from - at)];
+      return [];
+    }),
+  );
+  if (ways.size === 0) return "above";
+  if (ways.size === 2) return "under";
+  return ways.has(1) ? "left" : "right";
+}
+
+function colourOf(line: NumberLine, at: number): Colour {
+  return line.arcs.some((arc) => arc.arrow && arc.to === at) ? PURPLE : BLUE;
+}
+
+type Layout = {
+  height: number;
+  lineY: number;
+  tickLabelY: number;
+  bubbleY: number;
+};
+
+/** Where the arcs' lengths are shown: the top row, above everything else. */
+const ARC_LABEL_Y = 16;
+
+/**
+ * Where each row of the drawing goes, from the top: the arcs' lengths, then
+ * the arcs and the points' bubbles beside their feet, the line, and the
+ * ticks' numbers under it.
+ */
+function layoutOf(line: NumberLine): Layout {
+  const lengths = line.arcs.some((arc) => arc.label) ? 2 * ARC_LABEL_Y : 0;
+  const highest = Math.max(
+    0,
+    ...line.arcs.map((arc) => riseOf(xOf(line, arc.to) - xOf(line, arc.from))),
+  );
+  const lineY = Math.max(
+    12,
+    line.arcs.length > 0 ? Math.max(lengths, 8) + highest + FEET : 0,
+    line.points.some((point) => point.label) ? lengths + BUBBLE_RISE + 16 : 0,
+  );
+  return {
+    height: lineY + 32,
+    lineY,
+    tickLabelY: lineY + 20,
+    bubbleY: lineY - BUBBLE_RISE,
+  };
+}
+
+function xOf(line: NumberLine, value: number): number {
+  return MARGIN + positionOf(line, value) * (WIDTH - 2 * MARGIN);
+}
+
+/**
+ * Whether the ticks' numbers would touch, as -60 to 60 by 10 would: then
+ * they're drawn smaller. A character is about 7 units wide at most.
+ */
+export function crowded(line: NumberLine): boolean {
+  const ticks = ticksOf(line);
+  const longest = Math.max(
+    ...ticks.map((tick) => String(Math.abs(tick)).length + (tick < 0 ? 1 : 0)),
+  );
+  const spacing = (WIDTH - 2 * MARGIN) / (ticks.length - 1);
+  return longest * 7 > spacing - 3;
+}
+
+export function NumberLineDrawing({ line }: { line: NumberLine }) {
+  const layout = layoutOf(line);
+  const { height, lineY, tickLabelY } = layout;
+  const x = (value: number) => xOf(line, value);
+  const tickLabelClass = crowded(line) ? "text-xs" : "font-medium";
+  const shown = line.points.filter((point) => point.label);
+  const sides = new Map(shown.map(({ at }) => [at, sideOf(line, at)]));
+  /** Ticks whose numbers aren't drawn under the line. */
+  const unlabelled = new Set([
+    ...line.points.filter((point) => !point.label).map(({ at }) => at),
+    ...shown.filter(({ at }) => sides.get(at) === "under").map(({ at }) => at),
+  ]);
+
+  /** Something laid over the SVG, at a place in its units. */
+  const place = (
+    key: string,
+    at: { x: number; y: number },
+    className: string,
+    content: ReactNode,
+  ) => (
+    <span
+      key={key}
+      className={`absolute -translate-y-1/2 leading-none whitespace-nowrap ${className}`}
+      // The box runs left to right, so "left" is the line's start.
+      style={{
+        left: `${round((at.x / WIDTH) * 100)}%`,
+        top: `${round((at.y / height) * 100)}%`,
+      }}
+    >
+      {content}
+    </span>
+  );
+
+  return (
+    <div
+      dir="ltr"
+      role="img"
+      aria-label={describeNumberLine(line)}
+      className="relative mt-2 w-full max-w-sm text-sm"
+    >
+      <svg
+        viewBox={`0 0 ${WIDTH} ${height}`}
+        className="block w-full"
+        aria-hidden="true"
+      >
+        <g
+          className={`fill-none ${NAVY.stroke}`}
+          strokeWidth={1.5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <line x1={10} y1={lineY} x2={WIDTH - 10} y2={lineY} />
+          {/* The line goes on past both ends. */}
+          <polyline points={`17,${lineY - 5} 10,${lineY} 17,${lineY + 5}`} />
+          <polyline
+            points={`${WIDTH - 17},${lineY - 5} ${WIDTH - 10},${lineY} ${WIDTH - 17},${lineY + 5}`}
+          />
+          {smallMarksOf(line).map((n) => (
+            <line
+              key={`mark ${n}`}
+              x1={x(n)}
+              x2={x(n)}
+              y1={lineY - SMALL_MARK}
+              y2={lineY + SMALL_MARK}
+              strokeWidth={1.25}
+            />
+          ))}
+          {ticksOf(line).map((tick) => (
+            <line
+              key={tick}
+              x1={x(tick)}
+              x2={x(tick)}
+              y1={lineY - TICK}
+              y2={lineY + TICK}
+            />
+          ))}
+        </g>
+        <Arcs line={line} x={x} lineY={lineY} />
+        {line.points.map(({ at }) => (
+          <circle
+            key={at}
+            className={colourOf(line, at).fill}
+            cx={x(at)}
+            cy={lineY}
+            r={DOT}
+          />
+        ))}
+      </svg>
+      {ticksOf(line).map((tick) =>
+        unlabelled.has(tick)
+          ? null
+          : place(
+              `tick ${tick}`,
+              { x: x(tick), y: tickLabelY },
+              `-translate-x-1/2 ${tickLabelClass} ${NAVY.text}`,
+              <NumberText value={tick} />,
+            ),
+      )}
+      {shown.map(({ at }) => {
+        const side = sides.get(at) ?? "above";
+        return place(
+          `point ${at}`,
+          { x: x(at), y: side === "under" ? tickLabelY : layout.bubbleY },
+          `${SIDE_CLASS[side]} ${BUBBLE} ${colourOf(line, at).bubble}`,
+          <NumberText value={at} />,
+        );
+      })}
+      {line.arcs.map((arc, i) =>
+        arc.label
+          ? place(
+              `arc ${i}`,
+              { x: (x(arc.from) + x(arc.to)) / 2, y: ARC_LABEL_Y },
+              `-translate-x-1/2 ${BUBBLE} ${(arc.arrow ? PURPLE : BLUE).bubble}`,
+              <Units count={arcLength(arc)} />,
+            )
+          : null,
+      )}
+    </div>
+  );
+}
+
+/** An arc's length in units, read right to left: "٧ وحدات", "وحدتان". */
+function Units({ count }: { count: number }) {
+  const form = arabicPluralForm(count);
+  const word = ar.practice.numberLine.units[form];
+  // Ones and twos are said in words alone.
+  if (form === "one" || form === "two") return <span dir="rtl">{word}</span>;
+  return (
+    <span dir="rtl">
+      <NumberText value={count} /> {word}
+    </span>
+  );
+}
+
+/**
+ * The arcs, dashed, each rising from just above its points to its top
+ * (`riseOf`): a cubic curve whose control points are almost straight above
+ * its ends, so it leaves and reaches them nearly upright, beside their
+ * bubbles. A move has an arrowhead at its end.
+ */
+function Arcs({
+  line,
+  x,
+  lineY,
+}: {
+  line: NumberLine;
+  x: (value: number) => number;
+  lineY: number;
+}) {
+  const points = new Set(line.points.map(({ at }) => at));
+  /** An arc's end stops above its point, or comes down to a bare tick. */
+  const footOf = (value: number) =>
+    points.has(value) ? lineY - FEET : lineY - 3;
+  return (
+    <g
+      className="fill-none"
+      strokeWidth={1.75}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {line.arcs.map((arc, i) => {
+        const [x1, x2] = [x(arc.from), x(arc.to)];
+        const [y1, y2] = [footOf(arc.from), footOf(arc.to)];
+        const lean = 0.15 * (x2 - x1);
+        // A cubic curve rises 3/4 as high as its control points.
+        const controlY = lineY - FEET - riseOf(x2 - x1) / 0.75;
+        const colour = arc.arrow ? PURPLE : BLUE;
+        const path = [
+          `M${round(x1)} ${y1}`,
+          `C${round(x1 + lean)} ${round(controlY)}`,
+          `${round(x2 - lean)} ${round(controlY)}`,
+          `${round(x2)} ${y2}`,
+        ];
+        return (
+          <g key={i} className={colour.stroke}>
+            <path d={path.join(" ")} strokeDasharray="5 4" />
+            {arc.arrow && (
+              <polyline points={arrowhead(x2, y2, lean, y2 - controlY)} />
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/**
+ * An open arrowhead whose tip is at (x, y), pointing along (dx, dy): the
+ * curve's direction where it ends, from its last control point to its end.
+ */
+function arrowhead(x: number, y: number, dx: number, dy: number): string {
+  const length = Math.hypot(dx, dy);
+  const [ux, uy] = [dx / length, dy / length];
+  const [back, half] = [8, 5];
+  const base = { x: x - ux * back, y: y - uy * back };
+  const corners = [
+    [base.x - uy * half, base.y + ux * half],
+    [x, y],
+    [base.x + uy * half, base.y - ux * half],
+  ];
+  return corners
+    .map(([cx = 0, cy = 0]) => `${round(cx)},${round(cy)}`)
+    .join(" ");
+}
+
+function round(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/**
+ * What screen readers say for a drawing: its range, then each point and arc,
+ * with negatives said "سالب ٤". A point that hides its number is said to have
+ * none, so a "which number is marked?" question can't be answered by ear.
+ */
+export function describeNumberLine(line: NumberLine): string {
+  const text = ar.practice.numberLine;
+  const separator = ar.common.separator;
+  const say = (value: number) =>
+    value < 0 ? `${text.minus} ${formatInteger(-value)}` : formatInteger(value);
+  const units = (count: number) => {
+    const form = arabicPluralForm(count);
+    return form === "one" || form === "two"
+      ? text.units[form]
+      : `${formatInteger(count)} ${text.units[form]}`;
+  };
+  const sentences = [
+    `${text.line} ${say(line.from)} ${text.to} ${say(line.to)}${
+      line.step > 1 ? `${separator}${text.step} ${say(line.step)}` : ""
+    }`,
+    ...line.points.map((point) =>
+      point.label ? `${text.point} ${say(point.at)}` : text.hiddenPoint,
+    ),
+    ...line.arcs.map(
+      (arc) =>
+        `${arc.arrow ? text.arrow : text.arc} ${say(arc.from)} ${text.to} ${say(arc.to)}${
+          arc.label ? `${separator}${text.length} ${units(arcLength(arc))}` : ""
+        }`,
+    ),
+  ];
+  return sentences.map((sentence) => `${sentence}.`).join(" ");
+}
