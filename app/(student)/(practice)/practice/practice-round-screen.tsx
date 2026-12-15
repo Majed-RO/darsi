@@ -6,7 +6,7 @@ import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore, studentAnswers } from "@/client/store";
 import { type Answer, COMPARE_SIGNS, type CompareSign } from "@/domain/answer";
 import { type Attempt, attemptSchema } from "@/domain/attempt";
-import type { Block, Line, UnitBundle } from "@/domain/content";
+import type { Block, UnitBundle } from "@/domain/content";
 import {
   afterAnswer,
   canAskHint,
@@ -25,6 +25,7 @@ import {
   checkAnswer,
   type Item,
   type ItemTemplate,
+  type ItemText,
   type Level,
   topLevel,
 } from "@/domain/item";
@@ -54,9 +55,10 @@ import { withName } from "@/messages/with-name";
 import { AnswerKeypad } from "@/ui/answer-keypad";
 import { BusyButton } from "@/ui/busy-button";
 import { Button } from "@/ui/button";
-import { LessonBlocks, LessonLine } from "@/ui/lesson-content";
+import { ItemTextView, LessonBlocks, LessonLine } from "@/ui/lesson-content";
 import { Loading } from "@/ui/loading";
 import { MathText } from "@/ui/math-text";
+import { NumberLineDrawing } from "@/ui/number-line";
 import { NumberText } from "@/ui/number-text";
 
 import { BackLink, ScreenTitle } from "./screen-parts";
@@ -385,8 +387,11 @@ function Round({
           id="question"
           focusKey={`${question.key}-${question.state.tryNumber}`}
         >
-          <LessonLine line={question.item.question} />
+          <LessonLine line={question.item.question.line} />
         </QuestionText>
+        {question.item.question.numberLine && (
+          <NumberLineDrawing line={question.item.question.numberLine} />
+        )}
         <Hints
           hints={shownHints(template, question.item.numbers, question.state)}
         />
@@ -552,9 +557,9 @@ function Shown({
         </p>
       )}
       {message && (
-        <p>
-          <LessonLine line={message} />
-        </p>
+        <div>
+          <ItemTextView text={message} />
+        </div>
       )}
       {shown?.kind === "try-again" && (
         <p>{withName(inTurn(text.tryAgain, number), studentName)}</p>
@@ -570,7 +575,7 @@ function Shown({
 }
 
 /** The hints the student asked for; each new one takes the focus. */
-function Hints({ hints }: { hints: Line[] }) {
+function Hints({ hints }: { hints: ItemText[] }) {
   if (hints.length === 0) return null;
   return (
     <ol className="flex flex-col gap-2">
@@ -581,7 +586,7 @@ function Hints({ hints }: { hints: Line[] }) {
   );
 }
 
-function Hint({ number, hint }: { number: number; hint: Line }) {
+function Hint({ number, hint }: { number: number; hint: ItemText }) {
   const ref = useRef<HTMLLIElement>(null);
   // Shown when it's asked for, so the focus moves to it at once, before the
   // button that asked for it can disappear.
@@ -596,7 +601,7 @@ function Hint({ number, hint }: { number: number; hint: Line }) {
         {text.hint.label}
         <NumberText value={number} />
       </strong>
-      <LessonLine line={hint} />
+      <ItemTextView text={hint} />
     </li>
   );
 }
@@ -625,7 +630,7 @@ function HintButton({
 }
 
 /** The worked solution, step by step, after a second wrong answer. */
-function Solution({ steps }: { steps: Line[] }) {
+function Solution({ steps }: { steps: ItemText[] }) {
   return (
     <section aria-labelledby="solution" className="flex flex-col gap-2">
       <h3 id="solution" className="font-bold">
@@ -634,7 +639,7 @@ function Solution({ steps }: { steps: Line[] }) {
       <ol className="flex list-[arabic-indic] flex-col gap-1 ps-6 leading-loose">
         {steps.map((step, i) => (
           <li key={i}>
-            <LessonLine line={step} />
+            <ItemTextView text={step} />
           </li>
         ))}
       </ol>

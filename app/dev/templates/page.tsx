@@ -13,7 +13,7 @@ import {
   type UnitBundle,
   unitBundleSchema,
 } from "@/domain/content";
-import type { ItemTemplate } from "@/domain/item";
+import type { ItemTemplate, ItemText } from "@/domain/item";
 import {
   findEntry,
   type MisconceptionLibrary,
@@ -21,7 +21,7 @@ import {
   reviewSkills,
 } from "@/domain/misconception-library";
 import { ar } from "@/messages/ar";
-import { LessonBlocks, LessonLine } from "@/ui/lesson-content";
+import { ItemTextView, LessonBlocks, LessonLine } from "@/ui/lesson-content";
 import { Loading } from "@/ui/loading";
 import { MathText } from "@/ui/math-text";
 import { NumberText } from "@/ui/number-text";
@@ -227,10 +227,10 @@ function ExampleReview({
       </p>
       {example.ok ? (
         <>
-          <p>
+          <div>
             <strong className="me-1">{text.question}</strong>
-            <LessonLine line={example.question} />
-          </p>
+            <ItemTextView text={example.question} />
+          </div>
           {example.options && (
             <div>
               <strong>{text.options}</strong>
@@ -268,7 +268,7 @@ function ExampleReview({
                       <br />
                       {text.wrongAnswer} <AnswerText answer={m.answer} />
                       <br />
-                      <LessonLine line={m.message} />
+                      <ItemTextView text={m.message} />
                       {entry && entry.review.length > 0 && (
                         <>
                           <br />
@@ -283,10 +283,10 @@ function ExampleReview({
             </Part>
           )}
           <Part title={text.hints}>
-            <Steps lines={example.hints} />
+            <Steps texts={example.hints} />
           </Part>
           <Part title={text.solution}>
-            <Steps lines={example.solution} />
+            <Steps texts={example.solution} />
           </Part>
         </>
       ) : (
@@ -369,12 +369,12 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Steps({ lines }: { lines: readonly Line[] }) {
+function Steps({ texts }: { texts: readonly ItemText[] }) {
   return (
     <ol className="flex list-[arabic-indic] flex-col gap-1 ps-6">
-      {lines.map((line, index) => (
+      {texts.map((text, index) => (
         <li key={index}>
-          <LessonLine line={line} />
+          <ItemTextView text={text} />
         </li>
       ))}
     </ol>

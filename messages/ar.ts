@@ -274,6 +274,36 @@ export const ar = {
       check: "تحقّق من فهمك",
       showAnswer: "أظهر الإجابة",
     },
+    // A number line drawn under a question, a hint, a misconception message
+    // or a step of a worked solution, as screen readers describe it
+    // (ui/number-line.tsx): "خط الأعداد من سالب ١٠ إلى ١٠، بين كل علامتين
+    // ٢. نقطة عند ٤. نقطة دون رقم. سهم من ٤ إلى سالب ٣، طوله ٧ وحدات."
+    numberLine: {
+      line: "خط الأعداد من",
+      to: "إلى",
+      // Only when the ticks aren't 1 apart.
+      step: "بين كل علامتين",
+      point: "نقطة عند",
+      // A point whose number the student is asked to find.
+      hiddenPoint: "نقطة دون رقم",
+      arc: "قوس من",
+      arrow: "سهم من",
+      length: "طوله",
+      // An arc's length, drawn above it and said after "طوله", as the school
+      // books label their arcs: one text per plural form (messages/plural.ts).
+      // The few, many and other forms follow the number: "٧ وحدات", "١١
+      // وحدةً". An arc is never 0 long.
+      units: {
+        zero: "وحدة",
+        one: "وحدة واحدة",
+        two: "وحدتان",
+        few: "وحدات",
+        many: "وحدةً",
+        other: "وحدة",
+      },
+      // How a negative number is said: "سالب ٤".
+      minus: "سالب",
+    },
     // Darsi's keypad for a number answer.
     keypad: {
       answer: "إجابتك",

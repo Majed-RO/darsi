@@ -395,8 +395,9 @@ test("a choice question is answered with its buttons", async ({ page }) => {
   await wrong.click();
   await expect(wrong).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: text.check }).click();
-  await expect(shown(page).locator("p")).toHaveCount(2);
-  await expect(shown(page).locator("p").last()).toHaveText(text.tryAgain[0]!);
+  const parts = shown(page).locator(":scope > *");
+  await expect(parts).toHaveCount(2);
+  await expect(parts.last()).toHaveText(text.tryAgain[0]!);
   await expect(right).toHaveAttribute("aria-pressed", "false");
   await right.click();
   await page.getByRole("button", { name: text.check }).click();

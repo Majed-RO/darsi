@@ -122,7 +122,8 @@ describe("generateItem", () => {
       seed: 42,
     });
     const { a, b, c } = item.numbers;
-    expect(item.question[1]).toEqual({
+    expect(item.question.numberLine).toBeUndefined();
+    expect(item.question.line[1]).toEqual({
       type: "math",
       tokens: [
         { type: "number", value: a },
@@ -204,23 +205,50 @@ describe("generateItem", () => {
 
 describe("itemText", () => {
   it("fills derived numbers and a number question's answer", () => {
-    const line = itemText(
+    const text = itemText(
       addThenMultiply,
       { a: 2, b: 3, c: 4 },
       "`{a} + {bc} = {answer}`",
     );
-    expect(line).toEqual([
+    expect(text).toEqual({
+      line: [
+        {
+          type: "math",
+          tokens: [
+            { type: "number", value: 2 },
+            { type: "operator", operator: "+" },
+            { type: "number", value: 12 },
+            { type: "operator", operator: "=" },
+            { type: "number", value: 14 },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("fills a text's number line with the same numbers", () => {
+    const text = itemText(
+      addThenMultiply,
+      { a: 2, b: 3, c: 4 },
       {
-        type: "math",
-        tokens: [
-          { type: "number", value: 2 },
-          { type: "operator", operator: "+" },
-          { type: "number", value: 12 },
-          { type: "operator", operator: "=" },
-          { type: "number", value: 14 },
-        ],
+        text: "نبدأ من `{a}`.",
+        numberLine: {
+          from: 0,
+          to: 20,
+          step: 2,
+          points: [{ at: "a" }],
+          arcs: [{ from: "a", to: "answer", arrow: true }],
+        },
       },
-    ]);
+    );
+    expect(text.line).toHaveLength(3);
+    expect(text.numberLine).toEqual({
+      from: 0,
+      to: 20,
+      step: 2,
+      points: [{ at: 2, label: true }],
+      arcs: [{ from: 2, to: 14, label: true, arrow: true }],
+    });
   });
 
   it("gives no answer to fill for other kinds", () => {
@@ -375,7 +403,7 @@ describe("itemProblems", () => {
     // The worked solution's {answer} can't be filled with it either.
     expect(itemProblems(changed({ answerOf: () => 1.5 }), 1)).toEqual([
       "seed 1: the answer is 1.5, not a number answer",
-      'seed 1: "{answer}" is 1.5, which isn\'t a whole number',
+      'seed 1: step 2 of the solution: "{answer}" is 1.5, which isn\'t a whole number',
     ]);
     expect(itemProblems({ ...smallest, answerOf: () => 3 }, 1)).toEqual([
       "seed 1: the answer is 3, not a choice answer",
@@ -405,7 +433,7 @@ describe("itemProblems", () => {
 
   it("reports a text that can't be filled", () => {
     expect(itemProblems(changed({ hints: ["`{z}`", "تلميح."] }), 1)).toEqual([
-      'seed 1: "{z}" names no number of this item',
+      'seed 1: hint 1: "{z}" names no number of this item',
     ]);
     expect(itemProblems(changed({ solution: ["`{a} -{b}`"] }), 1)[0]).toMatch(
       /can't be read/,
@@ -416,6 +444,161 @@ describe("itemProblems", () => {
     expect(
       itemProblems({ ...smallest, options: ["`{b}`", "`{b}`", "`{c}`"] }, 1),
     ).toEqual(["seed 1: two options read the same"]);
+  });
+});
+
+describe("itemProblems, on number lines", () => {
+  // The distance between a number and its opposite, on a line from -6 to 6.
+  const apart = {
+    id: "opposites-apart",
+    version: 1,
+    level: 1,
+    reviewed: true,
+    kind: "number",
+    ranges: { a: [1, 6] },
+    generate: (random) => ({ a: random.int(1, 6) }),
+    derived: ({ a }) => ({ opposite: -a }),
+    answerOf: ({ a }) => 2 * a,
+    question: {
+      text: "ما المسافة بين العددين المحدّدين؟",
+      numberLine: {
+        from: -6,
+        to: 6,
+        points: [{ at: "a" }, { at: "opposite" }],
+      },
+    },
+    misconceptions: [
+      {
+        id: "not-doubled",
+        answerOf: ({ a }) => a,
+        message: "هذه مسافة أحد العددين عن الصفر.",
+      },
+    ],
+    hints: ["عُدّ العلامات بين العددين.", "ابدأ من الصفر."],
+    solution: [
+      {
+        text: "المسافة `{answer}`.",
+        numberLine: {
+          from: -6,
+          to: 6,
+          arcs: [{ from: "opposite", to: "a" }],
+        },
+      },
+    ],
+  } satisfies ItemTemplate<"a">;
+
+  const line = (spec: object) => ({
+    text: "انظر.",
+    numberLine: { from: -12, to: 12, step: 2, ...spec },
+  });
+  /** The template with a = 1, so the answer is 2, and other changes. */
+  const apartWith = (overrides: object) =>
+    ({ ...apart, generate: () => ({ a: 1 }), ...overrides }) as ItemTemplate;
+
+  it("accepts drawings that show the answer only in the worked solution", () => {
+    fc.assert(
+      fc.property(seed, (s) => {
+        expect(itemProblems(apart, s)).toEqual([]);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it("lets the question mark the answer with a point that hides its number", () => {
+    const marked = changed({
+      answerOf: ({ a }: { a: number }) => a,
+      question: {
+        text: "ما العدد المحدّد؟",
+        numberLine: { from: 0, to: 12, points: [{ at: "a", label: false }] },
+      },
+    });
+    expect(itemProblems(marked, 1)).toEqual([]);
+  });
+
+  it("refuses a question that shows the answer", () => {
+    expect(itemProblems(apartWith({}), 1)).toEqual([]);
+    expect(
+      itemProblems(
+        apartWith({ question: line({ points: [{ at: "answer" }] }) }),
+        1,
+      ),
+    ).toContain("seed 1: the question's number line shows the answer, 2");
+    expect(
+      itemProblems(apartWith({ question: line({ points: [{ at: 2 }] }) }), 1),
+    ).toEqual(["seed 1: the question's number line shows the answer, 2"]);
+  });
+
+  it("refuses a hint or a message that shows the answer, even by a point that hides its number", () => {
+    const hidden = line({ points: [{ at: 2, label: false }] });
+    expect(itemProblems(apartWith({ hints: [hidden, "تلميح."] }), 1)).toEqual([
+      "seed 1: hint 1's number line shows the answer, 2",
+    ]);
+    expect(
+      itemProblems(
+        apartWith({
+          misconceptions: [{ ...apart.misconceptions[0], message: hidden }],
+        }),
+        1,
+      ),
+    ).toEqual([
+      "seed 1: the misconception \"not-doubled\"'s message's number line shows the answer, 2",
+    ]);
+  });
+
+  it("refuses an arc that ends at the answer, or shows it as its length", () => {
+    const ending = line({ arcs: [{ from: 0, to: 2, label: false }] });
+    expect(itemProblems(apartWith({ hints: ["تلميح.", ending] }), 1)).toEqual([
+      "seed 1: hint 2's number line shows the answer, 2",
+    ]);
+    const long = line({ arcs: [{ from: "opposite", to: "a" }] });
+    expect(itemProblems(apartWith({ hints: ["تلميح.", long] }), 1)).toEqual([
+      "seed 1: hint 2's number line shows the answer, 2",
+    ]);
+    // The same arc, with its length hidden, ends at -1 and 1.
+    const hiddenLength = line({
+      arcs: [{ from: "opposite", to: "a", label: false }],
+    });
+    expect(
+      itemProblems(apartWith({ hints: ["تلميح.", hiddenLength] }), 1),
+    ).toEqual([]);
+  });
+
+  it("checks a choice against the number its right option shows alone", () => {
+    // The right option is `{a}`, a negative number.
+    const { a } = generateItem(smallest, 1).numbers;
+    const showing = (at: string) =>
+      ({
+        ...smallest,
+        hints: [line({ points: [{ at }] }), "تلميح."],
+      }) as ItemTemplate;
+    expect(itemProblems(showing("a"), 1)).toEqual([
+      `seed 1: hint 1's number line shows the answer, ${a}`,
+    ]);
+    expect(itemProblems(showing("c"), 1)).toEqual([]);
+    // A bold number is still the option's only number.
+    const bold = {
+      ...showing("a"),
+      options: ["**`{a}`**", "`{b}`", "`{c}`"],
+    } as ItemTemplate;
+    expect(itemProblems(bold, 1)).toEqual([
+      `seed 1: hint 1's number line shows the answer, ${a}`,
+    ]);
+  });
+
+  it("reports a drawing that can't be drawn, with its text", () => {
+    expect(
+      itemProblems(
+        apartWith({ hints: ["تلميح.", line({ from: 6, to: -6 })] }),
+        1,
+      ),
+    ).toEqual([
+      "seed 1: hint 2: the number line runs from 6 to -6: it must run from the smaller number to the larger",
+    ]);
+    expect(
+      itemProblems(apartWith({ question: line({ points: [{ at: "z" }] }) }), 1),
+    ).toEqual([
+      'seed 1: the number line\'s point, "z", names no number of this item',
+    ]);
   });
 });
 
@@ -521,6 +704,79 @@ describe("itemTemplateSchema", () => {
     expect(issues({ ...addThenMultiply, ...overrides })).toEqual(
       expect.arrayContaining([expect.stringMatching(message)]),
     );
+  });
+
+  describe("texts with a number line", () => {
+    const drawn = (numberLine: object, text = "انظر.") => ({
+      text,
+      numberLine,
+    });
+    const range = { from: -6, to: 6 };
+
+    it("accepts one on the question, a message, a hint and a solution step", () => {
+      expect(
+        issues({
+          ...addThenMultiply,
+          question: drawn({ ...range, points: [{ at: "a", label: false }] }),
+          misconceptions: [
+            {
+              id: "x",
+              answerOf: () => 1,
+              message: drawn({ ...range, arcs: [{ from: 0, to: "b" }] }),
+            },
+          ],
+          hints: ["تلميح.", drawn({ ...range, step: 2 })],
+          solution: [
+            drawn({
+              ...range,
+              arcs: [{ from: "a", to: "answer", arrow: true }],
+            }),
+          ],
+        }),
+      ).toEqual([]);
+    });
+
+    it.each([
+      [
+        "a hint's line that names the answer",
+        { hints: [drawn({ ...range, points: [{ at: "answer" }] }), "تلميح."] },
+        /only the worked solution's number lines/,
+      ],
+      [
+        "a question's line that names the answer",
+        { question: drawn({ from: "answer", to: 9 }) },
+        /only the worked solution's number lines/,
+      ],
+      [
+        "a mistake in the text beside a line",
+        { question: drawn(range, "اجمع 2") },
+        /digit outside math/,
+      ],
+      [
+        "a number that isn't a name or a whole number",
+        { hints: [drawn({ from: "2a", to: 6 }), "تلميح."] },
+        /a number's name/,
+      ],
+      [
+        "a field a line doesn't have",
+        { hints: [drawn({ ...range, ticks: 3 }), "تلميح."] },
+        /./,
+      ],
+      ["a text that's neither", { question: 3 }, /./],
+    ])("refuses %s", (_, overrides, message) => {
+      expect(issues({ ...addThenMultiply, ...overrides })).toEqual(
+        expect.arrayContaining([expect.stringMatching(message)]),
+      );
+    });
+
+    it("refuses a line on a choice's option", () => {
+      expect(
+        issues({
+          ...smallest,
+          options: [drawn(range, "`{a}`"), "`{b}`", "`{c}`"],
+        }),
+      ).not.toEqual([]);
+    });
   });
 
   it("refuses a choice without options, or with too many", () => {

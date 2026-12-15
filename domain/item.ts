@@ -21,7 +21,9 @@
 //   } satisfies ItemTemplate<"a" | "b" | "c">;
 //
 // Texts are data with placeholders (see item-text.ts), so the build can check
-// them. A template's version goes up whenever its numbers or its answer change,
+// them. The question, a misconception message, a hint or a step of the worked
+// solution may also draw a number line under its text (see number-line.ts).
+// A template's version goes up whenever its numbers or its answer change,
 // since the server can only re-check an attempt made with the current version.
 
 import { z } from "zod";
@@ -40,6 +42,15 @@ import {
   TextError,
   type TextValues,
 } from "./item-text.ts";
+import {
+  fillNumberLine,
+  hiddenPoints,
+  namesInNumberLine,
+  type NumberLine,
+  type NumberLineSpec,
+  numberLineSpecSchema,
+  revealedNumbers,
+} from "./number-line.ts";
 import { createRandom, type Random } from "./rng.ts";
 
 export type { Random } from "./rng.ts";
@@ -57,6 +68,13 @@ export type Numbers<Name extends string = string> = {
 /** The name `{answer}` gives a number question's answer, in its solution. */
 export const ANSWER_PLACEHOLDER = "answer";
 
+/** A template's text, alone or with a number line drawn under it. */
+export type TemplateText =
+  string | { text: string; numberLine: NumberLineSpec };
+
+/** A template's text filled with an item's numbers, ready to show. */
+export type ItemText = { line: Line; numberLine?: NumberLine };
+
 /** A wrong answer students are known to give, and what to tell them. */
 export interface Misconception<Name extends string, A> {
   /**
@@ -68,7 +86,7 @@ export interface Misconception<Name extends string, A> {
   /** The wrong answer this misconception gives for the item's numbers. */
   answerOf(numbers: Numbers<Name>): A;
   /** What the student is told, as a text with placeholders. */
-  message: string;
+  message: TemplateText;
 }
 
 interface TemplateBase<Name extends string> {
@@ -85,11 +103,11 @@ interface TemplateBase<Name extends string> {
   generate(random: Random): Numbers<Name>;
   /** More named numbers the texts use, computed from the item's numbers. */
   derived?(numbers: Numbers<Name>): Numbers;
-  question: string;
+  question: TemplateText;
   /** Two hints, each a step closer, never giving the answer away. */
-  hints: readonly [string, string];
+  hints: readonly [TemplateText, TemplateText];
   /** The worked solution, one step per text. */
-  solution: readonly string[];
+  solution: readonly TemplateText[];
 }
 
 type ByKind<Name extends string, K extends AnswerKind> = TemplateBase<Name> & {
@@ -98,7 +116,10 @@ type ByKind<Name extends string, K extends AnswerKind> = TemplateBase<Name> & {
   misconceptions: readonly Misconception<Name, AnswerOf[K]>[];
 } & (K extends "choice"
     ? {
-        /** 2 to 4 texts. The answer is an option's position in this list. */
+        /**
+         * 2 to 4 texts, without drawings. The answer is an option's
+         * position in this list.
+         */
         options: readonly string[];
       }
     : { options?: never });
@@ -133,7 +154,7 @@ export type Item = {
   kind: AnswerKind;
   seed: number;
   numbers: Numbers;
-  question: Line;
+  question: ItemText;
   /** A choice's options, in the order they're shown, each with its position. */
   options?: { index: number; text: Line }[];
 };
@@ -150,7 +171,8 @@ export class TemplateError extends Error {
  * Makes the item a seed gives.
  *
  * @throws {TemplateError} if the template's numbers don't match its ranges.
- * @throws {TextError} if its question or options can't be filled.
+ * @throws {TextError} if its question or options can't be filled, or the
+ * question's number line can't be drawn.
  */
 export function generateItem(template: ItemTemplate, seed: number): Item {
   const random = createRandom(seed);
@@ -164,7 +186,7 @@ export function generateItem(template: ItemTemplate, seed: number): Item {
     kind: template.kind,
     seed,
     numbers,
-    question: fillText(template.question, values),
+    question: fillItemText(template.question, values),
   };
   if (template.kind === "choice") {
     item.options = shuffled(template.options.length, random).map((index) => ({
@@ -227,13 +249,26 @@ function textValues(template: ItemTemplate, numbers: Numbers): TextValues {
   return values;
 }
 
-/** One of a template's texts, filled with an item's numbers. */
+/**
+ * One of a template's texts, filled with an item's numbers, with its number
+ * line if it has one.
+ *
+ * @throws {TextError} if the text can't be filled or its line can't be drawn.
+ */
 export function itemText(
   template: ItemTemplate,
   numbers: Numbers,
-  text: string,
-): Line {
-  return fillText(text, textValues(template, numbers));
+  text: TemplateText,
+): ItemText {
+  return fillItemText(text, textValues(template, numbers));
+}
+
+function fillItemText(text: TemplateText, values: TextValues): ItemText {
+  if (typeof text === "string") return { line: fillText(text, values) };
+  return {
+    line: fillText(text.text, values),
+    numberLine: fillNumberLine(text.numberLine, values),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -348,12 +383,50 @@ export function itemProblems(template: ItemTemplate, seed: number): string[] {
     );
   }
 
-  const texts = [
-    ...template.hints,
-    ...template.solution,
-    ...misconceptions.map((m) => m.message),
+  // Every text but the options, with what its number line may show of the
+  // answer: the question may mark it with a point that hides its number,
+  // hints and misconception messages may show nothing of it, and the worked
+  // solution anything.
+  const texts: {
+    where: string;
+    text: TemplateText;
+    may: "mark" | "nothing" | "anything";
+  }[] = [
+    { where: "the question", text: template.question, may: "mark" },
+    ...template.hints.map((text, i) => ({
+      where: `hint ${i + 1}`,
+      text,
+      may: "nothing" as const,
+    })),
+    ...misconceptions.map((m) => ({
+      where: `the misconception "${m.id}"'s message`,
+      text: m.message,
+      may: "nothing" as const,
+    })),
+    ...template.solution.map((text, i) => ({
+      where: `step ${i + 1} of the solution`,
+      text,
+      may: "anything" as const,
+    })),
   ];
-  for (const text of texts) run(() => itemText(template, item.numbers, text));
+  const answer = answerShown(template, item.numbers);
+  for (const { where, text, may } of texts) {
+    let filled: ItemText;
+    try {
+      filled = itemText(template, item.numbers, text);
+    } catch (error) {
+      problems.push(at(`${where}: ${messageOf(error)}`));
+      continue;
+    }
+    const line = filled.numberLine;
+    if (!line || answer === undefined || may === "anything") continue;
+    if (
+      revealedNumbers(line).has(answer) ||
+      (may === "nothing" && hiddenPoints(line).has(answer))
+    ) {
+      problems.push(at(`${where}'s number line shows the answer, ${answer}`));
+    }
+  }
   if (item.options) {
     const shown = new Set(
       item.options.map((option) => JSON.stringify(option.text)),
@@ -362,6 +435,40 @@ export function itemProblems(template: ItemTemplate, seed: number): string[] {
       problems.push(at("two options read the same"));
   }
   return problems;
+}
+
+/**
+ * The answer as a number a drawing could show: a number question's answer,
+ * or the number a choice's right option shows alone. Undefined for other
+ * answers, and for an answer the template fails to give, which `itemProblems`
+ * reports on its own.
+ */
+function answerShown(
+  template: ItemTemplate,
+  numbers: Numbers,
+): number | undefined {
+  try {
+    if (template.kind === "number") return template.answerOf(numbers);
+    if (template.kind !== "choice") return undefined;
+    const option = template.options[template.answerOf(numbers)];
+    return option === undefined
+      ? undefined
+      : singleNumber(fillText(option, textValues(template, numbers)));
+  } catch {
+    return undefined;
+  }
+}
+
+/** The number a line shows, when it shows one number and nothing else. */
+export function singleNumber(line: Line): number | undefined {
+  // A bold number still shows only that number.
+  const [only, ...rest] = line.flatMap((inline) =>
+    inline.type === "strong" ? inline.children : [inline],
+  );
+  if (rest.length > 0 || only?.type !== "math" || only.tokens.length !== 1)
+    return undefined;
+  const [token] = only.tokens;
+  return token?.type === "number" ? token.value : undefined;
 }
 
 /**
@@ -431,6 +538,43 @@ const hidingTextSchema = textSchema.refine((text) => {
   }
 }, `only the worked solution may use {${ANSWER_PLACEHOLDER}}`);
 
+/** A number line that mustn't give the answer away by its name. */
+const hidingNumberLineSchema = numberLineSpecSchema.refine(
+  (spec) => !namesInNumberLine(spec).has(ANSWER_PLACEHOLDER),
+  `only the worked solution's number lines may use "${ANSWER_PLACEHOLDER}"`,
+);
+
+/**
+ * A template's text: a string, or a text with its number line. Its form is
+ * chosen by its type, not by a union, so a mistake is reported as itself
+ * rather than as "Invalid input".
+ */
+function templateTextSchema(text: z.ZodType, numberLine: z.ZodType) {
+  const withLine = z.strictObject({ text, numberLine });
+  return z
+    .custom<TemplateText>(() => true)
+    .superRefine((value, ctx) => {
+      const parsed = (typeof value === "string" ? text : withLine).safeParse(
+        value,
+      );
+      for (const issue of parsed.error?.issues ?? []) {
+        ctx.addIssue({
+          code: "custom",
+          message: issue.message,
+          path: issue.path,
+        });
+      }
+    });
+}
+
+const anyTemplateText = templateTextSchema(textSchema, numberLineSpecSchema);
+
+/** A template's text that mustn't give the answer away. */
+const hidingTemplateText = templateTextSchema(
+  hidingTextSchema,
+  hidingNumberLineSchema,
+);
+
 export const itemTemplateSchema = z
   .strictObject({
     id: idSchema,
@@ -447,17 +591,17 @@ export const itemTemplateSchema = z
     generate: fn,
     derived: fn.optional(),
     answerOf: fn,
-    question: hidingTextSchema,
+    question: hidingTemplateText,
     options: z.array(hidingTextSchema).min(2).max(4).optional(),
     misconceptions: z.array(
       z.strictObject({
         id: idSchema,
         answerOf: fn,
-        message: hidingTextSchema,
+        message: hidingTemplateText,
       }),
     ),
-    hints: z.tuple([hidingTextSchema, hidingTextSchema]),
-    solution: z.array(textSchema).min(1),
+    hints: z.tuple([hidingTemplateText, hidingTemplateText]),
+    solution: z.array(anyTemplateText).min(1),
   })
   .superRefine((template, ctx) => {
     if (ANSWER_PLACEHOLDER in template.ranges) {

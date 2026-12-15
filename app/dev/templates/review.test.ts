@@ -65,7 +65,7 @@ describe("example", () => {
     const shown = example(numberTemplate, 7);
     if (!shown.ok) throw new Error(shown.problem);
 
-    const [a = 0, b = 0] = numbersIn(shown.question);
+    const [a = 0, b = 0] = numbersIn(shown.question.line);
     expect(shown).toMatchObject({
       seed: 7,
       answer: { kind: "number", value: a + b },
@@ -74,9 +74,12 @@ describe("example", () => {
       ],
     });
     expect(shown.options).toBeUndefined();
-    expect(numbersIn(shown.misconceptions[0]?.message ?? [])).toEqual([a, b]);
-    expect(shown.hints.map(numbersIn)).toEqual([[], [a]]);
-    expect(shown.solution.map(numbersIn)).toEqual([[a, b]]);
+    expect(numbersIn(shown.misconceptions[0]?.message.line ?? [])).toEqual([
+      a,
+      b,
+    ]);
+    expect(shown.hints.map(({ line }) => numbersIn(line))).toEqual([[], [a]]);
+    expect(shown.solution.map(({ line }) => numbersIn(line))).toEqual([[a, b]]);
   });
 
   it("marks a choice's correct option and shows a misconception's option", () => {
