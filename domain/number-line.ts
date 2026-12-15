@@ -126,6 +126,13 @@ export function fillNumberLine(
       `the number line runs from ${from} to ${to}: it must run from the smaller number to the larger`,
     );
   }
+  // Both ends are safe whole numbers, but the distance between them may not
+  // be, and every length on the line is counted from it.
+  if (!Number.isSafeInteger(to - from)) {
+    throw new TextError(
+      `the number line from ${from} to ${to} is too long to draw`,
+    );
+  }
   if ((to - from) % step !== 0) {
     throw new TextError(
       `the number line from ${from} to ${to} isn't a whole number of steps of ${step}`,

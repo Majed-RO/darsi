@@ -117,6 +117,15 @@ describe("fillNumberLine", () => {
       "the number line runs from 4 to 4: it must run from the smaller number to the larger",
     ],
     [
+      "a line longer than the safe whole numbers",
+      {
+        from: -Number.MAX_SAFE_INTEGER,
+        to: Number.MAX_SAFE_INTEGER,
+        step: Number.MAX_SAFE_INTEGER,
+      },
+      `the number line from -${Number.MAX_SAFE_INTEGER} to ${Number.MAX_SAFE_INTEGER} is too long to draw`,
+    ],
+    [
       "a line that isn't a whole number of steps",
       { from: 0, to: 10, step: 3 },
       "the number line from 0 to 10 isn't a whole number of steps of 3",

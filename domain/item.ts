@@ -461,7 +461,10 @@ function answerShown(
 
 /** The number a line shows, when it shows one number and nothing else. */
 export function singleNumber(line: Line): number | undefined {
-  const [only, ...rest] = line;
+  // A bold number still shows only that number.
+  const [only, ...rest] = line.flatMap((inline) =>
+    inline.type === "strong" ? inline.children : [inline],
+  );
   if (rest.length > 0 || only?.type !== "math" || only.tokens.length !== 1)
     return undefined;
   const [token] = only.tokens;

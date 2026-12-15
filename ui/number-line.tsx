@@ -133,10 +133,61 @@ type Layout = {
   lineY: number;
   tickLabelY: number;
   bubbleY: number;
+  /** Where each labelled arc's length is shown, by the arc's index. */
+  arcLabelY: ReadonlyMap<number, number>;
 };
 
-/** Where the arcs' lengths are shown: the top row, above everything else. */
+/**
+ * Where the arcs' lengths are shown: the top row is above everything else,
+ * and each row under it is `ARC_LABEL_ROW` lower.
+ */
 const ARC_LABEL_Y = 16;
+const ARC_LABEL_ROW = 28;
+
+/** The room kept between two lengths' bubbles in one row. */
+const ARC_LABEL_GAP = 4;
+
+/**
+ * About how wide a length's bubble is, in the drawing's units: a character
+ * is about 7.2 px, plus 14 px of padding and border, and a unit can be as
+ * small as about 0.87 px, in a hint's box on a 360 px screen. Too wide only
+ * puts a bubble a row higher.
+ */
+function bubbleWidth(text: string): number {
+  return (text.length * 7.2 + 14) / 0.87;
+}
+
+/**
+ * Which row each labelled arc's length goes in, by the arc's index, 0 being
+ * the row nearest the arcs: the nearest row where its bubble overlaps no
+ * other. Shorter arcs come first, so an arc inside another has its length
+ * under the outer arc's. Each bubble stays centred above its arc's middle.
+ */
+function arcLabelRows(line: NumberLine): Map<number, number> {
+  const placed: { row: number; left: number; right: number }[] = [];
+  const rows = new Map<number, number>();
+  const labelled = line.arcs
+    .map((arc, index) => ({ arc, index }))
+    .filter(({ arc }) => arc.label)
+    .sort((p, q) => arcLength(p.arc) - arcLength(q.arc));
+  for (const { arc, index } of labelled) {
+    const middle = (xOf(line, arc.from) + xOf(line, arc.to)) / 2;
+    const half = (bubbleWidth(unitsText(arcLength(arc))) + ARC_LABEL_GAP) / 2;
+    const [left, right] = [middle - half, middle + half];
+    let row = 0;
+    while (
+      placed.some(
+        (other) =>
+          other.row === row && other.left < right && left < other.right,
+      )
+    ) {
+      row += 1;
+    }
+    placed.push({ row, left, right });
+    rows.set(index, row);
+  }
+  return rows;
+}
 
 /**
  * Where each row of the drawing goes, from the top: the arcs' lengths, then
@@ -144,7 +195,10 @@ const ARC_LABEL_Y = 16;
  * ticks' numbers under it.
  */
 function layoutOf(line: NumberLine): Layout {
-  const lengths = line.arcs.some((arc) => arc.label) ? 2 * ARC_LABEL_Y : 0;
+  const rows = arcLabelRows(line);
+  const rowCount = rows.size === 0 ? 0 : Math.max(...rows.values()) + 1;
+  const lengths =
+    rowCount === 0 ? 0 : 2 * ARC_LABEL_Y + (rowCount - 1) * ARC_LABEL_ROW;
   const highest = Math.max(
     0,
     ...line.arcs.map((arc) => riseOf(xOf(line, arc.to) - xOf(line, arc.from))),
@@ -159,6 +213,12 @@ function layoutOf(line: NumberLine): Layout {
     lineY,
     tickLabelY: lineY + 20,
     bubbleY: lineY - BUBBLE_RISE,
+    arcLabelY: new Map(
+      [...rows].map(([index, row]) => [
+        index,
+        ARC_LABEL_Y + (rowCount - 1 - row) * ARC_LABEL_ROW,
+      ]),
+    ),
   };
 }
 
@@ -290,7 +350,10 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
         arc.label
           ? place(
               `arc ${i}`,
-              { x: (x(arc.from) + x(arc.to)) / 2, y: ARC_LABEL_Y },
+              {
+                x: (x(arc.from) + x(arc.to)) / 2,
+                y: layout.arcLabelY.get(i) ?? ARC_LABEL_Y,
+              },
               `-translate-x-1/2 ${BUBBLE} ${(arc.arrow ? PURPLE : BLUE).bubble}`,
               <Units count={arcLength(arc)} />,
             )
@@ -298,6 +361,16 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
       )}
     </div>
   );
+}
+
+/** An arc's length in units, as text: "٧ وحدات", "وحدتان". */
+function unitsText(count: number): string {
+  const form = arabicPluralForm(count);
+  const word = ar.practice.numberLine.units[form];
+  // Ones and twos are said in words alone.
+  return form === "one" || form === "two"
+    ? word
+    : `${formatInteger(count)} ${word}`;
 }
 
 /** An arc's length in units, read right to left: "٧ وحدات", "وحدتان". */
@@ -398,12 +471,6 @@ export function describeNumberLine(line: NumberLine): string {
   const separator = ar.common.separator;
   const say = (value: number) =>
     value < 0 ? `${text.minus} ${formatInteger(-value)}` : formatInteger(value);
-  const units = (count: number) => {
-    const form = arabicPluralForm(count);
-    return form === "one" || form === "two"
-      ? text.units[form]
-      : `${formatInteger(count)} ${text.units[form]}`;
-  };
   const sentences = [
     `${text.line} ${say(line.from)} ${text.to} ${say(line.to)}${
       line.step > 1 ? `${separator}${text.step} ${say(line.step)}` : ""
@@ -414,7 +481,9 @@ export function describeNumberLine(line: NumberLine): string {
     ...line.arcs.map(
       (arc) =>
         `${arc.arrow ? text.arrow : text.arc} ${say(arc.from)} ${text.to} ${say(arc.to)}${
-          arc.label ? `${separator}${text.length} ${units(arcLength(arc))}` : ""
+          arc.label
+            ? `${separator}${text.length} ${unitsText(arcLength(arc))}`
+            : ""
         }`,
     ),
   ];

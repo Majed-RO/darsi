@@ -575,6 +575,14 @@ describe("itemProblems, on number lines", () => {
       `seed 1: hint 1's number line shows the answer, ${a}`,
     ]);
     expect(itemProblems(showing("c"), 1)).toEqual([]);
+    // A bold number is still the option's only number.
+    const bold = {
+      ...showing("a"),
+      options: ["**`{a}`**", "`{b}`", "`{c}`"],
+    } as ItemTemplate;
+    expect(itemProblems(bold, 1)).toEqual([
+      `seed 1: hint 1's number line shows the answer, ${a}`,
+    ]);
   });
 
   it("reports a drawing that can't be drawn, with its text", () => {

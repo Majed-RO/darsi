@@ -180,6 +180,64 @@ describe("NumberLineDrawing", () => {
     ]);
   });
 
+  it("puts lengths whose bubbles would overlap in rows, each above its own arc", () => {
+    // The distances from 0 to 2 and to -2: their middles are 27 units apart,
+    // less than a bubble's width.
+    const opposites: NumberLineSpec = {
+      from: -10,
+      to: 10,
+      step: 2,
+      arcs: [
+        { from: 0, to: 2 },
+        { from: 0, to: -2 },
+      ],
+    };
+    const html = render(opposites);
+    const [right, left] = bubbles(labels(html));
+    expect(right).toMatchObject({ text: "وحدتان", left: 54.25 });
+    expect(left).toMatchObject({ text: "وحدتان", left: 45.75 });
+    expect(right?.top).not.toBe(left?.top);
+    // The drawing grows by the second row.
+    const one = render({ ...opposites, arcs: [{ from: 0, to: 2 }] });
+    expect(heightOf(html)).toBe(heightOf(one) + 28);
+  });
+
+  it("puts an inner arc's length under the outer arc's", () => {
+    const shown = bubbles(
+      labels(
+        render({
+          from: 0,
+          to: 4,
+          arcs: [
+            { from: 0, to: 4 },
+            { from: 1, to: 3 },
+          ],
+        }),
+      ),
+    );
+    const outer = shown.find((label) => label.text === "٤ وحدات");
+    const inner = shown.find((label) => label.text === "وحدتان");
+    expect(outer?.left).toBe(50);
+    expect(inner?.left).toBe(50);
+    expect(inner?.top).toBeGreaterThan(outer?.top ?? Infinity);
+  });
+
+  it("keeps lengths in one row when their bubbles don't touch", () => {
+    const html = render({
+      from: 0,
+      to: 10,
+      arcs: [
+        { from: 0, to: 3 },
+        { from: 3, to: 8 },
+      ],
+    });
+    const [first, second] = bubbles(labels(html));
+    expect(first?.top).toBe(second?.top);
+    expect(heightOf(html)).toBe(
+      heightOf(render({ from: 0, to: 10, arcs: [{ from: 3, to: 8 }] })),
+    );
+  });
+
   it("counts an arc's length as Arabic counts", () => {
     const length = (to: number) =>
       bubbles(labels(render({ from: 0, to: 12, arcs: [{ from: 0, to }] })))[0]
