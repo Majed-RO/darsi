@@ -369,7 +369,13 @@ function Round({
             <NumberText value={ROUND_LENGTH} />
           </p>
           {!unsaved && canAskHint(question.state) && (
-            <HintButton first={question.state.hints === 0} onClick={askHint} />
+            <HintButton
+              first={question.state.hints === 0}
+              // An answer being saved recorded the hints seen before it, so
+              // none comes in between.
+              disabled={saving}
+              onClick={askHint}
+            />
           )}
         </div>
         <QuestionText
@@ -534,7 +540,9 @@ function Shown({
         <p className="text-green-700 dark:text-green-400">
           {withName(
             inTurn(
-              shown.outcome === "clean"
+              // By the try the answer came on: a right first answer after a
+              // hint is helped, not right on the second try.
+              question.state.tryNumber === 1
                 ? text.right.firstTry
                 : text.right.secondTry,
               number,
@@ -595,14 +603,22 @@ function Hint({ number, hint }: { number: number; hint: Line }) {
 
 function HintButton({
   first,
+  disabled,
   onClick,
 }: {
   /** No hint was shown yet. */
   first: boolean;
+  disabled: boolean;
   onClick: () => void;
 }) {
   return (
-    <Button type="button" variant="outline" size="sm" onClick={onClick}>
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={disabled}
+      onClick={onClick}
+    >
       {first ? text.hint.ask : text.hint.another}
     </Button>
   );

@@ -115,6 +115,12 @@ describe("a question's tries", () => {
     );
   });
 
+  // The praise follows the try: a hint doesn't make it a second try.
+  it("keeps the try a right answer came on", () => {
+    expect(answered([RIGHT], withHint(NEW_QUESTION)).tryNumber).toBe(1);
+    expect(answered([ADDED, RIGHT]).tryNumber).toBe(2);
+  });
+
   it("has no outcome while a try is left", () => {
     expect(questionOutcome(NEW_QUESTION)).toBeUndefined();
     expect(questionOutcome(answered([ADDED]))).toBeUndefined();

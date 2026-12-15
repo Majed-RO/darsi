@@ -298,8 +298,9 @@ test("the same misconception on two questions suggests reviewing an earlier skil
   );
 
   // Adding b and c instead of multiplying them, on two questions; each time
-  // right on the second try. Not on a question where adding gives the right
-  // answer (b = c = 2): that one is answered right at once.
+  // right on the second try. Where adding gives the right answer (b = c = 2),
+  // adding first instead, whose entry suggests no review. So no question is
+  // right at once, and the round never steps up to the next level's template.
   let matched = 0;
   for (let question = 1; matched < 2; question++) {
     expect(question, "two questions to add b and c on").toBeLessThanOrEqual(
@@ -313,6 +314,9 @@ test("the same misconception on two questions suggests reviewing an earlier skil
       await answerNumber(page, a! + b! + c!);
       await expect(shown(page)).toContainText("بدل أن تضربهما");
       matched++;
+    } else {
+      await answerNumber(page, (a! + b!) * c!);
+      await expect(shown(page)).toContainText("يبدو أنك جمعت أولًا");
     }
     await answerNumber(page, a! + b! * c!);
     await expect(
@@ -349,12 +353,17 @@ test("the same misconception on two questions suggests reviewing an earlier skil
   await expect(page).toHaveURL(
     new RegExp(`${MULTIPLY}/review-for/without-brackets/practice$`),
   );
+  // Right on the first try after a hint: helped, but still praised as a
+  // first try.
+  await page.getByRole("button", { name: text.hint.ask }).click();
   await multiply(page, true);
   await expect(shown(page)).toHaveText(withName(text.right.firstTry[0]!, name));
   const attempts = await savedAttempts(page);
   expect(attempts.at(-1)).toMatchObject({
     kind: "suggested-review",
     skill: "multiply",
+    tryNumber: 1,
+    hintsBefore: 1,
   });
   expect(
     attempts
