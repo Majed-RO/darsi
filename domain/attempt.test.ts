@@ -4,6 +4,7 @@ import {
   type Attempt,
   attemptSchema,
   countsTowardMastery,
+  isPractice,
   isUnmatchedWrong,
 } from "./attempt";
 
@@ -28,12 +29,53 @@ const attempt: Attempt = {
   answer: "20",
   correct: false,
   misconceptionId: "left-to-right",
+  ambiguousMisconceptionIds: [],
   answeredAt: "2026-12-11T10:00:00Z",
 };
 
 describe("attemptSchema", () => {
   it("accepts a complete attempt", () => {
     expect(attemptSchema.parse(attempt)).toEqual(attempt);
+  });
+
+  it.each(["suggested-review", "review"])("accepts the kind %s", (kind) => {
+    expect(attemptSchema.safeParse({ ...attempt, kind }).success).toBe(true);
+  });
+
+  it("reads an answer saved before the ambiguous list existed as not ambiguous", () => {
+    const older: Partial<Attempt> = { ...attempt };
+    delete older.ambiguousMisconceptionIds;
+    expect(attemptSchema.parse(older)).toEqual(attempt);
+  });
+
+  const both = ["left-to-right", "added-instead"];
+
+  it("accepts a wrong answer attributed to none of the misconceptions it matched", () => {
+    const ambiguous = {
+      ...attempt,
+      misconceptionId: null,
+      ambiguousMisconceptionIds: both,
+    };
+    expect(attemptSchema.safeParse(ambiguous).success).toBe(true);
+  });
+
+  it.each([
+    [
+      "a right answer",
+      { correct: true, misconceptionId: null, ambiguousMisconceptionIds: both },
+    ],
+    [
+      "an answer attributed to a misconception",
+      { ambiguousMisconceptionIds: both },
+    ],
+    [
+      "a single entry",
+      { misconceptionId: null, ambiguousMisconceptionIds: ["left-to-right"] },
+    ],
+  ])("refuses an ambiguous list on %s", (_, change) => {
+    expect(attemptSchema.safeParse({ ...attempt, ...change }).success).toBe(
+      false,
+    );
   });
 
   it.each([
@@ -69,15 +111,35 @@ describe("countsTowardMastery", () => {
 });
 
 describe("isUnmatchedWrong", () => {
+  const unmatched = {
+    correct: false,
+    misconceptionId: null,
+    ambiguousMisconceptionIds: [],
+  };
+
   it("recognizes a wrong answer that matched no misconception", () => {
-    expect(isUnmatchedWrong({ correct: false, misconceptionId: null })).toBe(
-      true,
-    );
+    expect(isUnmatchedWrong(unmatched)).toBe(true);
     expect(
-      isUnmatchedWrong({ correct: false, misconceptionId: "left-to-right" }),
+      isUnmatchedWrong({ ...unmatched, misconceptionId: "left-to-right" }),
     ).toBe(false);
-    expect(isUnmatchedWrong({ correct: true, misconceptionId: null })).toBe(
-      false,
-    );
+    expect(isUnmatchedWrong({ ...unmatched, correct: true })).toBe(false);
+  });
+
+  it("doesn't count an answer two misconceptions give as unmatched", () => {
+    expect(
+      isUnmatchedWrong({
+        ...unmatched,
+        ambiguousMisconceptionIds: ["left-to-right", "added-instead"],
+      }),
+    ).toBe(false);
+  });
+});
+
+describe("isPractice", () => {
+  it("counts every kind but the diagnostic's as practice", () => {
+    expect(isPractice({ kind: "practice" })).toBe(true);
+    expect(isPractice({ kind: "suggested-review" })).toBe(true);
+    expect(isPractice({ kind: "review" })).toBe(true);
+    expect(isPractice({ kind: "diagnostic" })).toBe(false);
   });
 });

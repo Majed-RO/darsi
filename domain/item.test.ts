@@ -259,10 +259,11 @@ describe("checkAnswer", () => {
     });
   });
 
-  it("attributes an answer two misconceptions give to neither", () => {
+  it("attributes an answer two misconceptions give to neither, naming both", () => {
     // 1 + 1 × 2 is 3, and both (1 + 1) × 2 and 1 + 1 + 2 give 4.
     expect(checkAnswer(addThenMultiply, { a: 1, b: 1, c: 2 }, 4)).toEqual({
       correct: false,
+      ambiguous: ["left-to-right", "added-instead"],
     });
   });
 

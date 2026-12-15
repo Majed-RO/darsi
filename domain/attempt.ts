@@ -9,9 +9,27 @@ import { idSchema, gradeSchema } from "./content.ts";
 import { LEVELS } from "./item.ts";
 import { MAX_SEED } from "./rng.ts";
 
-export const ATTEMPT_KINDS = ["diagnostic", "practice"] as const;
+/**
+ * Why an item was given: the diagnostic test; practice the student chose; a
+ * review a repeated misconception suggested; or the review that comes some
+ * days after a skill is mastered.
+ */
+export const ATTEMPT_KINDS = [
+  "diagnostic",
+  "practice",
+  "suggested-review",
+  "review",
+] as const;
 
 export type AttemptKind = (typeof ATTEMPT_KINDS)[number];
+
+/**
+ * Whether an attempt shows how the student practises a skill: every kind
+ * but the diagnostic's, which places a student rather than practising.
+ */
+export function isPractice(attempt: Pick<Attempt, "kind">): boolean {
+  return attempt.kind !== "diagnostic";
+}
 
 /** A student gets a second try after a wrong first answer, and no third. */
 export const MAX_TRIES = 2;
@@ -19,46 +37,65 @@ export const MAX_TRIES = 2;
 /** Each item offers two hints, on request. */
 export const MAX_HINTS = 2;
 
-export const attemptSchema = z.strictObject({
-  /** Made on the phone, so the server stores each answer once. */
-  id: z.uuid(),
-  studentId: z.string().min(1),
-  kind: z.enum(ATTEMPT_KINDS),
+export const attemptSchema = z
+  .strictObject({
+    /** Made on the phone, so the server stores each answer once. */
+    id: z.uuid(),
+    studentId: z.string().min(1),
+    kind: z.enum(ATTEMPT_KINDS),
 
-  /** Where the unit is in the content: the phone doesn't know subject IDs. */
-  curriculum: idSchema,
-  subject: idSchema,
-  grade: gradeSchema,
-  unit: idSchema,
-  /** The unit's content version when the item was given. */
-  contentVersion: z.string().regex(/^[0-9a-f]{16}$/),
-  skill: idSchema,
+    /** Where the unit is in the content: the phone doesn't know subject IDs. */
+    curriculum: idSchema,
+    subject: idSchema,
+    grade: gradeSchema,
+    unit: idSchema,
+    /** The unit's content version when the item was given. */
+    contentVersion: z.string().regex(/^[0-9a-f]{16}$/),
+    skill: idSchema,
 
-  templateId: idSchema,
-  templateVersion: z.int().min(1),
-  /** The template's level, kept so mastery doesn't change with the content. */
-  level: z.literal([...LEVELS]),
-  seed: z.int().min(0).max(MAX_SEED),
-  /** The numbers the seed gave, so the server can compare its own. */
-  numbers: z.record(z.string(), z.int()),
+    templateId: idSchema,
+    templateVersion: z.int().min(1),
+    /** The template's level, kept so mastery doesn't change with the content. */
+    level: z.literal([...LEVELS]),
+    seed: z.int().min(0).max(MAX_SEED),
+    /** The numbers the seed gave, so the server can compare its own. */
+    numbers: z.record(z.string(), z.int()),
 
-  /** The same for every try at one item: a UUID made with the item. */
-  itemKey: z.uuid(),
-  tryNumber: z.int().min(1).max(MAX_TRIES),
-  /** Hints the student had seen before giving this answer. */
-  hintsBefore: z.int().min(0).max(MAX_HINTS),
-  /** As `encodeAnswer` writes it. */
-  answer: z.string().min(1),
-  /** The phone's verdict; the server records its own beside it. */
-  correct: z.boolean(),
-  /**
-   * The entry of the subject's misconception library a wrong answer showed,
-   * or null: none matched, or more than one did.
-   */
-  misconceptionId: idSchema.nullable(),
-  /** When the student answered, by the phone's clock (ISO 8601, UTC). */
-  answeredAt: z.iso.datetime(),
-});
+    /** The same for every try at one item: a UUID made with the item. */
+    itemKey: z.uuid(),
+    tryNumber: z.int().min(1).max(MAX_TRIES),
+    /** Hints the student had seen before giving this answer. */
+    hintsBefore: z.int().min(0).max(MAX_HINTS),
+    /** As `encodeAnswer` writes it. */
+    answer: z.string().min(1),
+    /** The phone's verdict; the server records its own beside it. */
+    correct: z.boolean(),
+    /**
+     * The entry of the subject's misconception library a wrong answer showed,
+     * or null: none matched, or more than one did.
+     */
+    misconceptionId: idSchema.nullable(),
+    /**
+     * The entries a wrong answer matched when two or more did, so it was
+     * attributed to none; empty otherwise. Answers saved before this field
+     * existed read as empty.
+     */
+    ambiguousMisconceptionIds: z.array(idSchema).default([]),
+    /** When the student answered, by the phone's clock (ISO 8601, UTC). */
+    answeredAt: z.iso.datetime(),
+  })
+  .refine(
+    (attempt) =>
+      attempt.ambiguousMisconceptionIds.length === 0 ||
+      (!attempt.correct &&
+        attempt.misconceptionId === null &&
+        attempt.ambiguousMisconceptionIds.length > 1),
+    {
+      path: ["ambiguousMisconceptionIds"],
+      message:
+        "only a wrong answer attributed to no misconception lists the two or more it matched",
+    },
+  );
 
 export type Attempt = z.infer<typeof attemptSchema>;
 
@@ -75,10 +112,18 @@ export function countsTowardMastery(
 
 /**
  * Whether a wrong answer matched no known misconception: the evidence for
- * which misconception messages the content is missing.
+ * which misconception messages the content is missing. An answer that two or
+ * more misconceptions give matched them, though it's attributed to none.
  */
 export function isUnmatchedWrong(
-  attempt: Pick<Attempt, "correct" | "misconceptionId">,
+  attempt: Pick<
+    Attempt,
+    "correct" | "misconceptionId" | "ambiguousMisconceptionIds"
+  >,
 ): boolean {
-  return !attempt.correct && attempt.misconceptionId === null;
+  return (
+    !attempt.correct &&
+    attempt.misconceptionId === null &&
+    attempt.ambiguousMisconceptionIds.length === 0
+  );
 }
