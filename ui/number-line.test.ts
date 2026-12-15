@@ -40,7 +40,11 @@ function labels(html: string) {
           piece,
         ) ?? [];
       return {
-        text: inner.replace(/<[^>]+>/g, ""),
+        // The text between the tags: "<bdi dir="rtl">٨</bdi> وحدات" reads
+        // "٨ وحدات".
+        text: [...inner.matchAll(/(?:^|>)([^<]+)/g)]
+          .map(([, part]) => part)
+          .join(""),
         left: Number(left),
         top: Number(top),
         bubble: className.includes("rounded-lg"),
