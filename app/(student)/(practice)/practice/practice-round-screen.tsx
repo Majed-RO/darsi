@@ -50,6 +50,7 @@ import {
 } from "@/domain/typed-number";
 import { ar } from "@/messages/ar";
 import { inTurn } from "@/messages/in-turn";
+import { withName } from "@/messages/with-name";
 import { AnswerKeypad } from "@/ui/answer-keypad";
 import { BusyButton } from "@/ui/busy-button";
 import { Button } from "@/ui/button";
@@ -84,6 +85,7 @@ export function PracticeRoundScreen({
   skill,
   templates,
   studentId,
+  studentName,
   reviewFor,
 }: {
   subject: PracticeSubject;
@@ -92,6 +94,8 @@ export function PracticeRoundScreen({
   /** The skill's item templates: at least one, as the build requires. */
   templates: readonly ItemTemplate[];
   studentId: string;
+  /** The student's name as the teacher typed it, for some feedback texts. */
+  studentName: string;
   /** The skill of the unit that suggested reviewing this one, if any. */
   reviewFor?: UnitBundle["skills"][number];
 }) {
@@ -134,6 +138,7 @@ export function PracticeRoundScreen({
         library={subject.misconceptions}
         reviewLink={reviewLink}
         studentId={studentId}
+        studentName={studentName}
         lesson={lesson}
         backTo={
           reviewFor && {
@@ -190,6 +195,7 @@ function Round({
   library,
   reviewLink,
   studentId,
+  studentName,
   lesson,
   backTo,
   onAgain,
@@ -205,6 +211,7 @@ function Round({
   library: PracticeSubject["misconceptions"];
   reviewLink: (id: string) => SkillLink | undefined;
   studentId: string;
+  studentName: string;
   lesson: string;
   /** The skill a suggested review leads back to. */
   backTo?: SkillLink;
@@ -274,6 +281,7 @@ function Round({
     return (
       <Summary
         clean={cleanCount(state.outcomes)}
+        studentName={studentName}
         lesson={lesson}
         backTo={backTo}
         onAgain={onAgain}
@@ -377,7 +385,12 @@ function Round({
           hints={shownHints(template, question.item.numbers, question.state)}
         />
         {/* Right under the question, where it takes no space while empty. */}
-        <Shown question={question} number={number} template={template} />
+        <Shown
+          question={question}
+          number={number}
+          template={template}
+          studentName={studentName}
+        />
       </div>
       {questionOutcome(question.state) === "wrong" && (
         <Solution steps={workedSolution(template, question.item.numbers)} />
@@ -491,17 +504,20 @@ function QuestionText({
  * What the last answer showed, announced without moving the focus: the
  * message of the misconception a wrong answer shows, then "try again" or
  * the right answer. Praise and "try again" take turns by the question's
- * number, so they change from one question to the next.
+ * number, so they change from one question to the next; one text of each
+ * calls the student by name.
  */
 function Shown({
   question,
   number,
   template,
+  studentName,
 }: {
   question: Question;
   /** The question's number in the round, from 1. */
   number: number;
   template: ItemTemplate;
+  studentName: string;
 }) {
   const { shown } = question.state;
   const message =
@@ -516,11 +532,14 @@ function Shown({
     <div role="status" className="flex flex-col gap-1 font-medium">
       {shown?.kind === "right" && (
         <p className="text-green-700 dark:text-green-400">
-          {inTurn(
-            shown.outcome === "clean"
-              ? text.right.firstTry
-              : text.right.secondTry,
-            number,
+          {withName(
+            inTurn(
+              shown.outcome === "clean"
+                ? text.right.firstTry
+                : text.right.secondTry,
+              number,
+            ),
+            studentName,
           )}
         </p>
       )}
@@ -529,7 +548,9 @@ function Shown({
           <LessonLine line={message} />
         </p>
       )}
-      {shown?.kind === "try-again" && <p>{inTurn(text.tryAgain, number)}</p>}
+      {shown?.kind === "try-again" && (
+        <p>{withName(inTurn(text.tryAgain, number), studentName)}</p>
+      )}
       {shown?.kind === "wrong" && (
         <p className="flex flex-wrap items-center gap-2">
           {text.wrong}
@@ -774,11 +795,13 @@ function choicesOf(item: Item): { value: Answer; label: ReactNode }[] {
  */
 function Summary({
   clean,
+  studentName,
   lesson,
   backTo,
   onAgain,
 }: {
   clean: number;
+  studentName: string;
   lesson: string;
   backTo?: SkillLink;
   onAgain: () => void;
@@ -801,7 +824,9 @@ function Summary({
         {text.of}
         <NumberText value={ROUND_LENGTH} />
       </p>
-      <p className="font-medium">{text.summary.verdict[roundVerdict(clean)]}</p>
+      <p className="font-medium">
+        {withName(text.summary.verdict[roundVerdict(clean)], studentName)}
+      </p>
       <div className="flex flex-col gap-3">
         <Button size="lg" className="h-12 text-base" onClick={onAgain}>
           {text.summary.again}

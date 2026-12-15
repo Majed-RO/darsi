@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { toWesternDigits } from "@/domain/digits";
 import { ROUND_LENGTH } from "@/domain/practice-round";
 import { ar } from "@/messages/ar";
+import { withName } from "@/messages/with-name";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 import { syncLine, waitForOfflineCopy } from "./helpers/offline";
@@ -108,7 +109,8 @@ test("a student practises a round, with a second try, and the answers wait on th
   context,
 }) => {
   test.slow();
-  await signedInStudent(page, "ليلى");
+  const name = "ليلى";
+  await signedInStudent(page, name);
 
   // The lesson leads to practice.
   await page.goto(MULTIPLY);
@@ -125,8 +127,9 @@ test("a student practises a round, with a second try, and the answers wait on th
   await expect(
     page.getByRole("link", { name: "ضرب عددين صغيرين" }),
   ).toBeInViewport();
+  // The praise calls the student by name.
   await multiply(page, true);
-  await expect(shown(page)).toHaveText(text.right.firstTry[0]!);
+  await expect(shown(page)).toHaveText(withName(text.right.firstTry[0]!, name));
   await expect(syncLine(page)).toContainText(ar.sync.waiting.one);
   await page.getByRole("button", { name: text.next }).click();
 
@@ -145,7 +148,7 @@ test("a student practises a round, with a second try, and the answers wait on th
 
   // 3: right on the second try. The praise says so.
   await multiply(page, false);
-  await expect(shown(page)).toHaveText(text.tryAgain[0]!);
+  await expect(shown(page)).toHaveText(withName(text.tryAgain[2]!, name));
   await multiply(page, true);
   await expect(shown(page)).toHaveText(text.right.secondTry[2]!);
   await page.getByRole("button", { name: text.next }).click();
@@ -162,7 +165,9 @@ test("a student practises a round, with a second try, and the answers wait on th
   await expect(
     page.getByText(`${text.summary.firstTry}٣${text.of}٥`),
   ).toBeVisible();
-  await expect(page.getByText(text.summary.verdict.most)).toBeVisible();
+  await expect(
+    page.getByText(withName(text.summary.verdict.most, name)),
+  ).toBeVisible();
   await expectNoSeriousA11yProblems(page);
 
   // Every answer was saved: 7 tries at 5 questions, for this student.
@@ -201,7 +206,7 @@ test("a student practises a round, with a second try, and the answers wait on th
   await page.reload();
   await expect(page.getByText(`${text.question}١${text.of}٥`)).toBeVisible();
   await multiply(page, true);
-  await expect(shown(page)).toHaveText(text.right.firstTry[0]!);
+  await expect(shown(page)).toHaveText(withName(text.right.firstTry[0]!, name));
   await expect(syncLine(page)).toContainText(`٨${ar.sync.waiting.few}`);
   await context.setOffline(false);
 });
@@ -285,7 +290,8 @@ test("the same misconception on two questions suggests reviewing an earlier skil
   page,
 }) => {
   test.slow();
-  await signedInStudent(page, "مريم");
+  const name = "مريم";
+  await signedInStudent(page, name);
   await page.goto(`${WITHOUT_BRACKETS}/practice`);
   const suggestion = page.getByText(
     `${text.suggestReview.before}ضرب عددين صغيرين${text.suggestReview.after}`,
@@ -344,7 +350,7 @@ test("the same misconception on two questions suggests reviewing an earlier skil
     new RegExp(`${MULTIPLY}/review-for/without-brackets/practice$`),
   );
   await multiply(page, true);
-  await expect(shown(page)).toHaveText(text.right.firstTry[0]!);
+  await expect(shown(page)).toHaveText(withName(text.right.firstTry[0]!, name));
   const attempts = await savedAttempts(page);
   expect(attempts.at(-1)).toMatchObject({
     kind: "suggested-review",

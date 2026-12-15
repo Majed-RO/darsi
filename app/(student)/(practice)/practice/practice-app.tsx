@@ -73,6 +73,7 @@ export function PracticeApp({
       screen={screenFromHash(hash)}
       subjects={subjectsOf(subjects, student.subjects)}
       studentId={student.id}
+      studentName={student.displayName}
     />
   );
 }
@@ -97,10 +98,12 @@ function Screen({
   screen,
   subjects,
   studentId,
+  studentName,
 }: {
   screen: PracticeScreen;
   subjects: readonly PracticeSubject[];
   studentId: string;
+  studentName: string;
 }) {
   if (screen.kind === "subjects") return <SubjectsScreen subjects={subjects} />;
 
@@ -129,6 +132,7 @@ function Screen({
         skill={found.skill}
         templates={templates}
         studentId={studentId}
+        studentName={studentName}
         reviewFor={reviewFor}
       />
     );

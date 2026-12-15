@@ -296,22 +296,29 @@ export const ar = {
       // Feedback praises the effort and the method, and changes from one
       // question to the next (messages/in-turn.ts), so it stays worth
       // reading. Without vowel marks, "أحسنت" and "نجحت" suit any student.
+      // One text of each list, and each line of the summary, calls the
+      // student by name ({name}, messages/with-name.ts); in every message,
+      // the name would soon read as mechanical. Since Darsi doesn't know
+      // a student's gender, a text with the name has no adjective about the
+      // student and no imperative: "رائع يا تميم" would need "رائعة يا سارة",
+      // and "حاول يا سارة" sounds wrong.
       right: {
         firstTry: [
-          "أحسنت! إجابة صحيحة.",
+          "أحسنت يا {name}! إجابة صحيحة.",
           "ممتاز! أصبت من المحاولة الأولى.",
           "رائع! هذا هو الجواب الصحيح.",
           "إجابة صحيحة، عمل متقن!",
         ],
         secondTry: [
           "أحسنت! نجحت هذه المرة.",
-          "رائع، صحّحت إجابتك بنفسك!",
+          "رائع! صحّحت إجابتك بنفسك يا {name}.",
           "هكذا تمامًا! المحاولة الثانية كانت صحيحة.",
         ],
       },
       tryAgain: [
         "ليست صحيحة هذه المرة. فكّر قليلًا وحاول مرة أخرى.",
         "لا بأس، حاول مرة أخرى.",
+        "لا بأس يا {name}، المحاولة الثانية فرصة جديدة.",
       ],
       wrong: "لا بأس، نتعلّم من الأخطاء. الإجابة الصحيحة هي:",
       // Two hints, on request, one at a time: "تلميح ١".
@@ -349,9 +356,9 @@ export const ar = {
         firstTry: "الإجابات الصحيحة من المحاولة الأولى:",
         // How the round went (domain/practice-round.ts, roundVerdict).
         verdict: {
-          all: "جولة رائعة! كل إجاباتك صحيحة من المحاولة الأولى.",
-          most: "أداء جيد! جولة أخرى تجعلك أقوى.",
-          few: "كل جولة تقرّبك من الإتقان. لنجرّب جولة أخرى!",
+          all: "جولة رائعة يا {name}! كل إجاباتك صحيحة من المحاولة الأولى.",
+          most: "أداء جيد يا {name}! جولة أخرى تجعلك أقوى.",
+          few: "كل جولة تقرّبك من الإتقان يا {name}. لنجرّب جولة أخرى!",
         },
         again: "جولة أخرى",
         backToLesson: "العودة إلى الدرس",
