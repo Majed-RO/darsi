@@ -11,15 +11,21 @@
 //     starts the run of right answers again.
 //
 // The level isn't stored anywhere: it's worked out again from the student's
-// saved practice attempts on the skill, so a round needs no state of its own,
-// a reload loses nothing, and the run carries from one round to the next.
+// saved practice attempts on the skill (reviews included, the diagnostic's
+// left out), so a round needs no state of its own, a reload loses nothing,
+// and the run carries from one round to the next.
 //
 // Example: Sara's attempts on a skill with levels 1 to 3 are, item by item,
 // right, right (up to 2), wrong twice (down to 1), right. Her next round starts
 // at level 1, one right answer into the run, so one more moves her up to 2.
 
 import { type Answer, encodeAnswer } from "./answer.ts";
-import { type Attempt, countsTowardMastery, MAX_TRIES } from "./attempt.ts";
+import {
+  type Attempt,
+  countsTowardMastery,
+  isPractice,
+  MAX_TRIES,
+} from "./attempt.ts";
 import { type ContentPlace, samePlace } from "./content.ts";
 import {
   type Checked,
@@ -66,7 +72,14 @@ export type PastAttempt = Pick<
   | "tryNumber"
   | "hintsBefore"
   | "correct"
+  | "misconceptionId"
   | "answeredAt"
+>;
+
+/** Why a round's items are given: chosen practice, or a suggested review. */
+export type RoundKind = Extract<
+  Attempt["kind"],
+  "practice" | "suggested-review"
 >;
 
 /** A skill's place in the content. */
@@ -114,18 +127,8 @@ export function levelFromAttempts(
   skill: SkillPlace,
   top: Level,
 ): LevelState {
-  const items = new Map<string, PastAttempt[]>();
-  const sorted = attempts
-    .filter((a) => a.kind === "practice" && onSkill(a, skill))
-    .sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt));
-  for (const attempt of sorted) {
-    const tries = items.get(attempt.itemKey);
-    if (tries) tries.push(attempt);
-    else items.set(attempt.itemKey, [attempt]);
-  }
-
   let state = FIRST_STATE;
-  for (const tries of items.values()) {
+  for (const tries of itemsOf(attempts, skill)) {
     const outcome = outcomeOf(tries);
     if (outcome === undefined) continue;
     const level = Math.min(tries[0]!.level, top) as Level;
@@ -133,6 +136,27 @@ export function levelFromAttempts(
     state = afterItem(state, outcome, top);
   }
   return state;
+}
+
+/**
+ * A student's practice on a skill, item by item: each item's tries, the
+ * items in the order they were first answered. The diagnostic's attempts and
+ * other skills' are left out.
+ */
+export function itemsOf<A extends PastAttempt>(
+  attempts: readonly A[],
+  skill: SkillPlace,
+): A[][] {
+  const items = new Map<string, A[]>();
+  const sorted = attempts
+    .filter((a) => isPractice(a) && onSkill(a, skill))
+    .sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt));
+  for (const attempt of sorted) {
+    const tries = items.get(attempt.itemKey);
+    if (tries) tries.push(attempt);
+    else items.set(attempt.itemKey, [attempt]);
+  }
+  return [...items.values()];
 }
 
 function onSkill(attempt: PastAttempt, skill: SkillPlace): boolean {
@@ -202,6 +226,7 @@ export function sameItem(a: Item, b: Item): boolean {
 export function attemptFor({
   id,
   studentId,
+  kind,
   skill,
   contentVersion,
   item,
@@ -215,6 +240,7 @@ export function attemptFor({
   /** A new UUID for this answer. */
   id: string;
   studentId: string;
+  kind: RoundKind;
   skill: SkillPlace;
   contentVersion: string;
   item: Item;
@@ -230,7 +256,7 @@ export function attemptFor({
   return {
     id,
     studentId,
-    kind: "practice",
+    kind,
     curriculum: skill.curriculum,
     subject: skill.subject,
     grade: skill.grade,
@@ -248,6 +274,7 @@ export function attemptFor({
     answer: encodeAnswer(item.kind, answer),
     correct: checked.correct,
     misconceptionId: checked.misconception?.id ?? null,
+    ambiguousMisconceptionIds: checked.ambiguous ?? [],
     answeredAt,
   };
 }

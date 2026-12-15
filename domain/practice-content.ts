@@ -8,21 +8,32 @@ import {
   samePlace,
   type UnitBundle,
 } from "./content";
+import type {
+  MisconceptionEntry,
+  MisconceptionLibrary,
+} from "./misconception-library";
 
 /** A subject and grade with its units, in teaching order. */
 export type PracticeSubject = {
   place: ContentPlace;
   title: string;
   units: UnitBundle[];
+  /**
+   * The subject's misconception library, as much of it as practice needs:
+   * which skills each entry suggests reviewing.
+   */
+  misconceptions: Pick<MisconceptionEntry, "id" | "review">[];
 };
 
 /**
- * Joins the catalog with the built units. Throws if the catalog names a unit
- * that wasn't built, which only a broken build can cause.
+ * Joins the catalog with the built units and the subjects' misconception
+ * libraries. Throws if the catalog names a unit that wasn't built, which only
+ * a broken build can cause.
  */
 export function practiceSubjects(
   catalog: Catalog,
   bundles: readonly UnitBundle[],
+  libraries: readonly MisconceptionLibrary[],
 ): PracticeSubject[] {
   return catalog.subjects.map(({ units, title, ...place }) => ({
     place,
@@ -34,6 +45,11 @@ export function practiceSubjects(
       if (!bundle) throw new Error(`The unit "${unit}" wasn't built`);
       return bundle;
     }),
+    misconceptions: (
+      libraries.find(
+        (l) => l.curriculum === place.curriculum && l.subject === place.subject,
+      )?.entries ?? []
+    ).map(({ id, review }) => ({ id, review })),
   }));
 }
 

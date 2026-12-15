@@ -1,4 +1,5 @@
-// Compiles a skill's lesson.md into the small tree the app draws (ADR 007).
+// Compiles a skill's lesson.md into the small tree the app draws (ADR 007),
+// and its optional another-way.md, a second explanation written the same way.
 //
 // A lesson starts with its front matter (between "---" lines), then the
 // explanation and worked examples in a small part of Markdown: paragraphs,
@@ -17,7 +18,9 @@ import { parse as parseYaml, YAMLParseError } from "yaml";
 import type { z } from "zod";
 
 import {
+  anotherWayFrontMatterSchema,
   type Block,
+  bodySchema,
   type Inline,
   type Lesson,
   lessonFrontMatterSchema,
@@ -74,44 +77,30 @@ const MATH_ERRORS: Record<MathError, string> = {
   "unbalanced-brackets": "the brackets don't pair up",
 };
 
+/**
+ * A skill's second explanation (`another-way.md`), written like a lesson but
+ * with only `reviewed` in its front matter.
+ */
+export type CompiledAnotherWay =
+  | { ok: true; reviewed: boolean; body: Block[] }
+  | { ok: false; problems: LessonProblem[] };
+
+type Report = (line: number, message: string) => void;
+
 export function compileLesson(
   markdown: string,
   readAsset: ReadAsset,
 ): CompiledLesson {
-  const problems: LessonProblem[] = [];
-  const reported = new Set<string>();
-  // An HTML tag pair is two nodes; each problem is reported once per line.
-  const report = (line: number, message: string) => {
-    const key = `${line}:${message}`;
-    if (reported.has(key)) return;
-    reported.add(key);
-    problems.push({ line, message });
-  };
+  const { problems, report } = problemList();
+  const document = readDocument(
+    markdown,
+    readAsset,
+    { name: "lesson", frontMatterSchema: lessonFrontMatterSchema },
+    report,
+  );
+  if (!document) return { ok: false, problems };
+  const { frontMatter, frontMatterLine, body } = document;
 
-  const root = fromMarkdown(markdown, {
-    extensions: [frontmatter(["yaml"]), gfmTable()],
-    mdastExtensions: [
-      frontmatterFromMarkdown(["yaml"]),
-      gfmTableFromMarkdown(),
-    ],
-  });
-  const [first, ...rest] = root.children;
-
-  // The front matter.
-  if (first?.type !== "yaml") {
-    report(1, 'a lesson starts with its front matter between "---" lines');
-    return { ok: false, problems };
-  }
-  const frontMatterLine = lineOf(first);
-  const frontMatter = readFrontMatter(first.value, frontMatterLine, report);
-
-  // The explanation and worked examples.
-  const body = rest.flatMap((node) => compileBlock(node, readAsset, report));
-  if (rest.length === 0) {
-    report(frontMatterLine, "the lesson has nothing after its front matter");
-  }
-
-  if (!frontMatter) return { ok: false, problems };
   const inFrontMatter = (field: string, text: string) =>
     compileText(text, (_, message) =>
       report(frontMatterLine, `${field}: ${message}`),
@@ -137,11 +126,117 @@ export function compileLesson(
   return { ok: true, reviewed: frontMatter.reviewed, lesson: checked.data };
 }
 
-function readFrontMatter(
+/** Compiles a skill's `another-way.md`, by the lesson's rules. */
+export function compileAnotherWay(
+  markdown: string,
+  readAsset: ReadAsset,
+): CompiledAnotherWay {
+  const { problems, report } = problemList();
+  const document = readDocument(
+    markdown,
+    readAsset,
+    {
+      name: "second explanation",
+      frontMatterSchema: anotherWayFrontMatterSchema,
+    },
+    report,
+  );
+  if (!document || problems.length > 0) return { ok: false, problems };
+
+  // The tree is built to fit; this catches a mistake in the compiler itself.
+  const checked = bodySchema.safeParse(document.body);
+  if (!checked.success) {
+    return {
+      ok: false,
+      problems: zodProblems(
+        checked.error,
+        document.frontMatterLine,
+        "compiled explanation",
+      ),
+    };
+  }
+  return {
+    ok: true,
+    reviewed: document.frontMatter.reviewed,
+    body: checked.data,
+  };
+}
+
+/** Problems reported once each, in the order they're found. */
+function problemList(): { problems: LessonProblem[]; report: Report } {
+  const problems: LessonProblem[] = [];
+  const reported = new Set<string>();
+  // An HTML tag pair is two nodes; each problem is reported once per line.
+  const report = (line: number, message: string) => {
+    const key = `${line}:${message}`;
+    if (reported.has(key)) return;
+    reported.add(key);
+    problems.push({ line, message });
+  };
+  return { problems, report };
+}
+
+/**
+ * A Markdown file's front matter, read with its schema, and the rest of it
+ * compiled. Its problems are reported; undefined when its front matter is
+ * missing or wrong.
+ */
+function readDocument<S extends z.ZodType>(
+  markdown: string,
+  readAsset: ReadAsset,
+  kind: {
+    /** What the file is called in messages, such as "lesson". */
+    name: string;
+    frontMatterSchema: S;
+  },
+  report: Report,
+):
+  | { frontMatter: z.output<S>; frontMatterLine: number; body: Block[] }
+  | undefined {
+  const root = fromMarkdown(markdown, {
+    extensions: [frontmatter(["yaml"]), gfmTable()],
+    mdastExtensions: [
+      frontmatterFromMarkdown(["yaml"]),
+      gfmTableFromMarkdown(),
+    ],
+  });
+  const [first, ...rest] = root.children;
+
+  // The front matter.
+  if (first?.type !== "yaml") {
+    report(
+      1,
+      `a ${kind.name} starts with its front matter between "---" lines`,
+    );
+    return undefined;
+  }
+  const frontMatterLine = lineOf(first);
+  const frontMatter = readFrontMatter(
+    first.value,
+    frontMatterLine,
+    kind.frontMatterSchema,
+    report,
+  );
+
+  // The explanation and worked examples.
+  const body = rest.flatMap((node) => compileBlock(node, readAsset, report));
+  if (rest.length === 0) {
+    report(
+      frontMatterLine,
+      `the ${kind.name} has nothing after its front matter`,
+    );
+  }
+
+  if (frontMatter === undefined) return undefined;
+  return { frontMatter, frontMatterLine, body };
+}
+
+function readFrontMatter<S extends z.ZodType>(
   source: string,
   line: number,
-  report: (line: number, message: string) => void,
-) {
+  schema: S,
+  report: Report,
+): z.output<S> | undefined {
   let value: unknown;
   try {
     value = parseYaml(source);
@@ -159,7 +254,7 @@ function readFrontMatter(
     }
     return undefined;
   }
-  const parsed = lessonFrontMatterSchema.safeParse(value);
+  const parsed = schema.safeParse(value);
   if (!parsed.success) {
     for (const problem of zodProblems(parsed.error, line, "front matter")) {
       report(problem.line, problem.message);

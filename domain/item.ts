@@ -243,6 +243,11 @@ export type Checked = {
   correct: boolean;
   /** The misconception a wrong answer shows, when exactly one gives it. */
   misconception?: { id: string };
+  /**
+   * The misconceptions that all give a wrong answer, when two or more do: the
+   * answer is attributed to none of them, but it isn't unmatched either.
+   */
+  ambiguous?: string[];
 };
 
 /**
@@ -260,11 +265,11 @@ export function checkAnswer(
   if (given === expected) return { correct: true };
   const misconceptions: readonly Misconception<string, Answer>[] =
     template.misconceptions;
-  const [match, ...others] = misconceptions.filter(
-    (m) => m.answerOf(numbers) === given,
-  );
-  if (!match || others.length > 0) return { correct: false };
-  return { correct: false, misconception: { id: match.id } };
+  const matches = misconceptions.filter((m) => m.answerOf(numbers) === given);
+  if (matches.length === 0) return { correct: false };
+  if (matches.length > 1)
+    return { correct: false, ambiguous: matches.map((m) => m.id) };
+  return { correct: false, misconception: { id: matches[0]!.id } };
 }
 
 /**

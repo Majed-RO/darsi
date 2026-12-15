@@ -75,6 +75,7 @@ function item(
     tryNumber: 1,
     hintsBefore: 0,
     correct: true,
+    misconceptionId: null,
     answeredAt: new Date(Date.UTC(2026, 11, 13, 10, 0, clock)).toISOString(),
     ...change,
   };
@@ -241,6 +242,14 @@ describe("levelFromAttempts", () => {
     expect(levelFromAttempts(attempts, SKILL, 3)).toEqual({ level: 1, run: 1 });
   });
 
+  it("counts suggested reviews and reviews like practice", () => {
+    const attempts = [
+      ...item("clean", 1, { kind: "suggested-review" }),
+      ...item("clean", 1, { kind: "review" }),
+    ];
+    expect(levelFromAttempts(attempts, SKILL, 3)).toEqual({ level: 2, run: 0 });
+  });
+
   it("follows an item's own level when the content changed", () => {
     // Level 3 was reached when the skill had 3 levels.
     const attempts = [...item("clean", 3)];
@@ -345,6 +354,7 @@ describe("attemptFor", () => {
   const base = {
     id: "0b6f1c1e-3a7d-4c55-9f0e-2d8a4b6c7e91",
     studentId: "student-1",
+    kind: "practice" as const,
     skill: SKILL,
     contentVersion: "0123456789abcdef",
     item,
@@ -381,7 +391,30 @@ describe("attemptFor", () => {
       answer: "-7",
       correct: false,
       misconceptionId: "halved",
+      ambiguousMisconceptionIds: [],
       answeredAt: base.answeredAt,
+    });
+  });
+
+  it("records a suggested review's kind", () => {
+    const attempt = attemptFor({
+      ...base,
+      kind: "suggested-review",
+      answer: 4,
+      checked: { correct: true },
+    });
+    expect(attempt.kind).toBe("suggested-review");
+  });
+
+  it("records the misconceptions an ambiguous answer matched, and none as its own", () => {
+    const attempt = attemptFor({
+      ...base,
+      answer: 5,
+      checked: { correct: false, ambiguous: ["halved", "doubled"] },
+    });
+    expect(attemptSchema.parse(attempt)).toMatchObject({
+      misconceptionId: null,
+      ambiguousMisconceptionIds: ["halved", "doubled"],
     });
   });
 

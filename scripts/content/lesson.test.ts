@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Lesson } from "../../domain/content.ts";
-import { compileLesson, type ReadAsset } from "./lesson.ts";
+import { compileAnotherWay, compileLesson, type ReadAsset } from "./lesson.ts";
 
 const FRONT_MATTER = `---
 reviewed: true
@@ -277,5 +277,64 @@ describe("compileLesson", () => {
         problems(`${FRONT_MATTER}\n# عنوان\n\nالعدد 5.\n\n\`1 +\`\n`),
       ).toHaveLength(3);
     });
+  });
+});
+
+describe("compileAnotherWay", () => {
+  const REVIEWED = "---\nreviewed: true\n---\n";
+
+  /** The problems found in a second explanation, as "line: message". */
+  function anotherWayProblems(markdown: string): string[] {
+    const result = compileAnotherWay(markdown, assets);
+    return result.ok
+      ? []
+      : result.problems.map(({ line, message }) => `${line}: ${message}`);
+  }
+
+  it("compiles the body like a lesson's, pictures included, with its review state", () => {
+    const result = compileAnotherWay(
+      `${REVIEWED}\nعلى خط الأعداد: \`-3\`.\n\n![خط الأعداد](number-line.svg)\n`,
+      assets,
+    );
+    expect(result).toEqual({
+      ok: true,
+      reviewed: true,
+      body: [
+        {
+          type: "paragraph",
+          children: [
+            text("على خط الأعداد: "),
+            { type: "math", tokens: [num(-3)] },
+            text("."),
+          ],
+        },
+        expect.objectContaining({ type: "image", alt: "خط الأعداد" }),
+      ],
+    });
+    expect(
+      compileAnotherWay("---\nreviewed: false\n---\n\nشرح.\n", assets),
+    ).toMatchObject({ ok: true, reviewed: false });
+  });
+
+  it("refuses an objective or a quick check, which stay the lesson's", () => {
+    expect(anotherWayProblems(`${FRONT_MATTER}\nشرح.\n`)).toEqual([
+      expect.stringMatching(/^1: front matter: .*objective/),
+    ]);
+  });
+
+  it("refuses a file without front matter, or with nothing after it", () => {
+    expect(anotherWayProblems("شرح.\n")).toEqual([
+      '1: a second explanation starts with its front matter between "---" lines',
+    ]);
+    expect(anotherWayProblems(REVIEWED)).toEqual([
+      "1: the second explanation has nothing after its front matter",
+    ]);
+  });
+
+  it("refuses what a lesson refuses, on its line", () => {
+    expect(anotherWayProblems(`${REVIEWED}\n# عنوان\n\nالعدد 5.\n`)).toEqual([
+      `5: only "##" headings are allowed`,
+      expect.stringMatching(/^7: a digit outside backticks/),
+    ]);
   });
 });

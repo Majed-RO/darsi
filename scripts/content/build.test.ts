@@ -279,6 +279,90 @@ describe("buildContent", () => {
     ).toEqual([]);
   });
 
+  describe("a second explanation", () => {
+    const ANOTHER_WAY = `${UNIT}/skills/order/another-way.md`;
+    const anotherWay = (reviewed = true) =>
+      `---\nreviewed: ${reviewed}\n---\n\nطريقة أخرى.\n\n![خط](line.svg)\n`;
+
+    it("is built into its skill, with the unit's pictures", async () => {
+      const result = await build({ ...SOUND, [ANOTHER_WAY]: anotherWay() });
+      if (!result.ok) throw new Error(JSON.stringify(result.problems));
+      const [add, order] = result.bundles[0]?.skills ?? [];
+      expect(order?.anotherWay).toEqual([
+        {
+          type: "paragraph",
+          children: [{ type: "text", text: "طريقة أخرى." }],
+        },
+        expect.objectContaining({ type: "image", alt: "خط" }),
+      ]);
+      expect(add).not.toHaveProperty("anotherWay");
+    });
+
+    it("changes the unit's content version", async () => {
+      const versionOf = async (files: Record<string, string>) => {
+        const result = await build(files);
+        if (!result.ok) throw new Error(JSON.stringify(result.problems));
+        return result.bundles[0]?.contentVersion;
+      };
+      expect(
+        await versionOf({ ...SOUND, [ANOTHER_WAY]: anotherWay() }),
+      ).not.toBe(await versionOf(SOUND));
+    });
+
+    it("is refused unreviewed in a published unit, but not in a draft", async () => {
+      const unreviewed = { ...SOUND, [ANOTHER_WAY]: anotherWay(false) };
+      expect(await problemsOf(unreviewed)).toEqual([
+        {
+          file: ANOTHER_WAY,
+          line: 1,
+          message:
+            "the unit is published, so every second explanation must be reviewed (reviewed: true)",
+        },
+      ]);
+      expect(
+        await problemsOf({
+          ...unreviewed,
+          [`${UNIT}/unit.ts`]: unitFile(
+            `title: "وحدة", published: false, ${SKILLS}`,
+          ),
+        }),
+      ).toEqual([]);
+    });
+
+    it("is checked like a lesson, with the lines of its problems", async () => {
+      expect(
+        await problemsOf({
+          ...SOUND,
+          [ANOTHER_WAY]: "---\nreviewed: true\n---\n\nالعدد 5.\n",
+        }),
+      ).toEqual([
+        {
+          file: ANOTHER_WAY,
+          line: 5,
+          message:
+            'a digit outside backticks: write every number as math, like `5` (in "العدد 5.")',
+        },
+      ]);
+    });
+  });
+
+  it("refuses a file a skill's folder doesn't hold, such as a misspelled one", async () => {
+    expect(
+      await problemsOf({
+        ...SOUND,
+        [`${UNIT}/skills/order/another_way.md`]: "---\nreviewed: true\n---\n",
+        [`${UNIT}/skills/order/notes.txt`]: "ملاحظات",
+      }),
+    ).toEqual([
+      expect.objectContaining({
+        file: `${UNIT}/skills/order/another_way.md`,
+        message:
+          "a skill's folder holds only lesson.md, another-way.md (optional), templates.ts and templates.test.ts",
+      }),
+      expect.objectContaining({ file: `${UNIT}/skills/order/notes.txt` }),
+    ]);
+  });
+
   it("refuses an unreviewed template in a published unit, but not in a draft", async () => {
     const unreviewed = {
       ...SOUND,

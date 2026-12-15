@@ -47,8 +47,42 @@ describe("screenFromHash", () => {
     });
   });
 
+  it("opens a skill's lesson as a review suggested by another skill", () => {
+    expect(
+      screenFromHash(
+        "#palestine/math/grade-7/order-of-operations/multiply/review-for/without-brackets",
+      ),
+    ).toEqual({
+      kind: "lesson",
+      place: MATH_7,
+      unit: "order-of-operations",
+      skill: "multiply",
+      reviewFor: "without-brackets",
+    });
+  });
+
+  it("opens a round of a suggested review", () => {
+    expect(
+      screenFromHash(
+        "#palestine/math/grade-7/order-of-operations/multiply/review-for/without-brackets/practice",
+      ),
+    ).toEqual({
+      kind: "practice",
+      place: MATH_7,
+      unit: "order-of-operations",
+      skill: "multiply",
+      reviewFor: "without-brackets",
+    });
+  });
+
   it.each([
     "#palestine",
+    "#palestine/math/grade-7/unit/skill/review-for",
+    "#palestine/math/grade-7/unit/skill/review-for/",
+    "#palestine/math/grade-7/unit/skill/review-for/Other",
+    "#palestine/math/grade-7/unit/skill/review-for/other/more",
+    "#palestine/math/grade-7/unit/skill/review-for/other/practice/more",
+    "#palestine/math/grade-7/unit/skill/practice/review-for/other",
     "#palestine/math/grade-7/practice",
     "#palestine/math/grade-7/unit/practice/practice/practice",
     "#palestine/math/grade-7/unit/skill/practice/",
@@ -83,6 +117,13 @@ describe("hashOf", () => {
     expect(
       hashOf({ kind: "practice", place: MATH_7, unit: "u", skill: "s" }),
     ).toBe("#palestine/math/grade-7/u/s/practice");
+    const review = { place: MATH_7, unit: "u", skill: "s", reviewFor: "t" };
+    expect(hashOf({ kind: "lesson", ...review })).toBe(
+      "#palestine/math/grade-7/u/s/review-for/t",
+    );
+    expect(hashOf({ kind: "practice", ...review })).toBe(
+      "#palestine/math/grade-7/u/s/review-for/t/practice",
+    );
   });
 
   const id = fc
@@ -96,12 +137,16 @@ describe("hashOf", () => {
   const screen: fc.Arbitrary<PracticeScreen> = fc.oneof(
     fc.constant({ kind: "subjects" as const }),
     fc.record({ kind: fc.constant("subject" as const), place }),
-    fc.record({
-      kind: fc.constantFrom("lesson" as const, "practice" as const),
-      place,
-      unit: id,
-      skill: id,
-    }),
+    fc.record(
+      {
+        kind: fc.constantFrom("lesson" as const, "practice" as const),
+        place,
+        unit: id,
+        skill: id,
+        reviewFor: id,
+      },
+      { requiredKeys: ["kind", "place", "unit", "skill"] },
+    ),
   );
 
   it("gives back the same screen when its address is opened", () => {

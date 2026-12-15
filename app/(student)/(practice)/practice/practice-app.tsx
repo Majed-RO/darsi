@@ -73,6 +73,7 @@ export function PracticeApp({
       screen={screenFromHash(hash)}
       subjects={subjectsOf(subjects, student.subjects)}
       studentId={student.id}
+      studentName={student.displayName}
     />
   );
 }
@@ -97,10 +98,12 @@ function Screen({
   screen,
   subjects,
   studentId,
+  studentName,
 }: {
   screen: PracticeScreen;
   subjects: readonly PracticeSubject[];
   studentId: string;
+  studentName: string;
 }) {
   if (screen.kind === "subjects") return <SubjectsScreen subjects={subjects} />;
 
@@ -110,6 +113,16 @@ function Screen({
 
   const found = findSkill(subject, screen.unit, screen.skill);
   if (!found) return <SubjectScreen subject={subject} />;
+  // A review for a skill the unit doesn't have opens as the skill itself.
+  const reviewFor = found.unit.skills.find(
+    (s) => s.id === screen.reviewFor && s.id !== screen.skill,
+  );
+  const onSkill = {
+    place: screen.place,
+    unit: screen.unit,
+    skill: screen.skill,
+    ...(reviewFor && { reviewFor: reviewFor.id }),
+  };
   const templates = templatesOf(subject, screen.unit, screen.skill);
   if (screen.kind === "practice" && templates) {
     return (
@@ -119,6 +132,8 @@ function Screen({
         skill={found.skill}
         templates={templates}
         studentId={studentId}
+        studentName={studentName}
+        reviewFor={reviewFor}
       />
     );
   }
@@ -126,7 +141,18 @@ function Screen({
     <LessonScreen
       subject={subject}
       skill={found.skill}
-      practice={templates && hashOf({ ...screen, kind: "practice" })}
+      practice={templates && hashOf({ kind: "practice", ...onSkill })}
+      backTo={
+        reviewFor && {
+          title: reviewFor.title,
+          href: hashOf({
+            kind: "practice",
+            place: screen.place,
+            unit: screen.unit,
+            skill: reviewFor.id,
+          }),
+        }
+      }
     />
   );
 }

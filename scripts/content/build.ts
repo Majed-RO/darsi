@@ -10,6 +10,7 @@
 //   <curriculum>/<subject>/grade-<n>/grade.ts      its units, in teaching order
 //   <curriculum>/<subject>/grade-<n>/<unit>/unit.ts
 //   …/<unit>/skills/<skill>/lesson.md
+//   …/<unit>/skills/<skill>/another-way.md         optional: a second explanation
 //   …/<unit>/skills/<skill>/templates.ts           its item templates
 //   …/<unit>/skills/<skill>/templates.test.ts      their property tests
 //   …/<unit>/assets/<name>.svg                   optional
@@ -65,7 +66,7 @@ import {
   skillMapProblems,
   type SkillNode,
 } from "../../domain/skill-map.ts";
-import { compileLesson } from "./lesson.ts";
+import { compileAnotherWay, compileLesson } from "./lesson.ts";
 import { type ContentFile, contentVersion } from "./version.ts";
 
 export type BuildOptions = {
@@ -117,8 +118,15 @@ const MISCONCEPTIONS_FILE = "misconceptions.ts";
 const GRADE_FILE = "grade.ts";
 const UNIT_FILE = "unit.ts";
 const LESSON_FILE = "lesson.md";
+const ANOTHER_WAY_FILE = "another-way.md";
 const TEMPLATES_FILE = "templates.ts";
 const TEMPLATES_TEST_FILE = "templates.test.ts";
+const SKILL_FILES = [
+  LESSON_FILE,
+  ANOTHER_WAY_FILE,
+  TEMPLATES_FILE,
+  TEMPLATES_TEST_FILE,
+];
 /**
  * Seeds each template is tried with: a quick check that a broken template
  * can't reach a deployment even if its tests weren't run. The tests try
@@ -378,8 +386,21 @@ export async function buildContent(
     const templateFiles: TemplateFile[] = [];
     for (const skill of unit.skills) {
       const skillPath = join(path, SKILLS, skill.id);
+      for (const entry of await entriesOf(skillPath, { optional: true })) {
+        if (!entry.isFile() || !SKILL_FILES.includes(entry.name)) {
+          report(
+            join(skillPath, entry.name),
+            `a skill's folder holds only ${LESSON_FILE}, ${ANOTHER_WAY_FILE} (optional), ${TEMPLATES_FILE} and ${TEMPLATES_TEST_FILE}`,
+          );
+        }
+      }
       const lesson = await buildLesson(
         join(skillPath, LESSON_FILE),
+        unit,
+        assets,
+      );
+      const anotherWay = await buildAnotherWay(
+        join(skillPath, ANOTHER_WAY_FILE),
         unit,
         assets,
       );
@@ -389,7 +410,8 @@ export async function buildContent(
         unit,
         context.library,
       );
-      if (lesson) skills.push({ ...skill, lesson });
+      if (lesson)
+        skills.push({ ...skill, lesson, ...(anotherWay && { anotherWay }) });
       if (templates)
         templateFiles.push({ ...place, skill: skill.id, path: templates });
     }
@@ -435,6 +457,39 @@ export async function buildContent(
       );
     }
     return compiled.lesson;
+  }
+
+  /** A skill's second explanation, if it has one, checked like its lesson. */
+  async function buildAnotherWay(
+    path: string,
+    unit: UnitData,
+    assets: ReadonlyMap<string, Uint8Array>,
+  ): Promise<
+    NonNullable<UnitBundle["skills"][number]["anotherWay"]> | undefined
+  > {
+    let markdown: string;
+    try {
+      markdown = await readFile(path, "utf8");
+    } catch (error) {
+      // It's optional.
+      if (hasCode(error, "ENOENT") || hasCode(error, "ENOTDIR"))
+        return undefined;
+      throw error;
+    }
+    const compiled = compileAnotherWay(markdown, (name) => assets.get(name));
+    if (!compiled.ok) {
+      for (const { line, message } of compiled.problems)
+        report(path, message, line);
+      return undefined;
+    }
+    if (unit.published && !compiled.reviewed) {
+      report(
+        path,
+        "the unit is published, so every second explanation must be reviewed (reviewed: true)",
+        1,
+      );
+    }
+    return compiled.body;
   }
 
   /**
