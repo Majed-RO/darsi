@@ -25,7 +25,8 @@ import { NumberText } from "./number-text";
 //
 // A point that shows its number also shows it in a bubble above it, beside
 // the feet of its arcs, so an arc never crosses it, or under the line where
-// it wouldn't fit there; no bubble leaves the drawing. An arc is dashed, its
+// it wouldn't fit there, in rows when two would overlap; no bubble leaves the
+// drawing. An arc is dashed, its
 // length in a bubble above its top, counted in units as the school books do.
 // A move is purple, with an arrowhead at its end, and the point it ends at is
 // purple too; everything else is blue, and the line and its numbers are navy.
@@ -172,6 +173,13 @@ type Layout = {
   bubbleY: number;
   /** Where each labelled arc's length is shown, by the arc's index. */
   arcLabels: ReadonlyMap<number, { x: number; y: number }>;
+  /** Where each shown point's bubble goes, by the point. */
+  sides: ReadonlyMap<number, Side>;
+  /** Where each bubble under the line is shown, by its point. */
+  under: ReadonlyMap<
+    number,
+    { x: number; y: number; row: number; width: number }
+  >;
 };
 
 /**
@@ -183,6 +191,9 @@ const ARC_LABEL_ROW = 28;
 
 /** The room kept between two lengths' bubbles in one row. */
 const ARC_LABEL_GAP = 4;
+
+/** How far each row of bubbles under the line is below the one above it. */
+const UNDER_ROW = 28;
 
 /**
  * A width on screen, in px, in the drawing's units: a unit can be as small as
@@ -245,27 +256,60 @@ function arcLabelRows(
       (xOf(line, arc.from) + xOf(line, arc.to)) / 2,
       width,
     );
-    const half = (width + ARC_LABEL_GAP) / 2;
-    const [left, right] = [x - half, x + half];
-    let row = 0;
-    while (
-      placed.some(
-        (other) =>
-          other.row === row && other.left < right && left < other.right,
-      )
-    ) {
-      row += 1;
-    }
-    placed.push({ row, left, right });
-    rows.set(index, { row, x });
+    rows.set(index, { row: placeInRow(placed, x, width), x });
   }
   return rows;
 }
 
 /**
+ * Where each bubble under the line goes, by its point: centred under it,
+ * unless that would take it past the drawing's edge, in the nearest row
+ * where it overlaps no other, row 0 being the ticks' numbers' row. Points
+ * are taken from left to right.
+ */
+function underRows(
+  line: NumberLine,
+  ats: readonly number[],
+): Map<number, { row: number; x: number; width: number }> {
+  const placed: { row: number; left: number; right: number }[] = [];
+  const rows = new Map<number, { row: number; x: number; width: number }>();
+  for (const at of [...ats].sort((p, q) => p - q)) {
+    const width = bubbleWidth(formatInteger(at));
+    const x = centreInside(xOf(line, at), width);
+    rows.set(at, { row: placeInRow(placed, x, width), x, width });
+  }
+  return rows;
+}
+
+/**
+ * Puts a bubble centred on `x` in the nearest row where it overlaps none of
+ * the bubbles already placed, with `ARC_LABEL_GAP` between two of them, adds
+ * it to them, and says which row.
+ */
+function placeInRow(
+  placed: { row: number; left: number; right: number }[],
+  x: number,
+  width: number,
+): number {
+  const half = (width + ARC_LABEL_GAP) / 2;
+  const [left, right] = [x - half, x + half];
+  let row = 0;
+  while (
+    placed.some(
+      (other) => other.row === row && other.left < right && left < other.right,
+    )
+  ) {
+    row += 1;
+  }
+  placed.push({ row, left, right });
+  return row;
+}
+
+/**
  * Where each row of the drawing goes, from the top: the arcs' lengths, then
- * the arcs and the points' bubbles beside their feet, the line, and the
- * ticks' numbers under it.
+ * the arcs and the points' bubbles beside their feet, the line, the ticks'
+ * numbers under it, and the rows of bubbles under the line that didn't fit
+ * in the ticks' numbers' row.
  */
 function layoutOf(line: NumberLine): Layout {
   const rows = arcLabelRows(line);
@@ -284,15 +328,33 @@ function layoutOf(line: NumberLine): Layout {
     line.arcs.length > 0 ? Math.max(lengths, 8) + highest + FEET : 0,
     line.points.some((point) => point.label) ? lengths + BUBBLE_RISE + 16 : 0,
   );
+  const shown = line.points.filter((point) => point.label).map(({ at }) => at);
+  const sides = sidesOf(line, shown);
+  const under = underRows(
+    line,
+    shown.filter((at) => sides.get(at) === "under"),
+  );
+  const underRowCount = Math.max(
+    1,
+    ...[...under.values()].map(({ row }) => row + 1),
+  );
+  const tickLabelY = lineY + 20;
   return {
-    height: lineY + 32,
+    height: lineY + 32 + (underRowCount - 1) * UNDER_ROW,
     lineY,
-    tickLabelY: lineY + 20,
+    tickLabelY,
     bubbleY: lineY - BUBBLE_RISE,
     arcLabels: new Map(
       [...rows].map(([index, { row, x }]) => [
         index,
         { x, y: ARC_LABEL_Y + (rowCount - 1 - row) * ARC_LABEL_ROW },
+      ]),
+    ),
+    sides,
+    under: new Map(
+      [...under].map(([at, { row, x, width }]) => [
+        at,
+        { x, y: tickLabelY + row * UNDER_ROW, row, width },
       ]),
     ),
   };
@@ -319,31 +381,18 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
   const x = (value: number) => xOf(line, value);
   const tickLabelClass = crowded(line) ? "text-xs" : "font-medium";
   const shown = line.points.filter((point) => point.label);
-  const sides = sidesOf(
-    line,
-    shown.map(({ at }) => at),
-  );
-  /** Where a point's bubble is centred, when it's above or under the point. */
-  const centreOf = (at: number) =>
-    centreInside(x(at), bubbleWidth(formatInteger(at)));
-  /** The bubbles under the line, which take the place of ticks' numbers. */
-  const under = shown
-    .filter(({ at }) => sides.get(at) === "under")
-    .map(({ at }) => ({
-      x: centreOf(at),
-      width: bubbleWidth(formatInteger(at)),
-    }));
   /**
    * Ticks whose numbers aren't drawn under the line: under a point that hides
-   * it, or where a bubble under the line would cover it.
+   * it, or where a bubble in the ticks' numbers' row would cover it.
    */
   const unlabelled = new Set([
     ...line.points.filter((point) => !point.label).map(({ at }) => at),
     ...ticksOf(line).filter((tick) =>
-      under.some(
+      [...layout.under.values()].some(
         (bubble) =>
+          bubble.row === 0 &&
           Math.abs(x(tick) - bubble.x) <
-          (bubble.width + tickNumberWidth(tick)) / 2,
+            (bubble.width + tickNumberWidth(tick)) / 2,
       ),
     ),
   ]);
@@ -434,14 +483,17 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
             ),
       )}
       {shown.map(({ at }) => {
-        const side = sides.get(at) ?? "above";
-        const beside = side === "left" || side === "right";
+        const side = layout.sides.get(at) ?? "above";
+        const above = {
+          x:
+            side === "above"
+              ? centreInside(x(at), bubbleWidth(formatInteger(at)))
+              : x(at),
+          y: layout.bubbleY,
+        };
         return place(
           `point ${at}`,
-          {
-            x: beside ? x(at) : centreOf(at),
-            y: side === "under" ? tickLabelY : layout.bubbleY,
-          },
+          layout.under.get(at) ?? above,
           `${SIDE_CLASS[side]} ${BUBBLE} ${colourOf(line, at).bubble}`,
           <NumberText value={at} />,
         );

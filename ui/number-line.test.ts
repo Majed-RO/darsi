@@ -341,6 +341,30 @@ describe("NumberLineDrawing", () => {
     ]);
   });
 
+  it("puts bubbles under the line that would overlap in rows, and grows the drawing by each row", () => {
+    // 0's bubble doesn't fit on its left, so 0's and 1's both go under the
+    // line, where they're too close for one row.
+    const close: NumberLineSpec = {
+      from: 0,
+      to: 24,
+      step: 2,
+      points: [{ at: 0 }, { at: 1 }],
+      arcs: [{ from: 0, to: 1, label: false }],
+    };
+    const html = render(close);
+    const shown = labels(html);
+    const tickTop = ticksOnly(shown)[0]?.top ?? 0;
+    const [zero, one] = bubbles(shown);
+    expect(zero).toMatchObject({ text: "٠", top: tickTop });
+    expect(one?.text).toBe("١");
+    expect(one?.top).toBeGreaterThan(tickTop);
+    // The second row doesn't hide the tick's number above it.
+    expect(ticksOnly(shown).map((label) => label.text)).toContain("٢");
+    expect(heightOf(html)).toBe(
+      heightOf(render({ ...close, points: [{ at: 0 }] })) + 28,
+    );
+  });
+
   it("hides the tick's number next to a point between ticks whose bubble goes under the line", () => {
     const shown = labels(
       render({
@@ -373,7 +397,7 @@ describe("NumberLineDrawing", () => {
     expect(length?.left).toBeGreaterThan(11);
   });
 
-  it("keeps every bubble inside the drawing", () => {
+  it("keeps every bubble inside the drawing, and bubbles under the line apart", () => {
     const lines = fc
       .record({
         step: fc.constantFrom(1, 2, 5, 10, 20, 100, 1000),
@@ -402,7 +426,9 @@ describe("NumberLineDrawing", () => {
       });
     fc.assert(
       fc.property(lines, (spec) => {
-        for (const bubble of bubbles(labels(render(spec)))) {
+        const shown = labels(render(spec));
+        const tickTop = ticksOnly(shown)[0]?.top ?? 0;
+        const placed = bubbles(shown).map((bubble) => {
           const x = (bubble.left / 100) * 320;
           const width = bubbleWidth(bubble.text);
           const [start, end] = bubble.className.includes("-100%")
@@ -413,6 +439,16 @@ describe("NumberLineDrawing", () => {
           // Places are rounded to a hundredth of a percent.
           expect(start).toBeGreaterThanOrEqual(-0.05);
           expect(end).toBeLessThanOrEqual(320.05);
+          return { top: bubble.top, start, end };
+        });
+        const under = placed.filter((bubble) => bubble.top >= tickTop);
+        for (const [i, bubble] of under.entries()) {
+          for (const other of under.slice(i + 1)) {
+            if (other.top !== bubble.top) continue;
+            expect(other.end <= bubble.start || bubble.end <= other.start).toBe(
+              true,
+            );
+          }
         }
       }),
     );
