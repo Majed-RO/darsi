@@ -2,11 +2,14 @@ import { Client } from "pg";
 import { describe, expect, it } from "vitest";
 
 import type { RandomInt } from "@/domain/random";
+import { studentForSession } from "@/server/auth/student-session";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
 import { hashPin, verifyPin } from "@/server/pin-hash";
+import { receiveAttempts } from "@/server/sync/attempts";
 import { untilBlockedOnLock } from "@/test/db/locks";
 import {
+  makeAttempt,
   makeClass,
   makeStudent,
   makeStudentSession,
@@ -427,6 +430,27 @@ describe("deleteStudent", () => {
     await deleteStudent(teacher, student.id);
 
     expect(await db.studentSession.findMany({ select: { id: true } })).toEqual([
+      { id: kept.id },
+    ]);
+  });
+
+  it("deletes the student's answers with them", async () => {
+    const { teacher, classId } = await teacherWithClass();
+    const student = await makeStudent(classId);
+    const classmate = await makeStudent(classId);
+    const send = async (studentId: string) => {
+      const { token } = await makeStudentSession(studentId);
+      const signedIn = await studentForSession(token);
+      const attempt = makeAttempt(studentId);
+      await receiveAttempts(signedIn!, [attempt]);
+      return attempt;
+    };
+    await send(student.id);
+    const kept = await send(classmate.id);
+
+    await deleteStudent(teacher, student.id);
+
+    expect(await db.attempt.findMany({ select: { id: true } })).toEqual([
       { id: kept.id },
     ]);
   });

@@ -1,13 +1,20 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { toWesternDigits } from "@/domain/digits";
 import { ROUND_LENGTH } from "@/domain/practice-round";
 import { ar } from "@/messages/ar";
 import { withName } from "@/messages/with-name";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 import { syncLine, waitForOfflineCopy } from "./helpers/offline";
-import { addMath7, firstSignIn, newStudents } from "./helpers/students";
+import {
+  answerNumber,
+  MULTIPLY,
+  multiply,
+  questionNumbers,
+  SKILL,
+  signedInStudent,
+  toArabicIndic,
+} from "./helpers/practice";
 
 // Journey 4: a student practises a skill in rounds of 5 questions, answered
 // on Darsi's keypad or with buttons, with a second try after a wrong answer
@@ -15,53 +22,12 @@ import { addMath7, firstSignIn, newStudents } from "./helpers/students";
 // misconception's message, hints come on request, a second wrong answer shows
 // the worked solution, and a repeated mistake suggests reviewing an earlier
 // skill. Every answer is saved on the phone, so the waiting count grows,
-// offline too. The questions are the sample's (content-sample/): the test
-// reads each question's numbers from the screen and works out the answer
-// itself.
+// offline too, until a round ends or the phone comes back online and the
+// answers go to the server (journey 5). The questions are the sample's
+// (content-sample/): the test reads each question's numbers from the screen
+// and works out the answer itself.
 
 const text = ar.practice.round;
-const SKILL = "/practice#palestine/math/grade-7/order-of-operations";
-const MULTIPLY = `${SKILL}/multiply`;
-
-/**
- * Signs a new student in, with the class's math added, and waits until the
- * practice app has opened: a jump to another address before then would be
- * undone by the sign-in's own page load still arriving.
- */
-async function signedInStudent(page: Page, name: string): Promise<void> {
-  const [slip] = await newStudents(page, name);
-  await addMath7(page);
-  await firstSignIn(page, slip!, name);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    ar.practice.subjects.title,
-  );
-}
-
-/** The question's numbers, in reading order, as Western numbers. */
-async function questionNumbers(page: Page): Promise<number[]> {
-  const question = page.getByRole("heading", { level: 2 });
-  const shown = toWesternDigits((await question.textContent()) ?? "");
-  return [...shown.matchAll(/-?[0-9]+/g)].map((match) => Number(match[0]));
-}
-
-/** Types a number on the answer keypad, minus key and all, and checks it. */
-async function answerNumber(page: Page, value: number): Promise<void> {
-  const keypad = page.getByRole("group", { name: ar.practice.keypad.label });
-  for (const digit of String(Math.abs(value))) {
-    const shown = toArabicIndic(digit);
-    await keypad.getByRole("button", { name: shown, exact: true }).click();
-  }
-  if (value < 0) {
-    await keypad
-      .getByRole("button", { name: ar.practice.keypad.minus })
-      .click();
-  }
-  await page.getByRole("button", { name: text.check }).click();
-}
-
-function toArabicIndic(digit: string): string {
-  return String.fromCharCode(0x0660 + Number(digit));
-}
 
 /**
  * What the last answer showed. Found by its explicit role, since the
@@ -69,14 +35,6 @@ function toArabicIndic(digit: string): string {
  */
 function shown(page: Page) {
   return page.getByRole("main").locator('[role="status"]');
-}
-
-/** Answers the multiplication on screen, right or wrong, and checks it. */
-async function multiply(page: Page, right: boolean): Promise<void> {
-  const [a, b] = await questionNumbers(page);
-  const product = a! * b!;
-  // Never a known misconception's answer (a + b): an unknown wrong one.
-  await answerNumber(page, right ? product : product + 100);
 }
 
 /** The attempts saved on the phone, oldest first. */
@@ -104,7 +62,7 @@ async function savedAttempts(page: Page) {
   });
 }
 
-test("a student practises a round, with a second try, and the answers wait on the phone", async ({
+test("a student practises a round, with a second try, and the answers go to the server", async ({
   page,
   context,
 }) => {
@@ -198,17 +156,21 @@ test("a student practises a round, with a second try, and the answers wait on th
     misconceptionId: null,
     hintsBefore: 0,
   });
-  await expect(syncLine(page)).toContainText(`٧${ar.sync.waiting.few}`);
+  // At the round's end, its answers go to the server and leave the queue.
+  await expect(syncLine(page)).toHaveText(ar.sync.allSent);
 
-  // Offline, another round works and its answers wait too.
+  // Offline, another round works and its answer waits on the phone.
   await waitForOfflineCopy(page);
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByText(`${text.question}١${text.of}٥`)).toBeVisible();
   await multiply(page, true);
   await expect(shown(page)).toHaveText(withName(text.right.firstTry[0]!, name));
-  await expect(syncLine(page)).toContainText(`٨${ar.sync.waiting.few}`);
+  await expect(syncLine(page)).toContainText(ar.sync.waiting.one);
+
+  // Back online, it's sent at once (e2e/sync.spec.ts follows the sync).
   await context.setOffline(false);
+  await expect(syncLine(page)).toHaveText(ar.sync.allSent);
 });
 
 /** A number in Arabic-Indic digits, as the screen draws it. */

@@ -72,7 +72,7 @@ model Class {
 // once. The teacher is a user of the class's workspace; a user who still
 // teaches a subject can't be deleted until the subject moves to someone else.
 model Subject {
-  id                String   @id @default(cuid(2))
+  id                String    @id @default(cuid(2))
   classId           String
   teacherId         String
   // Where the content is in the content root: <curriculum>/<subject>/grade-<n>
@@ -80,14 +80,15 @@ model Subject {
   // subjects made before curricula existed, and lets code that doesn't know
   // the column keep working while a deployment switches over. It can go once
   // no such code runs.
-  contentCurriculum String   @default("palestine")
+  contentCurriculum String    @default("palestine")
   contentSubject    String
   contentGrade      Int
   // The order in which the class's subjects are shown.
   position          Int
-  createdAt         DateTime @default(now())
-  class             Class    @relation(fields: [classId], references: [id], onDelete: Cascade)
-  teacher           User     @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  createdAt         DateTime  @default(now())
+  class             Class     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  teacher           User      @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  attempts          Attempt[]
 
   @@unique([classId, contentSubject])
   @@index([teacherId])
@@ -121,6 +122,7 @@ model Student {
   createdAt           DateTime         @default(now())
   class               Class            @relation(fields: [classId], references: [id], onDelete: Cascade)
   sessions            StudentSession[]
+  attempts            Attempt[]
 
   // Also serves queries by class, since classId comes first.
   @@unique([classId, nameKey])
@@ -141,4 +143,60 @@ model StudentSession {
   student   Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@index([studentId])
+}
+
+// One answer a student gave (domain/attempt.ts, ADR 015): made on the phone,
+// sent by the sync and checked again by the server. A trigger refuses every
+// UPDATE, so a stored answer never changes; deleting its student is the only
+// way to remove it.
+model Attempt {
+  // Made on the phone, so an answer sent twice is stored once.
+  id                        String   @id @db.Uuid
+  studentId                 String
+  // The class's subject whose content the answer is in, or null when the
+  // server couldn't find one (the answer is then flagged). NO ACTION, not SET
+  // NULL: setting it would change the row, which the trigger refuses.
+  subjectId                 String?
+  // Why the item was given: diagnostic, practice, suggested-review or review.
+  kind                      String
+  // Where the unit is in the content (ADR 007), as the phone sends it.
+  contentCurriculum         String
+  contentSubject            String
+  contentGrade              Int
+  unit                      String
+  // The unit's content version when the item was given.
+  contentVersion            String
+  skill                     String
+  templateId                String
+  templateVersion           Int
+  level                     Int
+  // From 0 to 2^32 - 1, more than a 4-byte integer holds.
+  seed                      BigInt
+  // The numbers the seed gave on the phone.
+  numbers                   Json
+  // The same for every try at one item.
+  itemKey                   String   @db.Uuid
+  tryNumber                 Int
+  hintsBefore               Int
+  // As domain/answer.ts writes it.
+  answer                    String
+  // The phone's verdict, and the server's when it could check the answer
+  // again (null when it couldn't).
+  deviceCorrect             Boolean
+  serverCorrect             Boolean?
+  misconceptionId           String?
+  ambiguousMisconceptionIds String[]
+  // The server's verdict differs from the phone's, or it couldn't check.
+  flagged                   Boolean
+  // When the student answered, by the phone's clock.
+  answeredAt                DateTime
+  // When the server stored it, by its own clock.
+  receivedAt                DateTime @default(now())
+  student                   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject                   Subject? @relation(fields: [subjectId], references: [id], onDelete: NoAction)
+
+  // A student's answers on a skill, in order (progress), and as they arrived.
+  @@index([studentId, skill, answeredAt])
+  @@index([studentId, receivedAt])
+  @@index([subjectId])
 }

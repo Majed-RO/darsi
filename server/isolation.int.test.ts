@@ -8,9 +8,11 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
+import { studentForSession } from "@/server/auth/student-session";
 import type { Teacher } from "@/server/auth/teacher";
 import { db } from "@/server/db";
 import {
+  makeAttempt,
   makeClass,
   makeStudent,
   makeStudentSession,
@@ -27,6 +29,7 @@ import {
   listStudents,
   resetStudentPin,
 } from "./students/students";
+import { receiveAttempts } from "./sync/attempts";
 
 /** Runs with two workspaces: `a` owns the data, `b` tries to reach it. */
 type IsolationCase = (a: Teacher, b: Teacher) => Promise<void>;
@@ -110,6 +113,20 @@ const cases: Record<string, IsolationCase> = {
       reason: "student-not-found",
     });
     expect(await db.student.count()).toBe(1);
+  },
+
+  // server/sync: a student acts for themselves only. B's student, signed in,
+  // sends an answer naming A's student.
+  async receiveAttempts(a, b) {
+    const aStudent = await makeStudent((await makeClass(a)).id);
+    const bStudent = await makeStudent((await makeClass(b)).id);
+    const signedIn = await studentForSession(
+      (await makeStudentSession(bStudent.id)).token,
+    );
+    expect(
+      await receiveAttempts(signedIn!, [makeAttempt(aStudent.id)]),
+    ).toEqual({ ok: false, reason: "other-student" });
+    expect(await db.attempt.count()).toBe(0);
   },
 };
 
