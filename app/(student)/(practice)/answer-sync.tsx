@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 
+import { noteSessionEnded } from "@/client/session-ended";
 import { keepSynced } from "@/client/sync";
 import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
 
@@ -16,6 +17,8 @@ import { SWITCH_STUDENT } from "./current-student";
 // deleted), the answers stay on the phone and the sign-in page opens with
 // `?switch`, which forgets the phone's current student: without it, the page
 // would send the student straight back here. Signing in again sends them.
+// The page is told whose session ended (client/session-ended.ts), so it never
+// signs out a student who signed in meanwhile in another tab.
 export function AnswerSync() {
   const student = useCurrentStudent();
   const studentId =
@@ -26,7 +29,10 @@ export function AnswerSync() {
   useEffect(() => {
     if (studentId === undefined) return;
     return keepSynced(studentId, {
-      onSignedOut: () => window.location.replace(SWITCH_STUDENT),
+      onSignedOut: () => {
+        noteSessionEnded(studentId);
+        window.location.replace(SWITCH_STUDENT);
+      },
     });
   }, [studentId]);
 

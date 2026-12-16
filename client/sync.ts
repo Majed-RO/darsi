@@ -53,50 +53,76 @@ export async function syncAnswers(
   send: typeof fetch = fetch,
 ): Promise<SyncOutcome> {
   for (let sent = false; ; sent = true) {
-    const batch = (await waitingAnswers(store, studentId))
-      .flatMap((record): Attempt[] => {
+    // The queue is read and checked once a pass, then sent a batch at a
+    // time; answers saved meanwhile are read on the next pass.
+    const waiting = (await waitingAnswers(store, studentId)).flatMap(
+      (record): Attempt[] => {
         const parsed = attemptSchema.safeParse(record);
         return parsed.success ? [parsed.data] : [];
-      })
-      .slice(0, MAX_SYNC_BATCH);
+      },
+    );
+    if (waiting.length === 0 && sent) return "done";
     // With no answer waiting, one request still goes: its answer brings the
     // student's subjects, and a student whose class has none yet has nothing
     // to answer.
-    if (batch.length === 0 && sent) return "done";
-
-    let response: Response;
-    try {
-      response = await whenReachable(() =>
-        send(SYNC_URL, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ version: SYNC_VERSION, attempts: batch }),
-        }),
-      );
-    } catch (error) {
-      if (!isConnectionLost(error)) throw error;
-      noteConnectionLost();
-      return "offline";
+    const batches =
+      waiting.length === 0 ? [[]] : inBatches(waiting, MAX_SYNC_BATCH);
+    for (const batch of batches) {
+      const stop = await sendBatch(store, studentId, batch, send);
+      if (stop) return stop;
     }
-    // With no answer waiting, an ended session costs nothing yet: the student
-    // is asked to sign in again when an answer has to go.
-    if (response.status === 401) {
-      return batch.length === 0 ? "done" : "signed-out";
-    }
-    if (!response.ok) return "failed";
-    const answer = syncResponseSchema.safeParse(
-      await response.json().catch(() => undefined),
-    );
-    if (!answer.success) return "failed";
-
-    await markSynced(store, studentId, answer.data.stored);
-    await updateStudentSubjects(store, studentId, answer.data.subjects);
-    if (batch.length === 0) return "done";
-    // A batch the server took none of would only be sent again.
-    if (!batch.some(({ id }) => answer.data.stored.includes(id))) {
-      return "failed";
-    }
+    if (waiting.length === 0) return "done";
   }
+}
+
+/** Sends one batch: nothing when it went through, or why the sync stops. */
+async function sendBatch(
+  store: Store,
+  studentId: string,
+  batch: Attempt[],
+  send: typeof fetch,
+): Promise<SyncOutcome | undefined> {
+  let response: Response;
+  try {
+    response = await whenReachable(() =>
+      send(SYNC_URL, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ version: SYNC_VERSION, attempts: batch }),
+      }),
+    );
+  } catch (error) {
+    if (!isConnectionLost(error)) throw error;
+    noteConnectionLost();
+    return "offline";
+  }
+  // With no answer waiting, an ended session costs nothing yet: the student
+  // is asked to sign in again when an answer has to go.
+  if (response.status === 401) {
+    return batch.length === 0 ? "done" : "signed-out";
+  }
+  if (!response.ok) return "failed";
+  const answer = syncResponseSchema.safeParse(
+    await response.json().catch(() => undefined),
+  );
+  if (!answer.success) return "failed";
+
+  await markSynced(store, studentId, answer.data.stored);
+  await updateStudentSubjects(store, studentId, answer.data.subjects);
+  // A batch the server took none of would only be sent again.
+  if (
+    batch.length > 0 &&
+    !batch.some(({ id }) => answer.data.stored.includes(id))
+  ) {
+    return "failed";
+  }
+  return undefined;
+}
+
+function inBatches<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) =>
+    items.slice(i * size, (i + 1) * size),
+  );
 }
 
 // The syncs running on this page, to start again on request.

@@ -9,6 +9,7 @@ import {
 } from "@/client/connection";
 import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
+import { takeSessionEnded } from "@/client/session-ended";
 import {
   countWaiting,
   currentStudent,
@@ -53,7 +54,10 @@ import {
 // - the practice app, when a student is already signed in on this phone;
 // - otherwise the phone's list of students, or the code screen if there's
 //   nobody on it. "Switch student" in the practice app opens the page with
-//   `?switch`, which first signs the current student out.
+//   `?switch`, which first signs the current student out. So does the sync
+//   when it finds a session ended, naming whose (client/session-ended.ts):
+//   if another student has signed in since, the page leaves them signed in
+//   and opens the practice app.
 //
 // It leaves for the practice app with a full page load, not the router's
 // navigation: Next.js would keep this page hidden in memory, with the PINs
@@ -189,6 +193,8 @@ export function SignInFlow() {
     const url = new URL(window.location.href);
     const code = codeInHash(url.hash);
     const switching = url.searchParams.has("switch");
+    // Set when the practice app's sync found a session ended: whose it was.
+    const ended = switching ? takeSessionEnded() : undefined;
     if (url.hash || switching) {
       // The code stays out of the browser's history.
       window.history.replaceState(null, "", url.pathname);
@@ -200,6 +206,12 @@ export function SignInFlow() {
       const signedOut = await oneTabAtATime(SIGN_IN_LOCK, async () => {
         if (!switching && (await currentStudent(store)) !== undefined) {
           return false;
+        }
+        // A switch for a session that ended is only that student's: one who
+        // signed in since, in another tab, stays signed in.
+        if (ended !== undefined) {
+          const current = await currentStudentId(store);
+          if (current !== undefined && current !== ended) return false;
         }
         // Nobody is signed in on this phone now, so nobody is on the server.
         // The server first: if it can't be reached, the phone keeps its

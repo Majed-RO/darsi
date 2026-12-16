@@ -1,5 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { SESSION_ENDED_KEY } from "@/client/session-ended";
 import { ROUND_LENGTH } from "@/domain/practice-round";
 import { ar } from "@/messages/ar";
 
@@ -13,6 +14,7 @@ import {
   newStudents,
   ownPin,
   readSlip,
+  type ShownSlip,
   tap,
 } from "./helpers/students";
 
@@ -65,6 +67,48 @@ function savedIds(page: Page): Promise<string[]> {
     });
     db.close();
     return ids.map(String);
+  });
+}
+
+/**
+ * From the sign-in page's list of students: a new student types their code
+ * and signs in for the first time, choosing a PIN.
+ */
+async function signInWithCode(
+  page: Page,
+  slip: ShownSlip,
+  name: string,
+): Promise<void> {
+  await page.getByRole("button", { name: signInText.students.newCode }).click();
+  await tap(page, digitsOf(slip));
+  await expect(greeting(page, name)).toBeVisible();
+  await tap(page, slip.pin);
+  await expect(
+    page.getByRole("heading", { name: signInText.choose.heading }),
+  ).toBeVisible();
+  await tap(page, ownPin(slip));
+  await tap(page, ownPin(slip));
+  await expect(page).toHaveURL(/\/practice$/);
+}
+
+/** The phone's current student's ID, as the store keeps it. */
+function currentStudentId(page: Page): Promise<string> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("darsi");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const id = await new Promise<unknown>((resolve, reject) => {
+      const request = db
+        .transaction("device")
+        .objectStore("device")
+        .get("currentStudentId");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    db.close();
+    return String(id);
   });
 }
 
@@ -148,16 +192,7 @@ test("a switched-out student's waiting answers are sent when they sign in again"
 
   // Sara signs in with her code: none of Laila's answers is hers, or sent
   // with hers.
-  await page.getByRole("button", { name: signInText.students.newCode }).click();
-  await tap(page, digitsOf(sara!));
-  await expect(greeting(page, "سارة")).toBeVisible();
-  await tap(page, sara!.pin);
-  await expect(
-    page.getByRole("heading", { name: signInText.choose.heading }),
-  ).toBeVisible();
-  await tap(page, ownPin(sara!));
-  await tap(page, ownPin(sara!));
-  await expect(page).toHaveURL(/\/practice$/);
+  await signInWithCode(page, sara!, "سارة");
   await expect(syncLine(page)).toHaveText(ar.sync.allSent);
   expect(sent).toEqual([]);
 
@@ -169,6 +204,32 @@ test("a switched-out student's waiting answers are sent when they sign in again"
   await expect(page).toHaveURL(/\/practice$/);
   await expect(syncLine(page)).toHaveText(ar.sync.allSent);
   expect(sent).toEqual([lailasAnswer]);
+});
+
+test("a session the sync found ended never signs out a student who signed in since", async ({
+  page,
+}) => {
+  test.slow();
+  const [laila, sara] = await newStudents(page, "ليلى", "سارة");
+  await addMath7(page);
+  await firstSignIn(page, laila!, "ليلى");
+  const lailasId = await currentStudentId(page);
+
+  // Sara signs in after her, which ends Laila's session.
+  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signInWithCode(page, sara!, "سارة");
+
+  // A tab still showing Laila, whose sync found her session ended, opens
+  // the sign-in page to switch: Sara stays signed in.
+  await page.evaluate(
+    ([key, id]) => sessionStorage.setItem(key!, id!),
+    [SESSION_ENDED_KEY, lailasId],
+  );
+  await page.goto("/sign-in?switch");
+  await expect(page).toHaveURL(/\/practice$/);
+  await expect(
+    page.getByRole("banner").getByText("سارة", { exact: true }),
+  ).toBeVisible();
 });
 
 test("after a PIN reset, the old session's sync is refused, and the answers wait until the student signs in again", async ({

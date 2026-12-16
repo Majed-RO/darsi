@@ -59,7 +59,7 @@ function answer(n: number): Attempt {
 
 /** A server that stores what it's sent, unless a test says otherwise. */
 function server(
-  reply: (attempts: Attempt[]) => Response = (attempts) =>
+  reply: (attempts: Attempt[]) => Response | Promise<Response> = (attempts) =>
     Response.json({
       version: SYNC_VERSION,
       stored: attempts.map((a) => a.id),
@@ -181,6 +181,24 @@ describe("syncAnswers", () => {
     expect(await syncAnswers(store, STUDENT, send)).toBe("failed");
 
     expect(await countWaiting(store, STUDENT)).toBe(21);
+  });
+
+  it("sends the answers saved while it sends, on its next pass", async () => {
+    const [first, second] = await waiting(2);
+    const later = answer(9);
+    const { send, batches } = server(async (attempts) => {
+      if (batches.length === 1) await addAnswer(store, later);
+      return Response.json({
+        version: SYNC_VERSION,
+        stored: attempts.map((a) => a.id),
+        subjects: [MATH_7],
+      });
+    });
+
+    expect(await syncAnswers(store, STUDENT, send)).toBe("done");
+
+    expect(batches).toEqual([[first, second], [later]]);
+    expect(await countWaiting(store, STUDENT)).toBe(0);
   });
 
   it("stops when the server stores none of a batch, rather than sending it again", async () => {

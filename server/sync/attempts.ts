@@ -57,13 +57,17 @@ export async function receiveAttempts(
     return toRow(attempt, subject?.id ?? null);
   });
 
-  // One statement inserts the batch, skipping the answers already stored. Its
-  // 30-second limit keeps the transaction from committing long after the
-  // time it gives the answers as received: answers are pulled by that time
-  // with an overlap window longer than this, so none becomes visible later
-  // than the window covers.
+  // One statement inserts the batch, skipping the answers already stored.
+  // The answers are received at the transaction's start, and two limits keep
+  // it from committing long after: 30 seconds for the insert, and 30 seconds
+  // of waiting idle inside the transaction (a stalled connection before the
+  // COMMIT), past which the database ends it and nothing is stored. So an
+  // answer is visible within about a minute of the time it was received, or
+  // never: reading answers by that time with a longer overlap window misses
+  // none.
   await db.$transaction([
     db.$executeRaw`SET LOCAL statement_timeout = '30s'`,
+    db.$executeRaw`SET LOCAL idle_in_transaction_session_timeout = '30s'`,
     db.attempt.createMany({ data: rows, skipDuplicates: true }),
   ]);
   const stored = await db.attempt.findMany({
