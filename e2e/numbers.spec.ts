@@ -159,10 +159,11 @@ test("a number line runs left to right, each negative's minus on the right of it
     for (const digit of digits) expect(minus).toBeGreaterThan(digit);
   }
 
-  // It fits a phone's screen.
+  // It fits a phone's screen, and every number stays inside it.
   const box = await line.boundingBox();
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  await expectNumbersInside(line);
   await expectNoSeriousA11yProblems(page);
 
   // Two wrong answers show the worked solution, with the move drawn from a
@@ -176,12 +177,31 @@ test("a number line runs left to right, each negative's minus on the right of it
     await wrong.click();
     await page.getByRole("button", { name: round.check }).click();
   }
-  await expect(
-    page.getByRole("img", {
-      name: `خط الأعداد من سالب ١٠ إلى ١٠، بين كل علامتين ٢. نقطة عند ${spoken(a)}. نقطة عند ${spoken(a + b)}. سهم من ${spoken(a)} إلى ${spoken(a + b)}، طوله ${units(-b)}.`,
-    }),
-  ).toBeVisible();
+  const solution = page.getByRole("img", {
+    name: `خط الأعداد من سالب ١٠ إلى ١٠، بين كل علامتين ٢. نقطة عند ${spoken(a)}. نقطة عند ${spoken(a + b)}. سهم من ${spoken(a)} إلى ${spoken(a + b)}، طوله ${units(-b)}.`,
+  });
+  await expect(solution).toBeVisible();
+  await expectNumbersInside(solution);
 });
+
+/**
+ * Checks that every number laid over a drawing (the ticks' numbers and the
+ * bubbles) lies inside the drawing's box, as drawn on the phone's screen.
+ */
+async function expectNumbersInside(line: Locator): Promise<void> {
+  const box = (await line.boundingBox())!;
+  const numbers = await line.locator(":scope > span").evaluateAll((elements) =>
+    elements.map((el) => {
+      const { left, right } = el.getBoundingClientRect();
+      return { left, right };
+    }),
+  );
+  expect(numbers.length).toBeGreaterThan(0);
+  for (const number of numbers) {
+    expect(number.left).toBeGreaterThanOrEqual(box.x - 0.5);
+    expect(number.right).toBeLessThanOrEqual(box.x + box.width + 0.5);
+  }
+}
 
 /** A number as the drawings' descriptions say it: "سالب ٤". */
 function spoken(value: number): string {

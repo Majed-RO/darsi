@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -9,6 +10,8 @@ import {
 } from "@/domain/number-line";
 
 import {
+  BESIDE_GAP,
+  bubbleWidth,
   crowded,
   describeNumberLine,
   NumberLineDrawing,
@@ -251,7 +254,7 @@ describe("NumberLineDrawing", () => {
   it("puts a point's bubble beside its arcs, on the other side, or under the line when they leave both ways", () => {
     const shown = labels(
       render({
-        from: 0,
+        from: -2,
         to: 10,
         points: [{ at: 0 }, { at: 3 }, { at: 8 }],
         arcs: [
@@ -270,6 +273,185 @@ describe("NumberLineDrawing", () => {
     const tickTop = ticksOnly(shown)[0]?.top;
     expect(bubbleOf("٣")?.top).toBe(tickTop);
     expect(ticksOnly(shown).map((label) => label.text)).not.toContain("٣");
+  });
+
+  it("puts a point's bubble under the line when it wouldn't fit beside its arcs, on either end tick", () => {
+    const shown = labels(
+      render({
+        from: -2,
+        to: 2,
+        points: [{ at: -2 }, { at: 2 }],
+        arcs: [
+          { from: 0, to: -2, label: false },
+          { from: 0, to: 2, label: false },
+        ],
+      }),
+    );
+    const tickTop = ticksOnly(shown)[0]?.top;
+    expect(bubbles(shown)).toEqual([
+      expect.objectContaining({ text: "-٢", left: 7.5, top: tickTop }),
+      expect.objectContaining({ text: "٢", left: 92.5, top: tickTop }),
+    ]);
+    expect(ticksOnly(shown).map((label) => label.text)).toEqual([
+      "-١",
+      "٠",
+      "١",
+    ]);
+  });
+
+  it("puts a long number's bubble under the line one tick in, and hides the ticks' numbers it would cover", () => {
+    const shown = labels(
+      render({
+        from: -120,
+        to: 120,
+        step: 20,
+        points: [{ at: -100 }],
+        arcs: [{ from: -100, to: 0, label: false }],
+      }),
+    );
+    expect(bubbles(shown)).toEqual([
+      expect.objectContaining({
+        text: "-١٠٠",
+        top: ticksOnly(shown)[0]?.top,
+      }),
+    ]);
+    const ticks = ticksOnly(shown).map((label) => label.text);
+    expect(ticks).not.toContain("-١٢٠");
+    expect(ticks).not.toContain("-٨٠");
+    expect(ticks).toContain("-٦٠");
+  });
+
+  it("puts every bubble beside its arcs under the line when one of them must go there, so opposites look alike", () => {
+    // -50's minus makes its bubble too wide to fit on its left; 50's would
+    // fit on its right, but goes under the line too.
+    const shown = labels(
+      render({
+        from: -60,
+        to: 60,
+        step: 10,
+        points: [{ at: -50 }, { at: 50 }],
+        arcs: [{ from: -50, to: 50 }],
+      }),
+    );
+    const tickTop = ticksOnly(shown)[0]?.top;
+    const points = bubbles(shown).filter((label) => !label.text.includes(" "));
+    expect(points.map((label) => [label.text, label.top])).toEqual([
+      ["-٥٠", tickTop],
+      ["٥٠", tickTop],
+    ]);
+  });
+
+  it("puts bubbles under the line that would overlap in rows, and grows the drawing by each row", () => {
+    // 0's bubble doesn't fit on its left, so 0's and 1's both go under the
+    // line, where they're too close for one row.
+    const close: NumberLineSpec = {
+      from: 0,
+      to: 24,
+      step: 2,
+      points: [{ at: 0 }, { at: 1 }],
+      arcs: [{ from: 0, to: 1, label: false }],
+    };
+    const html = render(close);
+    const shown = labels(html);
+    const tickTop = ticksOnly(shown)[0]?.top ?? 0;
+    const [zero, one] = bubbles(shown);
+    expect(zero).toMatchObject({ text: "٠", top: tickTop });
+    expect(one?.text).toBe("١");
+    expect(one?.top).toBeGreaterThan(tickTop);
+    // The second row doesn't hide the tick's number above it.
+    expect(ticksOnly(shown).map((label) => label.text)).toContain("٢");
+    expect(heightOf(html)).toBe(
+      heightOf(render({ ...close, points: [{ at: 0 }] })) + 28,
+    );
+  });
+
+  it("hides the tick's number next to a point between ticks whose bubble goes under the line", () => {
+    const shown = labels(
+      render({
+        from: -10,
+        to: 10,
+        step: 5,
+        points: [{ at: -9 }],
+        arcs: [{ from: -9, to: 0, label: false }],
+      }),
+    );
+    expect(bubbles(shown)[0]?.top).toBe(ticksOnly(shown)[0]?.top);
+    expect(ticksOnly(shown).map((label) => label.text)).toEqual([
+      "-٥",
+      "٠",
+      "٥",
+      "١٠",
+    ]);
+  });
+
+  it("moves a bubble above a point or an arc inward when it would leave the drawing", () => {
+    const [point] = bubbles(
+      labels(render({ from: 0, to: 1000, step: 100, points: [{ at: 1000 }] })),
+    );
+    // 1000 is at 92.5%, but its bubble is too wide to be centred there.
+    expect(point?.left).toBeLessThan(92.5);
+    const [length] = bubbles(
+      labels(render({ from: 0, to: 12, arcs: [{ from: 0, to: 1 }] })),
+    );
+    // The arc's middle is at 11%.
+    expect(length?.left).toBeGreaterThan(11);
+  });
+
+  it("keeps every bubble inside the drawing, and bubbles under the line apart", () => {
+    const lines = fc
+      .record({
+        step: fc.constantFrom(1, 2, 5, 10, 20, 100, 1000),
+        first: fc.integer({ min: -12, max: 0 }),
+        ticks: fc.integer({ min: 2, max: 13 }),
+      })
+      .chain(({ step, first, ticks }) => {
+        const from = first * step;
+        const to = from + (ticks - 1) * step;
+        const number = fc.integer({ min: from, max: to });
+        return fc.record({
+          from: fc.constant(from),
+          to: fc.constant(to),
+          step: fc.constant(step),
+          points: fc
+            .uniqueArray(number, { maxLength: 4 })
+            .map((ats) => ats.map((at) => ({ at }))),
+          arcs: fc.array(
+            fc
+              .tuple(number, number, fc.boolean())
+              .filter(([start, end]) => start !== end)
+              .map(([start, end, arrow]) => ({ from: start, to: end, arrow })),
+            { maxLength: 3 },
+          ),
+        });
+      });
+    fc.assert(
+      fc.property(lines, (spec) => {
+        const shown = labels(render(spec));
+        const tickTop = ticksOnly(shown)[0]?.top ?? 0;
+        const placed = bubbles(shown).map((bubble) => {
+          const x = (bubble.left / 100) * 320;
+          const width = bubbleWidth(bubble.text);
+          const [start, end] = bubble.className.includes("-100%")
+            ? [x - BESIDE_GAP - width, x - BESIDE_GAP]
+            : bubble.className.includes("translate-x-1.5")
+              ? [x + BESIDE_GAP, x + BESIDE_GAP + width]
+              : [x - width / 2, x + width / 2];
+          // Places are rounded to a hundredth of a percent.
+          expect(start).toBeGreaterThanOrEqual(-0.05);
+          expect(end).toBeLessThanOrEqual(320.05);
+          return { top: bubble.top, start, end };
+        });
+        const under = placed.filter((bubble) => bubble.top >= tickTop);
+        for (const [i, bubble] of under.entries()) {
+          for (const other of under.slice(i + 1)) {
+            if (other.top !== bubble.top) continue;
+            expect(other.end <= bubble.start || bubble.end <= other.start).toBe(
+              true,
+            );
+          }
+        }
+      }),
+    );
   });
 
   it("draws arcs dashed, a move with an arrowhead, in purple with the point it ends at", () => {
