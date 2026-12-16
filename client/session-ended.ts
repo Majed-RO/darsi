@@ -1,32 +1,31 @@
 // The student whose session the sync found ended (ADR 015), passed from the
-// practice app to the sign-in page it opens in the same tab. The sign-in page
-// signs that student out, but only if they're still the phone's current
-// student: another student may have signed in meanwhile, in another tab,
-// and their session isn't the one that ended.
+// practice app to the sign-in page it opens. The sign-in page signs that
+// student out, but only if they're still the phone's current student:
+// another student may have signed in meanwhile, in another tab, and their
+// session isn't the one that ended.
 //
-// Kept in sessionStorage, which belongs to this tab alone and survives the
-// page load, and never in the address, so no student ID reaches the server's
-// logs. Where storage isn't available, nothing is noted, and the sign-in page
-// switches student as it always did.
+// Carried after "#" in the address: the part after "#" never reaches the
+// server or its logs, the sign-in page removes it at once, and it needs no
+// storage. So a switch the sync asks for always names its student, apart
+// from the student's own "Not you?", which names none.
 
-export const SESSION_ENDED_KEY = "darsi-session-ended";
+const PREFIX = "#ended=";
 
-/** Notes that this student's session has ended, for the next sign-in page. */
-export function noteSessionEnded(studentId: string): void {
-  try {
-    sessionStorage.setItem(SESSION_ENDED_KEY, studentId);
-  } catch {
-    // No storage: the sign-in page switches student without checking.
-  }
+/** The sign-in page's switch address, naming whose session ended. */
+export function sessionEndedAddress(
+  switchAddress: string,
+  studentId: string,
+): string {
+  return `${switchAddress}${PREFIX}${encodeURIComponent(studentId)}`;
 }
 
-/** The student noted, once: reading it removes it. */
-export function takeSessionEnded(): string | undefined {
+/** The student a switch address names, if it names one. */
+export function endedInHash(hash: string): string | undefined {
+  if (!hash.startsWith(PREFIX)) return undefined;
   try {
-    const studentId = sessionStorage.getItem(SESSION_ENDED_KEY) ?? undefined;
-    sessionStorage.removeItem(SESSION_ENDED_KEY);
-    return studentId;
+    return decodeURIComponent(hash.slice(PREFIX.length)) || undefined;
   } catch {
+    // A broken address ("#ended=%"): it names nobody.
     return undefined;
   }
 }

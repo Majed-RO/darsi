@@ -58,13 +58,14 @@ export async function receiveAttempts(
   });
 
   // One statement inserts the batch, skipping the answers already stored.
-  // The answers are received at the transaction's start, and two limits keep
-  // it from committing long after: 30 seconds for the insert, and 30 seconds
-  // of waiting idle inside the transaction (a stalled connection before the
-  // COMMIT), past which the database ends it and nothing is stored. So an
-  // answer is visible within about a minute of the time it was received, or
-  // never: reading answers by that time with a longer overlap window misses
-  // none.
+  // The answers are received when that statement starts (the column's
+  // default, statement_timestamp()), after two limits are set that keep the
+  // transaction from committing long after: 30 seconds for the insert, and
+  // 30 seconds of waiting idle inside the transaction (a stalled connection
+  // before the COMMIT), past which the database ends it and nothing is
+  // stored. So an answer is visible within about a minute of the time it was
+  // received, or never: reading answers by that time with a longer overlap
+  // window misses none.
   await db.$transaction([
     db.$executeRaw`SET LOCAL statement_timeout = '30s'`,
     db.$executeRaw`SET LOCAL idle_in_transaction_session_timeout = '30s'`,

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { noteSessionEnded } from "@/client/session-ended";
+import { sessionEndedAddress } from "@/client/session-ended";
 import { keepSynced } from "@/client/sync";
 import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
 
@@ -29,10 +29,8 @@ export function AnswerSync() {
   useEffect(() => {
     if (studentId === undefined) return;
     return keepSynced(studentId, {
-      onSignedOut: () => {
-        noteSessionEnded(studentId);
-        window.location.replace(SWITCH_STUDENT);
-      },
+      onSignedOut: () =>
+        window.location.replace(sessionEndedAddress(SWITCH_STUDENT, studentId)),
     });
   }, [studentId]);
 

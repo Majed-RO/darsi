@@ -1,57 +1,30 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import {
-  noteSessionEnded,
-  SESSION_ENDED_KEY,
-  takeSessionEnded,
-} from "./session-ended";
+import { parseSignInCode } from "@/domain/sign-in-code";
 
-/** A stand-in for the tab's sessionStorage. */
-function storage(): Storage {
-  const items = new Map<string, string>();
-  return {
-    getItem: (key) => items.get(key) ?? null,
-    setItem: (key, value) => void items.set(key, value),
-    removeItem: (key) => void items.delete(key),
-    clear: () => items.clear(),
-    key: () => null,
-    get length() {
-      return items.size;
-    },
-  };
-}
+import { endedInHash, sessionEndedAddress } from "./session-ended";
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
-
-describe("the ended session's note", () => {
-  it("passes the student on once", () => {
-    const tab = storage();
-    vi.stubGlobal("sessionStorage", tab);
-
-    noteSessionEnded("student-laila");
-    expect(tab.getItem(SESSION_ENDED_KEY)).toBe("student-laila");
-
-    expect(takeSessionEnded()).toBe("student-laila");
-    expect(takeSessionEnded()).toBeUndefined();
+describe("the ended session's address", () => {
+  it("names the student after '#', and gives them back", () => {
+    const address = sessionEndedAddress("/sign-in?switch", "cm4x9k2p0000");
+    expect(address).toBe("/sign-in?switch#ended=cm4x9k2p0000");
+    expect(endedInHash(new URL(address, "https://darsi.test").hash)).toBe(
+      "cm4x9k2p0000",
+    );
   });
 
-  it("notes nothing, and finds nothing, without storage", () => {
-    const refusing = {
-      getItem: () => {
-        throw new Error("The storage is blocked");
-      },
-      setItem: () => {
-        throw new Error("The storage is blocked");
-      },
-      removeItem: () => {
-        throw new Error("The storage is blocked");
-      },
-    };
-    vi.stubGlobal("sessionStorage", refusing);
+  it("names nobody in the student's own switch, or a broken address", () => {
+    for (const hash of ["", "#", "#48291735", "#ended=", "#ended=%"]) {
+      expect(endedInHash(hash)).toBeUndefined();
+    }
+  });
 
-    expect(() => noteSessionEnded("student-laila")).not.toThrow();
-    expect(takeSessionEnded()).toBeUndefined();
+  it("is never read as a sign-in code, even when the ID's digits would make one", () => {
+    const hash = new URL(
+      sessionEndedAddress("/sign-in?switch", "12345678"),
+      "https://darsi.test",
+    ).hash;
+    expect(parseSignInCode(decodeURIComponent(hash.slice(1)))).toBeUndefined();
+    expect(endedInHash(hash)).toBe("12345678");
   });
 });

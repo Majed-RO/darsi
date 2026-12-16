@@ -190,8 +190,10 @@ model Attempt {
   flagged                   Boolean
   // When the student answered, by the phone's clock.
   answeredAt                DateTime
-  // When the server stored it, by its own clock.
-  receivedAt                DateTime @default(now())
+  // When the server stored it, by its own clock: the insert statement's
+  // start, not the transaction's (now()), so the limits set before the
+  // insert bound how long after this time the answer becomes visible.
+  receivedAt                DateTime @default(dbgenerated("statement_timestamp()"))
   student                   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
   subject                   Subject? @relation(fields: [subjectId], references: [id], onDelete: NoAction)
 

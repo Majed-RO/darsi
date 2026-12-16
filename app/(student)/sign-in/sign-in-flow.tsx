@@ -9,7 +9,7 @@ import {
 } from "@/client/connection";
 import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
-import { takeSessionEnded } from "@/client/session-ended";
+import { endedInHash } from "@/client/session-ended";
 import {
   countWaiting,
   currentStudent,
@@ -194,7 +194,7 @@ export function SignInFlow() {
     const code = codeInHash(url.hash);
     const switching = url.searchParams.has("switch");
     // Set when the practice app's sync found a session ended: whose it was.
-    const ended = switching ? takeSessionEnded() : undefined;
+    const ended = switching ? endedInHash(url.hash) : undefined;
     if (url.hash || switching) {
       // The code stays out of the browser's history.
       window.history.replaceState(null, "", url.pathname);

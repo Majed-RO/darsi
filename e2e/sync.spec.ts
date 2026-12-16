@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { SESSION_ENDED_KEY } from "@/client/session-ended";
+import { sessionEndedAddress } from "@/client/session-ended";
 import { ROUND_LENGTH } from "@/domain/practice-round";
 import { ar } from "@/messages/ar";
 
@@ -221,11 +221,7 @@ test("a session the sync found ended never signs out a student who signed in sin
 
   // A tab still showing Laila, whose sync found her session ended, opens
   // the sign-in page to switch: Sara stays signed in.
-  await page.evaluate(
-    ([key, id]) => sessionStorage.setItem(key!, id!),
-    [SESSION_ENDED_KEY, lailasId],
-  );
-  await page.goto("/sign-in?switch");
+  await page.goto(sessionEndedAddress("/sign-in?switch", lailasId));
   await expect(page).toHaveURL(/\/practice$/);
   await expect(
     page.getByRole("banner").getByText("سارة", { exact: true }),

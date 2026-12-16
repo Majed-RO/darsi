@@ -261,6 +261,21 @@ describe("the Attempt table", () => {
     });
   });
 
+  it("receives an answer when its insert runs, not when its transaction began", async () => {
+    // Without its time, so the column's default gives one.
+    const row = await aRow();
+    delete row.receivedAt;
+    const began = await db.$transaction(async (tx) => {
+      const [start] = await tx.$queryRaw<{ now: Date }[]>`SELECT now()`;
+      await tx.$executeRaw`SELECT pg_sleep(1)`;
+      await tx.attempt.create({ data: row });
+      return start!.now;
+    });
+
+    const { receivedAt } = await storedRow(row.id!);
+    expect(receivedAt.getTime() - began.getTime()).toBeGreaterThanOrEqual(900);
+  });
+
   it("refuses an answer without its list of ambiguous misconceptions", async () => {
     const { id } = await db.attempt.create({ data: await aRow() });
     // A copy of the stored row under a new ID, with the list replaced: SQL,
