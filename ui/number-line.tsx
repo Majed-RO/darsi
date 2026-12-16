@@ -24,7 +24,8 @@ import { NumberText } from "./number-text";
 // and can count to it.
 //
 // A point that shows its number also shows it in a bubble above it, beside
-// the feet of its arcs, so an arc never crosses it. An arc is dashed, its
+// the feet of its arcs, so an arc never crosses it, or under the line where
+// it wouldn't fit there; no bubble leaves the drawing. An arc is dashed, its
 // length in a bubble above its top, counted in units as the school books do.
 // A move is purple, with an arrowhead at its end, and the point it ends at is
 // purple too; everything else is blue, and the line and its numbers are navy.
@@ -97,8 +98,9 @@ const BUBBLE = "rounded-lg border px-1.5 py-1 font-medium";
 
 /**
  * Where a point's bubble goes: above it, or beside its arcs' feet on the
- * other side, so no arc crosses it. A point with arcs on both sides has its
- * bubble under the line instead, in place of its tick's number.
+ * other side, so no arc crosses it. A point with arcs on both sides, or whose
+ * bubble wouldn't fit beside them inside the drawing, has its bubble under
+ * the line instead, in place of its tick's number.
  */
 type Side = "above" | "left" | "right" | "under";
 
@@ -124,6 +126,41 @@ function sideOf(line: NumberLine, at: number): Side {
   return ways.has(1) ? "left" : "right";
 }
 
+/**
+ * Where each shown point's bubble goes. When one bubble wouldn't fit beside
+ * its arcs, every bubble beside its arcs goes under the line, so a number
+ * and its opposite look alike: a negative's minus alone can make its bubble
+ * too wide.
+ */
+function sidesOf(line: NumberLine, ats: readonly number[]): Map<number, Side> {
+  const sides = new Map(ats.map((at) => [at, sideOf(line, at)]));
+  const tooWide = [...sides].some(
+    ([at, side]) =>
+      (side === "left" || side === "right") && !fitsBeside(line, at, side),
+  );
+  if (tooWide) {
+    for (const [at, side] of sides) {
+      if (side === "left" || side === "right") sides.set(at, "under");
+    }
+  }
+  return sides;
+}
+
+/**
+ * Whether a point's bubble fits beside it, on that side, inside the drawing:
+ * not on the line's first or last tick, nor near them when its number is
+ * long.
+ */
+function fitsBeside(
+  line: NumberLine,
+  at: number,
+  side: "left" | "right",
+): boolean {
+  const x = xOf(line, at);
+  const reach = BESIDE_GAP + bubbleWidth(formatInteger(at));
+  return side === "left" ? x - reach >= 0 : x + reach <= WIDTH;
+}
+
 function colourOf(line: NumberLine, at: number): Colour {
   return line.arcs.some((arc) => arc.arrow && arc.to === at) ? PURPLE : BLUE;
 }
@@ -134,7 +171,7 @@ type Layout = {
   tickLabelY: number;
   bubbleY: number;
   /** Where each labelled arc's length is shown, by the arc's index. */
-  arcLabelY: ReadonlyMap<number, number>;
+  arcLabels: ReadonlyMap<number, { x: number; y: number }>;
 };
 
 /**
@@ -148,32 +185,68 @@ const ARC_LABEL_ROW = 28;
 const ARC_LABEL_GAP = 4;
 
 /**
- * About how wide a length's bubble is, in the drawing's units: a character
- * is about 7.2 px, plus 14 px of padding and border, and a unit can be as
- * small as about 0.87 px, in a hint's box on a 360 px screen. Too wide only
- * puts a bubble a row higher.
+ * A width on screen, in px, in the drawing's units: a unit can be as small as
+ * about 0.87 px, in a hint's box on a 360 px screen, so a width is counted
+ * on the wide side.
  */
-function bubbleWidth(text: string): number {
-  return (text.length * 7.2 + 14) / 0.87;
+function units(px: number): number {
+  return px / 0.87;
+}
+
+/**
+ * About how wide a bubble is, in the drawing's units: a character is about
+ * 7.2 px, plus 14 px of padding and border. Too wide only puts a length's
+ * bubble a row higher, or a point's bubble under the line.
+ */
+export function bubbleWidth(text: string): number {
+  return units(text.length * 7.2 + 14);
+}
+
+/** The room between a point and a bubble beside it (`SIDE_CLASS`'s 6 px). */
+export const BESIDE_GAP = units(6);
+
+/** How many characters a number takes, its minus included. */
+function characters(n: number): number {
+  return String(Math.abs(n)).length + (n < 0 ? 1 : 0);
+}
+
+/** About how wide a tick's number is, in the drawing's units. */
+function tickNumberWidth(tick: number): number {
+  return units(characters(tick) * 7);
+}
+
+/**
+ * Where a bubble meant to be centred on `x` is centred, so that it stays
+ * inside the drawing: moved inward by as much as it would stick out.
+ */
+function centreInside(x: number, width: number): number {
+  return Math.min(Math.max(x, width / 2), WIDTH - width / 2);
 }
 
 /**
  * Which row each labelled arc's length goes in, by the arc's index, 0 being
- * the row nearest the arcs: the nearest row where its bubble overlaps no
- * other. Shorter arcs come first, so an arc inside another has its length
- * under the outer arc's. Each bubble stays centred above its arc's middle.
+ * the row nearest the arcs, and where it's centred: the nearest row where its
+ * bubble overlaps no other. Shorter arcs come first, so an arc inside another
+ * has its length under the outer arc's. Each bubble is centred above its
+ * arc's middle, unless that would take it past the drawing's edge.
  */
-function arcLabelRows(line: NumberLine): Map<number, number> {
+function arcLabelRows(
+  line: NumberLine,
+): Map<number, { row: number; x: number }> {
   const placed: { row: number; left: number; right: number }[] = [];
-  const rows = new Map<number, number>();
+  const rows = new Map<number, { row: number; x: number }>();
   const labelled = line.arcs
     .map((arc, index) => ({ arc, index }))
     .filter(({ arc }) => arc.label)
     .sort((p, q) => arcLength(p.arc) - arcLength(q.arc));
   for (const { arc, index } of labelled) {
-    const middle = (xOf(line, arc.from) + xOf(line, arc.to)) / 2;
-    const half = (bubbleWidth(unitsText(arcLength(arc))) + ARC_LABEL_GAP) / 2;
-    const [left, right] = [middle - half, middle + half];
+    const width = bubbleWidth(unitsText(arcLength(arc)));
+    const x = centreInside(
+      (xOf(line, arc.from) + xOf(line, arc.to)) / 2,
+      width,
+    );
+    const half = (width + ARC_LABEL_GAP) / 2;
+    const [left, right] = [x - half, x + half];
     let row = 0;
     while (
       placed.some(
@@ -184,7 +257,7 @@ function arcLabelRows(line: NumberLine): Map<number, number> {
       row += 1;
     }
     placed.push({ row, left, right });
-    rows.set(index, row);
+    rows.set(index, { row, x });
   }
   return rows;
 }
@@ -196,7 +269,10 @@ function arcLabelRows(line: NumberLine): Map<number, number> {
  */
 function layoutOf(line: NumberLine): Layout {
   const rows = arcLabelRows(line);
-  const rowCount = rows.size === 0 ? 0 : Math.max(...rows.values()) + 1;
+  const rowCount =
+    rows.size === 0
+      ? 0
+      : Math.max(...[...rows.values()].map(({ row }) => row)) + 1;
   const lengths =
     rowCount === 0 ? 0 : 2 * ARC_LABEL_Y + (rowCount - 1) * ARC_LABEL_ROW;
   const highest = Math.max(
@@ -213,10 +289,10 @@ function layoutOf(line: NumberLine): Layout {
     lineY,
     tickLabelY: lineY + 20,
     bubbleY: lineY - BUBBLE_RISE,
-    arcLabelY: new Map(
-      [...rows].map(([index, row]) => [
+    arcLabels: new Map(
+      [...rows].map(([index, { row, x }]) => [
         index,
-        ARC_LABEL_Y + (rowCount - 1 - row) * ARC_LABEL_ROW,
+        { x, y: ARC_LABEL_Y + (rowCount - 1 - row) * ARC_LABEL_ROW },
       ]),
     ),
   };
@@ -232,9 +308,7 @@ function xOf(line: NumberLine, value: number): number {
  */
 export function crowded(line: NumberLine): boolean {
   const ticks = ticksOf(line);
-  const longest = Math.max(
-    ...ticks.map((tick) => String(Math.abs(tick)).length + (tick < 0 ? 1 : 0)),
-  );
+  const longest = Math.max(...ticks.map(characters));
   const spacing = (WIDTH - 2 * MARGIN) / (ticks.length - 1);
   return longest * 7 > spacing - 3;
 }
@@ -245,11 +319,33 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
   const x = (value: number) => xOf(line, value);
   const tickLabelClass = crowded(line) ? "text-xs" : "font-medium";
   const shown = line.points.filter((point) => point.label);
-  const sides = new Map(shown.map(({ at }) => [at, sideOf(line, at)]));
-  /** Ticks whose numbers aren't drawn under the line. */
+  const sides = sidesOf(
+    line,
+    shown.map(({ at }) => at),
+  );
+  /** Where a point's bubble is centred, when it's above or under the point. */
+  const centreOf = (at: number) =>
+    centreInside(x(at), bubbleWidth(formatInteger(at)));
+  /** The bubbles under the line, which take the place of ticks' numbers. */
+  const under = shown
+    .filter(({ at }) => sides.get(at) === "under")
+    .map(({ at }) => ({
+      x: centreOf(at),
+      width: bubbleWidth(formatInteger(at)),
+    }));
+  /**
+   * Ticks whose numbers aren't drawn under the line: under a point that hides
+   * it, or where a bubble under the line would cover it.
+   */
   const unlabelled = new Set([
     ...line.points.filter((point) => !point.label).map(({ at }) => at),
-    ...shown.filter(({ at }) => sides.get(at) === "under").map(({ at }) => at),
+    ...ticksOf(line).filter((tick) =>
+      under.some(
+        (bubble) =>
+          Math.abs(x(tick) - bubble.x) <
+          (bubble.width + tickNumberWidth(tick)) / 2,
+      ),
+    ),
   ]);
 
   /** Something laid over the SVG, at a place in its units. */
@@ -339,26 +435,28 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
       )}
       {shown.map(({ at }) => {
         const side = sides.get(at) ?? "above";
+        const beside = side === "left" || side === "right";
         return place(
           `point ${at}`,
-          { x: x(at), y: side === "under" ? tickLabelY : layout.bubbleY },
+          {
+            x: beside ? x(at) : centreOf(at),
+            y: side === "under" ? tickLabelY : layout.bubbleY,
+          },
           `${SIDE_CLASS[side]} ${BUBBLE} ${colourOf(line, at).bubble}`,
           <NumberText value={at} />,
         );
       })}
-      {line.arcs.map((arc, i) =>
-        arc.label
+      {line.arcs.map((arc, i) => {
+        const label = layout.arcLabels.get(i);
+        return label
           ? place(
               `arc ${i}`,
-              {
-                x: (x(arc.from) + x(arc.to)) / 2,
-                y: layout.arcLabelY.get(i) ?? ARC_LABEL_Y,
-              },
+              label,
               `-translate-x-1/2 ${BUBBLE} ${(arc.arrow ? PURPLE : BLUE).bubble}`,
               <Units count={arcLength(arc)} />,
             )
-          : null,
-      )}
+          : null;
+      })}
     </div>
   );
 }
