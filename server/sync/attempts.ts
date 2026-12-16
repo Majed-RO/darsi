@@ -33,6 +33,7 @@ export async function receiveAttempts(
   if (attempts.some((attempt) => attempt.studentId !== student.studentId)) {
     return { ok: false, reason: "other-student" };
   }
+  if (attempts.length === 0) return { ok: true, stored: [] };
   const subjects = await db.subject.findMany({
     where: { class: { students: { some: { id: student.studentId } } } },
     select: {

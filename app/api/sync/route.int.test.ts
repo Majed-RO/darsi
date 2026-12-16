@@ -71,6 +71,21 @@ describe("POST /api/sync", () => {
     expect(await db.attempt.count()).toBe(2);
   });
 
+  it("answers a request with no answers with the student's subjects", async () => {
+    const { token } = await student();
+
+    const response = await POST(
+      syncRequest({ version: SYNC_VERSION, attempts: [] }, { token }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      version: SYNC_VERSION,
+      stored: [],
+      subjects: [{ curriculum: "palestine", subject: "math", grade: 7 }],
+    });
+  });
+
   it("answers 401 without an open session, and stores nothing", async () => {
     const { id } = await student();
     const body = { version: SYNC_VERSION, attempts: [makeAttempt(id)] };
@@ -113,11 +128,16 @@ describe("POST /api/sync", () => {
     for (const body of [
       "not json",
       {},
-      { version: SYNC_VERSION, attempts: [] },
       { version: SYNC_VERSION, attempts: tooMany },
       { version: SYNC_VERSION + 1, attempts: [attempt] },
       { version: SYNC_VERSION, attempts: [attempt], more: true },
       { version: SYNC_VERSION, attempts: [{ ...attempt, tryNumber: 3 }] },
+      // Values the database couldn't store.
+      { version: SYNC_VERSION, attempts: [{ ...attempt, answer: "1\0" }] },
+      {
+        version: SYNC_VERSION,
+        attempts: [{ ...attempt, templateVersion: 2 ** 31 }],
+      },
     ]) {
       expect((await POST(syncRequest(body, { token }))).status).toBe(400);
     }

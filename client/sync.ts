@@ -7,7 +7,9 @@ import {
 
 import {
   isConnectionLost,
+  isServerUnreachable,
   noteConnectionLost,
+  subscribeUnreachable,
   whenReachable,
 } from "./connection";
 import {
@@ -50,14 +52,17 @@ export async function syncAnswers(
   studentId: string,
   send: typeof fetch = fetch,
 ): Promise<SyncOutcome> {
-  for (;;) {
+  for (let sent = false; ; sent = true) {
     const batch = (await waitingAnswers(store, studentId))
       .flatMap((record): Attempt[] => {
         const parsed = attemptSchema.safeParse(record);
         return parsed.success ? [parsed.data] : [];
       })
       .slice(0, MAX_SYNC_BATCH);
-    if (batch.length === 0) return "done";
+    // With no answer waiting, one request still goes: its answer brings the
+    // student's subjects, and a student whose class has none yet has nothing
+    // to answer.
+    if (batch.length === 0 && sent) return "done";
 
     let response: Response;
     try {
@@ -73,7 +78,11 @@ export async function syncAnswers(
       noteConnectionLost();
       return "offline";
     }
-    if (response.status === 401) return "signed-out";
+    // With no answer waiting, an ended session costs nothing yet: the student
+    // is asked to sign in again when an answer has to go.
+    if (response.status === 401) {
+      return batch.length === 0 ? "done" : "signed-out";
+    }
     if (!response.ok) return "failed";
     const answer = syncResponseSchema.safeParse(
       await response.json().catch(() => undefined),
@@ -82,6 +91,7 @@ export async function syncAnswers(
 
     await markSynced(store, studentId, answer.data.stored);
     await updateStudentSubjects(store, studentId, answer.data.subjects);
+    if (batch.length === 0) return "done";
     // A batch the server took none of would only be sent again.
     if (!batch.some(({ id }) => answer.data.stored.includes(id))) {
       return "failed";
@@ -99,8 +109,8 @@ export function requestSync(): void {
 
 /**
  * Keeps a student's answers going to the server while the practice app is
- * open: at once, whenever the phone comes back online, and on
- * `requestSync()`. One sync runs at a time; a request during one starts
+ * open: at once, whenever the phone comes back online or the server can be
+ * reached again, and on `requestSync()`. One sync runs at a time; a request during one starts
  * another when it ends, so answers saved meanwhile go too. When the session
  * has ended, `onSignedOut` is called and nothing more is sent. Returns a way
  * to stop.
@@ -141,10 +151,17 @@ export function keepSynced(
   }
 
   const start = () => void run();
+  // The server can be out of reach while the phone says it's online (Wi-Fi
+  // without internet), and then no "online" event comes when it's back: the
+  // regular check of the server says so instead.
+  const unsubscribe = subscribeUnreachable(() => {
+    if (!isServerUnreachable()) start();
+  });
   function stop() {
     stopped = true;
     window.removeEventListener("online", start);
     requests.delete(start);
+    unsubscribe();
   }
 
   window.addEventListener("online", start);

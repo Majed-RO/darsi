@@ -18,7 +18,8 @@ export const MAX_SYNC_BATCH = 50;
 
 export const syncRequestSchema = z.strictObject({
   version: z.literal(SYNC_VERSION),
-  attempts: z.array(attemptSchema).min(1).max(MAX_SYNC_BATCH),
+  /** None when no answer waits: the phone still asks for its subjects. */
+  attempts: z.array(attemptSchema).max(MAX_SYNC_BATCH),
 });
 
 export type SyncRequest = z.input<typeof syncRequestSchema>;

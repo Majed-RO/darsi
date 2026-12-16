@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Attempt } from "@/domain/attempt";
 import { MAX_SYNC_BATCH, SYNC_VERSION } from "@/domain/sync";
 
+import { canReachServer, noteConnectionLost } from "./connection";
 import {
   addAnswer,
   countWaiting,
@@ -126,10 +127,27 @@ describe("syncAnswers", () => {
     expect(await countWaiting(store, STUDENT)).toBe(0);
   });
 
-  it("sends nothing when no answer waits", async () => {
-    const { send } = server();
+  it("still asks for the student's subjects when no answer waits", async () => {
+    const { send, batches } = server((attempts) =>
+      Response.json({
+        version: SYNC_VERSION,
+        stored: attempts.map((a) => a.id),
+        subjects: [MATH_7, SCIENCE_7],
+      }),
+    );
+
     expect(await syncAnswers(store, STUDENT, send)).toBe("done");
-    expect(send).not.toHaveBeenCalled();
+
+    expect(batches).toEqual([[]]);
+    expect((await currentStudent(store))?.subjects).toEqual([
+      MATH_7,
+      SCIENCE_7,
+    ]);
+  });
+
+  it("doesn't sign the student out over an ended session when no answer waits", async () => {
+    const { send } = server(() => new Response(null, { status: 401 }));
+    expect(await syncAnswers(store, STUDENT, send)).toBe("done");
   });
 
   it("sends batch after batch until none waits", async () => {
@@ -325,6 +343,21 @@ describe("keepSynced", () => {
     stop();
   });
 
+  it("syncs when the server can be reached again, though the phone never went offline", async () => {
+    const { sync, end } = controlledSync();
+    const stop = keepSynced(STUDENT, { onSignedOut: vi.fn(), sync });
+    await end();
+
+    // A request fails while the phone says it's online, then the regular
+    // check of the server passes: no "online" event comes.
+    noteConnectionLost();
+    expect(sync).toHaveBeenCalledTimes(1);
+    expect(await canReachServer()).toBe(true);
+    expect(sync).toHaveBeenCalledTimes(2);
+    await end();
+    stop();
+  });
+
   it("sends nothing more once stopped", async () => {
     const { sync, end } = controlledSync();
     const stop = keepSynced(STUDENT, { onSignedOut: vi.fn(), sync });
@@ -333,6 +366,8 @@ describe("keepSynced", () => {
 
     window.dispatchEvent(new Event("online"));
     requestSync();
+    noteConnectionLost();
+    await canReachServer();
     expect(sync).toHaveBeenCalledTimes(1);
   });
 });

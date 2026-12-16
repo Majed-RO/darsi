@@ -168,6 +168,15 @@ describe("receiveAttempts", () => {
     });
   });
 
+  it("answers a batch of no answers without storing anything", async () => {
+    const { student } = await signedInStudent();
+    expect(await receiveAttempts(student, [])).toEqual({
+      ok: true,
+      stored: [],
+    });
+    expect(await db.attempt.count()).toBe(0);
+  });
+
   it("refuses a batch with another student's answer, storing none of it", async () => {
     const { student } = await signedInStudent();
     const { student: other } = await signedInStudent();
@@ -250,5 +259,26 @@ describe("the Attempt table", () => {
         flagged: true,
       },
     });
+  });
+
+  it("refuses an answer without its list of ambiguous misconceptions", async () => {
+    const { id } = await db.attempt.create({ data: await aRow() });
+    // A copy of the stored row under a new ID, with the list replaced: SQL,
+    // since Prisma's types can't express a missing list.
+    const copyWith = (list: string | null) => db.$executeRaw`
+      INSERT INTO "Attempt"
+      SELECT (jsonb_populate_record(
+        NULL::"Attempt",
+        to_jsonb(a) || jsonb_build_object(
+          'id', gen_random_uuid(),
+          'ambiguousMisconceptionIds', ${list}::jsonb
+        )
+      )).*
+      FROM "Attempt" a WHERE a."id" = ${id}::uuid`;
+
+    await expect(copyWith(null)).rejects.toThrow(
+      /Attempt_ambiguousMisconceptionIds_check/,
+    );
+    await expect(copyWith("[]")).resolves.toBe(1);
   });
 });

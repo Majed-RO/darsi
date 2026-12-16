@@ -26,7 +26,8 @@ A student answers questions on the phone, online or offline ([ADR 013](013-limit
 - **A Route Handler, not a Server Action** (app/api/sync/route.ts): a phone's offline copy of the app can be older than the deployment, and a Server Action's ID changes with each build, while an address stays.
 - **The student comes from the session cookie only** ([ADR 005](005-student-sign-in.md)). No session, an expired or revoked one (a PIN reset), or a deleted student gets `401`.
 - **Only Darsi's own pages may call it:** a request whose `Origin` isn't Darsi's gets `403`. The cookie is `SameSite=Strict` too, so another site's request carries no session.
-- **The payload has a format version** (domain/sync.ts): `{ version, attempts }`, at most 50 answers (a round makes at most 10), and a body of at most 256 kB. A request that isn't exactly that format gets `400`, and one carrying another student's answer gets `403`; nothing of either is stored, since the app never sends one.
+- **The payload has a format version** (domain/sync.ts): `{ version, attempts }`, at most 50 answers (a round makes at most 10, and none when none waits), and a body of at most 256 kB. A request that isn't exactly that format gets `400`, and one carrying another student's answer gets `403`; nothing of either is stored, since the app never sends one.
+- **The attempt's schema accepts only what the database can store** (domain/attempt.ts): a template version within a 4-byte integer, and no NUL character in text, which PostgreSQL can't hold. So an answer the schema accepts is never refused by the database, and the phone, which checks its answers against the same schema before sending, leaves any other one waiting instead of sending a batch that would fail every time.
 - **The answer** lists the IDs of the request's answers the server now has, stored by this request or an earlier one, the payload's version, and the student's subjects, so a subject the teacher adds reaches the phone without a new sign-in.
 
 ### The re-check
@@ -38,8 +39,9 @@ A student answers questions on the phone, online or offline ([ADR 013](013-limit
 ### The phone's side
 
 - **The phone sends a student's waiting answers** (client/sync.ts), oldest first, 50 at a time, until none waits. Only the IDs the server says it has leave the queue; whatever fails stays for the next sync. A batch the server stores none of stops the sync rather than being sent again at once. An answer saved in a form the server wouldn't accept is left waiting rather than blocking the others.
-- **It syncs** when the practice app opens, when the phone comes back online, and when a round ends; one sync runs at a time, and a request during one starts another when it ends. It sends nothing while the phone is offline or the server can't be reached (client/connection.ts).
-- **A `401` keeps the queue** and opens the sign-in page with `?switch`, which forgets the phone's current student, so the page doesn't send them straight back; signing in again sends the answers. A switched-out student's answers wait on the phone the same way, and go when they next sign in.
+- **It syncs** when the practice app opens, when the phone comes back online or the regular check finds the server reachable again (the phone can say it's online all along, on Wi-Fi without internet), and when a round ends; one sync runs at a time, and a request during one starts another when it ends. It sends nothing while the phone is offline or the server can't be reached (client/connection.ts).
+- **With no answer waiting, one request still goes,** so its answer brings the student's subjects: a student whose class had none at sign-in has nothing to answer, and would otherwise wait for a new sign-in.
+- **A `401` keeps the queue** and, when answers were waiting, opens the sign-in page with `?switch`, which forgets the phone's current student, so the page doesn't send them straight back; signing in again sends the answers. With none waiting, an ended session changes nothing until an answer has to go. A switched-out student's answers wait on the phone the same way, and go when they next sign in.
 
 ## Consequences
 
