@@ -161,17 +161,40 @@ export function getStore(): Promise<Store> {
 }
 
 /**
+ * The student isn't on this phone (any more): the students check removed
+ * them, so nothing more of theirs is saved.
+ */
+export class StudentNotStoredError extends Error {
+  constructor() {
+    super("The student isn't stored on this phone");
+    this.name = "StudentNotStoredError";
+  }
+}
+
+/**
  * Saves a new answer in its student's queue. Saving the same answer again
  * (a double tap, a retried save) changes nothing, and an answer the server
- * already has never goes back to waiting.
+ * already has never goes back to waiting. Rejects with
+ * `StudentNotStoredError`, saving nothing, when the student isn't stored on
+ * this phone: an answer given just as the students check removed them would
+ * otherwise wait forever, with no student to send it or remove it.
  */
 export async function addAnswer(
   store: Store,
   attempt: AttemptRecord,
 ): Promise<void> {
-  const tx = store.transaction("attempts", "readwrite");
-  if ((await tx.store.getKey(attempt.id)) === undefined) {
-    await tx.store.add({
+  const tx = store.transaction(["attempts", "students"], "readwrite");
+  const attempts = tx.objectStore("attempts");
+  // In the answer's transaction, so a removal can't come between the two.
+  if (
+    (await tx.objectStore("students").getKey(attempt.studentId)) === undefined
+  ) {
+    tx.abort();
+    await tx.done.catch(() => {});
+    throw new StudentNotStoredError();
+  }
+  if ((await attempts.getKey(attempt.id)) === undefined) {
+    await attempts.add({
       id: attempt.id,
       studentId: attempt.studentId,
       status: "waiting",

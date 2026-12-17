@@ -20,6 +20,7 @@ import {
   setCurrentStudent,
   StoreBlockedError,
   storedStudents,
+  StudentNotStoredError,
   studentAnswers,
   waitingAnswers,
   type AttemptRecord,
@@ -67,7 +68,18 @@ afterEach(() => {
   store.close();
 });
 
+/**
+ * Stores both students' records, as their sign-ins do, without making either
+ * one the current student: answers are saved only for a stored student.
+ */
+async function storeStudents(): Promise<void> {
+  await store.put("students", stored(AHMAD, 0));
+  await store.put("students", stored(SARA, 1));
+}
+
 describe("a student's queue", () => {
+  beforeEach(storeStudents);
+
   it("holds each new answer until the server has it, oldest first", async () => {
     await addAnswer(store, answer(AHMAD, 2));
     await addAnswer(store, answer(AHMAD, 1));
@@ -99,9 +111,28 @@ describe("a student's queue", () => {
     expect(await waitingAnswers(store, SARA)).toEqual([]);
     expect(await countWaiting(store, SARA)).toBe(0);
   });
+
+  it("refuses an answer of a student the phone doesn't have, saving nothing", async () => {
+    await removeStudents(store, [AHMAD]);
+    const listener = vi.fn();
+    const stop = onStoreChange(listener);
+
+    await expect(addAnswer(store, answer(AHMAD, 1))).rejects.toBeInstanceOf(
+      StudentNotStoredError,
+    );
+    stop();
+
+    expect(await studentAnswers(store, AHMAD)).toEqual([]);
+    expect(listener).not.toHaveBeenCalled();
+    // Another student's answers are still saved.
+    await addAnswer(store, answer(SARA, 2));
+    expect(await countWaiting(store, SARA)).toBe(1);
+  });
 });
 
 describe("students on one phone", () => {
+  beforeEach(storeStudents);
+
   it("each have their own queue", async () => {
     await addAnswer(store, answer(AHMAD, 1));
     await addAnswer(store, answer(AHMAD, 2));
@@ -124,6 +155,8 @@ describe("students on one phone", () => {
 });
 
 describe("studentAnswers", () => {
+  beforeEach(storeStudents);
+
   it("gives a student's answers, waiting and synced, oldest first", async () => {
     await addAnswer(store, answer(AHMAD, 3));
     await addAnswer(store, answer(AHMAD, 1));
@@ -148,6 +181,8 @@ describe("studentAnswers", () => {
 });
 
 describe("markSynced", () => {
+  beforeEach(storeStudents);
+
   it("takes only the given answers out of the queue", async () => {
     for (const n of [1, 2, 3]) await addAnswer(store, answer(AHMAD, n));
 
@@ -339,6 +374,8 @@ describe("the current student", () => {
 });
 
 describe("onStoreChange", () => {
+  beforeEach(storeStudents);
+
   it("calls the listener after each change, with what changed, until it stops listening", async () => {
     const listener = vi.fn();
     const stop = onStoreChange(listener);

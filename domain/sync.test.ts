@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import type { Attempt } from "./attempt.ts";
+import {
+  type Attempt,
+  MAX_AMBIGUOUS_MISCONCEPTIONS,
+  MAX_ANSWER_LENGTH,
+  MAX_ITEM_NUMBERS,
+  MAX_NUMBER_NAME_LENGTH,
+} from "./attempt.ts";
+import { ID_MAX_LENGTH } from "./content.ts";
 import {
   FIRST_SYNC_VERSION,
   firstPullPosition,
@@ -137,5 +144,45 @@ describe("syncResponseSchema", () => {
     for (const response of refused) {
       expect(syncResponseSchema.safeParse(response).success).toBe(false);
     }
+  });
+
+  it("fits a full page of the largest answers the schema accepts in one response", () => {
+    const longId = (n: number) => `${n}`.padEnd(ID_MAX_LENGTH, "a");
+    const largest: Attempt = {
+      ...ATTEMPT,
+      studentId: "s".repeat(64),
+      curriculum: longId(1),
+      subject: longId(2),
+      unit: longId(3),
+      skill: longId(4),
+      templateId: longId(5),
+      templateVersion: 2 ** 31 - 1,
+      numbers: Object.fromEntries(
+        Array.from({ length: MAX_ITEM_NUMBERS }, (_, i) => [
+          `${i}`.padEnd(MAX_NUMBER_NAME_LENGTH, "n"),
+          Number.MIN_SAFE_INTEGER,
+        ]),
+      ),
+      answer: "1".repeat(MAX_ANSWER_LENGTH),
+      correct: false,
+      misconceptionId: null,
+      ambiguousMisconceptionIds: Array.from(
+        { length: MAX_AMBIGUOUS_MISCONCEPTIONS },
+        (_, i) => longId(10 + i),
+      ),
+    };
+    const page = {
+      ...answer,
+      pulled: Array.from({ length: PULL_PAGE_SIZE }, () => ({
+        attempt: largest,
+        receivedAt: POSITION.receivedAt,
+      })),
+    };
+
+    expect(syncResponseSchema.safeParse(page).success).toBe(true);
+    // Vercel answers at most 4.5 MB; a page stays far below it.
+    expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeLessThan(
+      1_000_000,
+    );
   });
 });
