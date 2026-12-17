@@ -38,6 +38,12 @@ test("an allowed teacher signs in with the emailed code and reaches the teacher'
   await page
     .getByLabel(ar.teacherSignIn.emailLabel)
     .fill(TEST_USERS.teacher.email);
+  // Clerk shows the code boxes before its request that sends the code has
+  // returned, and refuses a code typed before then as if none had been sent.
+  // A person reading the email is never that fast; the test waits for it.
+  const codeSent = page.waitForResponse((response) =>
+    new URL(response.url()).pathname.endsWith("/prepare_first_factor"),
+  );
   await page
     .getByRole("button", {
       name: clerkLocalization.formButtonPrimary,
@@ -49,6 +55,7 @@ test("an allowed teacher signs in with the emailed code and reaches the teacher'
   const codeBoxes = page.locator(".cl-otpCodeFieldInputs");
   await expect(codeBoxes).toBeVisible();
   await expect(codeBoxes).toHaveCSS("direction", "ltr");
+  expect((await codeSent).ok(), "Clerk sent the code").toBe(true);
   await page.keyboard.type(TEST_CODE);
 
   await expect(page).toHaveURL("/teacher");
