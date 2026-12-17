@@ -1,6 +1,14 @@
 // Factories for integration tests: each makes exactly the rows a test needs,
 // with synthetic data only. Tables are emptied before every test
 // (test/db/worker-setup.ts), so nothing is shared between tests.
+import { randomUUID } from "node:crypto";
+
+import { skillTemplates } from "@content/templates";
+
+import type { Answer } from "@/domain/answer";
+import type { Attempt } from "@/domain/attempt";
+import { checkAnswer, generateItem } from "@/domain/item";
+import { attemptFor } from "@/domain/practice-round";
 import { studentNameKey } from "@/domain/student-name";
 import { hashSessionToken, newSessionToken } from "@/server/auth/session-token";
 import type { Teacher } from "@/server/auth/teacher";
@@ -150,4 +158,41 @@ export async function makeStudentSession(
     select: { id: true },
   });
   return { id: session.id, token };
+}
+
+/**
+ * An answer a student's phone would send: to an item of the sample's first
+ * skill (math, grade 7), checked on the phone as the practice screen does.
+ * By default, the right answer to the item seed 0 gives, on the first try.
+ */
+export function makeAttempt(
+  studentId: string,
+  overrides: {
+    seed?: number;
+    /** The given answer, or the right one with "right". */
+    answer?: Answer | "right";
+    answeredAt?: string;
+  } = {},
+): Attempt {
+  const skill = skillTemplates[0]!;
+  const template = skill.templates[0]!;
+  const item = generateItem(template, overrides.seed ?? 0);
+  const answer =
+    overrides.answer === undefined || overrides.answer === "right"
+      ? template.answerOf(item.numbers)
+      : overrides.answer;
+  return attemptFor({
+    id: randomUUID(),
+    studentId,
+    kind: "practice",
+    skill,
+    contentVersion: "0123456789abcdef",
+    item,
+    itemKey: randomUUID(),
+    tryNumber: 1,
+    hintsBefore: 0,
+    answer,
+    checked: checkAnswer(template, item.numbers, answer),
+    answeredAt: overrides.answeredAt ?? new Date().toISOString(),
+  });
 }

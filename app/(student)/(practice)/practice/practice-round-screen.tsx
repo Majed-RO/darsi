@@ -4,6 +4,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore, studentAnswers } from "@/client/store";
+import { requestSync } from "@/client/sync";
 import { type Answer, COMPARE_SIGNS, type CompareSign } from "@/domain/answer";
 import { type Attempt, attemptSchema } from "@/domain/attempt";
 import type { Block, UnitBundle } from "@/domain/content";
@@ -829,6 +830,8 @@ function Summary({
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  // A round's answers go to the server as soon as it ends.
+  useEffect(() => requestSync(), []);
   return (
     <section aria-labelledby="summary" className="flex flex-col gap-4">
       <h2

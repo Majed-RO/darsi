@@ -271,6 +271,26 @@ export async function rememberSignIn(
   notifyChange("student");
 }
 
+/**
+ * Replaces a stored student's subjects with the ones the server just sent,
+ * so a subject the teacher adds reaches the phone without a new sign-in.
+ * Nothing is written, and nobody told, when they're the same.
+ */
+export async function updateStudentSubjects(
+  store: Store,
+  studentId: string,
+  subjects: ContentPlace[],
+): Promise<void> {
+  const tx = store.transaction("students", "readwrite");
+  const student = await tx.store.get(studentId);
+  const changed =
+    student !== undefined &&
+    JSON.stringify(student.subjects) !== JSON.stringify(subjects);
+  if (changed) await tx.store.put({ ...student, subjects });
+  await tx.done;
+  if (changed) notifyChange("students");
+}
+
 /** The students who signed in on this phone, the latest first. */
 export async function storedStudents(store: Store): Promise<StoredStudent[]> {
   const students = await store.getAll("students");
