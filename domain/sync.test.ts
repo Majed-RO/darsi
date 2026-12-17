@@ -166,9 +166,13 @@ describe("syncResponseSchema", () => {
 
   it("fits a full page of the largest answers the schema accepts in one response", () => {
     const longId = (n: number) => `${n}`.padEnd(ID_MAX_LENGTH, "a");
+    // The texts that take any character get the one JSON writes longest: a
+    // control character, written as six bytes (\u0001).
+    const longest = "\u0001";
+    expect(JSON.stringify(longest)).toHaveLength(2 + 6);
     const largest: Attempt = {
       ...ATTEMPT,
-      studentId: "s".repeat(64),
+      studentId: longest.repeat(64),
       curriculum: longId(1),
       subject: longId(2),
       unit: longId(3),
@@ -177,11 +181,11 @@ describe("syncResponseSchema", () => {
       templateVersion: 2 ** 31 - 1,
       numbers: Object.fromEntries(
         Array.from({ length: MAX_ITEM_NUMBERS }, (_, i) => [
-          `${i}`.padEnd(MAX_NUMBER_NAME_LENGTH, "n"),
+          `${i}`.padEnd(MAX_NUMBER_NAME_LENGTH, longest),
           Number.MIN_SAFE_INTEGER,
         ]),
       ),
-      answer: "1".repeat(MAX_ANSWER_LENGTH),
+      answer: longest.repeat(MAX_ANSWER_LENGTH),
       correct: false,
       misconceptionId: null,
       ambiguousMisconceptionIds: Array.from(
@@ -198,9 +202,10 @@ describe("syncResponseSchema", () => {
     };
 
     expect(syncResponseSchema.safeParse(page).success).toBe(true);
-    // Vercel answers at most 4.5 MB; a page stays far below it.
+    // Vercel answers at most 4.5 MB; even this page stays under half of it
+    // (about 2 MB), where the app's real answers make about 60 kB a page.
     expect(new TextEncoder().encode(JSON.stringify(page)).length).toBeLessThan(
-      1_000_000,
+      4_500_000 / 2,
     );
   });
 });
