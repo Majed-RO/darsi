@@ -37,6 +37,12 @@ export const MAX_TRIES = 2;
 /** Each item offers two hints, on request. */
 export const MAX_HINTS = 2;
 
+// What the server's database can store, so an attempt this schema accepts is
+// never refused by it: a template version fits a 4-byte integer, and text
+// holds no NUL character, which PostgreSQL's text and JSON can't store.
+const MAX_INT4 = 2 ** 31 - 1;
+const NO_NUL = /^[^\0]*$/;
+
 export const attemptSchema = z
   .strictObject({
     /** Made on the phone, so the server stores each answer once. */
@@ -54,12 +60,12 @@ export const attemptSchema = z
     skill: idSchema,
 
     templateId: idSchema,
-    templateVersion: z.int().min(1),
+    templateVersion: z.int().min(1).max(MAX_INT4),
     /** The template's level, kept so mastery doesn't change with the content. */
     level: z.literal([...LEVELS]),
     seed: z.int().min(0).max(MAX_SEED),
     /** The numbers the seed gave, so the server can compare its own. */
-    numbers: z.record(z.string(), z.int()),
+    numbers: z.record(z.string().regex(NO_NUL), z.int()),
 
     /** The same for every try at one item: a UUID made with the item. */
     itemKey: z.uuid(),
@@ -67,7 +73,7 @@ export const attemptSchema = z
     /** Hints the student had seen before giving this answer. */
     hintsBefore: z.int().min(0).max(MAX_HINTS),
     /** As `encodeAnswer` writes it. */
-    answer: z.string().min(1),
+    answer: z.string().min(1).regex(NO_NUL),
     /** The phone's verdict; the server records its own beside it. */
     correct: z.boolean(),
     /**
