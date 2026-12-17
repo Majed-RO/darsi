@@ -6,11 +6,13 @@ import {
   countsTowardMastery,
   isPractice,
   isUnmatchedWrong,
-  MAX_AMBIGUOUS_MISCONCEPTIONS,
   MAX_ANSWER_LENGTH,
+} from "./attempt";
+import {
   MAX_ITEM_NUMBERS,
   MAX_NUMBER_NAME_LENGTH,
-} from "./attempt";
+  MAX_TEMPLATE_MISCONCEPTIONS,
+} from "./item";
 
 const attempt: Attempt = {
   id: "0b6f1c1e-3a7d-4c55-9f0e-2d8a4b6c7e91",
@@ -113,7 +115,7 @@ describe("attemptSchema", () => {
         correct: false,
         misconceptionId: null,
         ambiguousMisconceptionIds: Array.from(
-          { length: MAX_AMBIGUOUS_MISCONCEPTIONS + 1 },
+          { length: MAX_TEMPLATE_MISCONCEPTIONS + 1 },
           (_, i) => `misconception-${i}`,
         ),
       },

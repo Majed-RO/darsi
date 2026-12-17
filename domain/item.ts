@@ -60,6 +60,21 @@ export const LEVELS = [1, 2, 3] as const;
 
 export type Level = (typeof LEVELS)[number];
 
+// Bounds on what an attempt records of its item, far above anything a skill
+// needs: the server sends attempts back to phones in pages that must fit in
+// one response (ADR 015), and a template past them would make answers the
+// sync refuses, so the build refuses the template instead.
+
+/** The most numbers an item has, and the longest name of one. */
+export const MAX_ITEM_NUMBERS = 20;
+export const MAX_NUMBER_NAME_LENGTH = 60;
+
+/**
+ * The most misconceptions a template names, so an answer that matches
+ * several lists at most that many.
+ */
+export const MAX_TEMPLATE_MISCONCEPTIONS = 20;
+
 /** An item's numbers, by name. */
 export type Numbers<Name extends string = string> = {
   readonly [N in Name]: number;
@@ -593,13 +608,18 @@ export const itemTemplateSchema = z
     answerOf: fn,
     question: hidingTemplateText,
     options: z.array(hidingTextSchema).min(2).max(4).optional(),
-    misconceptions: z.array(
-      z.strictObject({
-        id: idSchema,
-        answerOf: fn,
-        message: hidingTemplateText,
-      }),
-    ),
+    misconceptions: z
+      .array(
+        z.strictObject({
+          id: idSchema,
+          answerOf: fn,
+          message: hidingTemplateText,
+        }),
+      )
+      .max(
+        MAX_TEMPLATE_MISCONCEPTIONS,
+        `a template names at most ${MAX_TEMPLATE_MISCONCEPTIONS} misconceptions`,
+      ),
     hints: z.tuple([hidingTemplateText, hidingTemplateText]),
     solution: z.array(anyTemplateText).min(1),
   })
@@ -610,6 +630,24 @@ export const itemTemplateSchema = z
         path: ["ranges", ANSWER_PLACEHOLDER],
         message: `"${ANSWER_PLACEHOLDER}" is the answer's name, not a number's`,
       });
+    }
+    // An item's numbers are those its ranges name.
+    const names = Object.keys(template.ranges);
+    if (names.length > MAX_ITEM_NUMBERS) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["ranges"],
+        message: `an item has at most ${MAX_ITEM_NUMBERS} numbers`,
+      });
+    }
+    for (const name of names) {
+      if (name.length > MAX_NUMBER_NAME_LENGTH) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ranges", name],
+          message: `a number's name has at most ${MAX_NUMBER_NAME_LENGTH} characters`,
+        });
+      }
     }
     if ((template.kind === "choice") !== (template.options !== undefined)) {
       ctx.addIssue({

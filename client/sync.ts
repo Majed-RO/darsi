@@ -164,19 +164,26 @@ async function exchange(
   );
   if (!answer.success) return "failed";
 
-  const { stored, subjects, pulled, more, count } = answer.data;
+  const { stored, subjects, pulled, next, more, count } = answer.data;
+  // Another tab signed another student in meanwhile, and the cookie is the
+  // phone's: the answer is about them, so nothing of it is kept here. Their
+  // own sync starts when the app turns to them.
+  if (answer.data.studentId !== studentId) return "failed";
   await markSynced(store, studentId, stored);
   await savePulled(store, studentId, pulled);
   await updateStudentSubjects(store, studentId, subjects);
-  const last = pulled.at(-1);
-  if (last) pull.after = { receivedAt: last.receivedAt, id: last.attempt.id };
   // A batch the server took none of would only be sent again, and a page
-  // with nothing in it would only be asked for again.
+  // that ended where it started would only be asked for again.
   if (batch.length > 0 && !batch.some(({ id }) => stored.includes(id))) {
     return "failed";
   }
-  if (more && pulled.length === 0) return "failed";
+  if (more && samePosition(next, pull.after)) return "failed";
+  pull.after = next;
   return { more, count };
+}
+
+function samePosition(a: PullPosition | null, b: PullPosition | null) {
+  return a?.receivedAt === b?.receivedAt && a?.id === b?.id;
 }
 
 function inBatches<T>(items: T[], size: number): T[][] {

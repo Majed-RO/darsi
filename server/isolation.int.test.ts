@@ -141,6 +141,7 @@ const cases: Record<string, IsolationCase> = {
     );
     expect(await pullAttempts(bSignedIn!, null)).toEqual({
       pulled: [],
+      next: null,
       more: false,
       count: 0,
     });

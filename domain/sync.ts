@@ -110,11 +110,22 @@ export type PulledAttempt = z.infer<typeof pulledAttemptSchema>;
 
 export const syncResponseSchema = z.strictObject({
   version: z.literal(SYNC_VERSION),
+  /**
+   * The student the session names, whom everything below is about: another
+   * tab may have signed another student in since the request was made.
+   */
+  studentId: z.string().min(1),
   stored,
   /** The student's class subjects, as sign-in sends them. */
   subjects,
   /** The student's answers after the request's place, in order. */
   pulled: z.array(pulledAttemptSchema).max(PULL_PAGE_SIZE),
+  /**
+   * Where the page ended, for the next one to start after: its last answer,
+   * even one the server couldn't send back, so a page of those can't stop
+   * the rest; the request's place when the page is empty.
+   */
+  next: pullPositionSchema.nullable(),
   /** Whether more of them follow, in the next page. */
   more: z.boolean(),
   /**

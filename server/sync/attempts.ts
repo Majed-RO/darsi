@@ -90,6 +90,11 @@ export async function receiveAttempts(
 export interface PullPage {
   /** In the order the server received them, as their phone recorded them. */
   pulled: PulledAttempt[];
+  /**
+   * Where the page ended: its last answer, even one left out of `pulled`, or
+   * `after` when it's empty.
+   */
+  next: PullPosition | null;
   /** Whether more of the student's answers follow, in the next page. */
   more: boolean;
   /** All of the student's answers on the server. */
@@ -120,8 +125,13 @@ export async function pullAttempts(
     // committed between the two reads can't make them disagree.
     { isolationLevel: "RepeatableRead" },
   );
+  const page = rows.slice(0, PULL_PAGE_SIZE);
+  const last = page.at(-1);
   return {
-    pulled: rows.slice(0, PULL_PAGE_SIZE).flatMap(toPulled),
+    pulled: page.flatMap(toPulled),
+    next: last
+      ? { receivedAt: last.receivedAt.toISOString(), id: last.id }
+      : after,
     more: rows.length > PULL_PAGE_SIZE,
     count,
   };
@@ -146,8 +156,9 @@ type AttemptRow = Awaited<ReturnType<typeof db.attempt.findMany>>[number];
 /**
  * A stored answer as its phone recorded it, with that phone's verdict: the
  * student's level on another phone then follows what they saw. Every stored
- * answer passed the same schema on its way in; one that somehow no longer
- * does is left out rather than failing the whole page.
+ * answer passed the same schema on its way in; one that no longer does (a
+ * bound added since) is left out rather than failing the whole page, and the
+ * page's `next` still moves past it.
  */
 function toPulled(row: AttemptRow): PulledAttempt[] {
   const attempt = attemptSchema.safeParse({

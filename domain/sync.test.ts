@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { type Attempt, MAX_ANSWER_LENGTH } from "./attempt.ts";
+import { ID_MAX_LENGTH } from "./content.ts";
 import {
-  type Attempt,
-  MAX_AMBIGUOUS_MISCONCEPTIONS,
-  MAX_ANSWER_LENGTH,
   MAX_ITEM_NUMBERS,
   MAX_NUMBER_NAME_LENGTH,
-} from "./attempt.ts";
-import { ID_MAX_LENGTH } from "./content.ts";
+  MAX_TEMPLATE_MISCONCEPTIONS,
+} from "./item.ts";
 import {
   FIRST_SYNC_VERSION,
   firstPullPosition,
@@ -117,15 +116,34 @@ describe("syncRequestSchema", () => {
 describe("syncResponseSchema", () => {
   const answer = {
     version: SYNC_VERSION,
+    studentId: ATTEMPT.studentId,
     stored: [ATTEMPT.id],
     subjects: [{ curriculum: "palestine", subject: "math", grade: 7 }],
     pulled: [{ attempt: ATTEMPT, receivedAt: POSITION.receivedAt }],
+    next: POSITION,
     more: false,
     count: 1,
   };
 
   it("reads an answer with a page of the student's answers", () => {
     expect(syncResponseSchema.safeParse(answer).success).toBe(true);
+  });
+
+  it("reads an empty page that ends where a first sync starts", () => {
+    expect(
+      syncResponseSchema.safeParse({ ...answer, pulled: [], next: null })
+        .success,
+    ).toBe(true);
+  });
+
+  it("refuses an answer that names no student, or no end of its page", () => {
+    for (const response of [
+      { ...answer, studentId: "" },
+      { ...answer, studentId: undefined },
+      { ...answer, next: undefined },
+    ]) {
+      expect(syncResponseSchema.safeParse(response).success).toBe(false);
+    }
   });
 
   it("refuses a page longer than a page, or a count below zero", () => {
@@ -167,7 +185,7 @@ describe("syncResponseSchema", () => {
       correct: false,
       misconceptionId: null,
       ambiguousMisconceptionIds: Array.from(
-        { length: MAX_AMBIGUOUS_MISCONCEPTIONS },
+        { length: MAX_TEMPLATE_MISCONCEPTIONS },
         (_, i) => longId(10 + i),
       ),
     };

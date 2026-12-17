@@ -9,6 +9,9 @@ import {
   itemProblems,
   itemTemplateSchema,
   itemText,
+  MAX_ITEM_NUMBERS,
+  MAX_NUMBER_NAME_LENGTH,
+  MAX_TEMPLATE_MISCONCEPTIONS,
   skillTemplatesProblems,
   TemplateError,
   templatesFileSchema,
@@ -651,6 +654,14 @@ describe("itemTemplateSchema", () => {
       : parsed.error.issues.map((issue) => issue.message);
   };
 
+  /** A template's misconceptions, `count` of them. */
+  const misconceptions = (count: number) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: `m${i}`,
+      answerOf: (): number => i,
+      message: "خطأ.",
+    }));
+
   it("accepts every kind of template", () => {
     expect(templatesFileSchema.safeParse(templates).success).toBe(true);
   });
@@ -704,6 +715,51 @@ describe("itemTemplateSchema", () => {
     expect(issues({ ...addThenMultiply, ...overrides })).toEqual(
       expect.arrayContaining([expect.stringMatching(message)]),
     );
+  });
+
+  // What an attempt records of its item must stay within its bounds (ADR 015).
+  const pastTheBounds: [string, object, RegExp][] = [
+    [
+      "too many numbers",
+      {
+        ranges: Object.fromEntries(
+          Array.from({ length: MAX_ITEM_NUMBERS + 1 }, (_, i) => [
+            `n${i}`,
+            [1, 9],
+          ]),
+        ),
+      },
+      /at most 20 numbers/,
+    ],
+    [
+      "a number's name too long",
+      { ranges: { ["a".repeat(MAX_NUMBER_NAME_LENGTH + 1)]: [1, 9] } },
+      /at most 60 characters/,
+    ],
+    [
+      "too many misconceptions",
+      { misconceptions: misconceptions(MAX_TEMPLATE_MISCONCEPTIONS + 1) },
+      /at most 20 misconceptions/,
+    ],
+  ];
+
+  it.each(pastTheBounds)("refuses %s", (_, overrides, message) => {
+    expect(issues({ ...addThenMultiply, ...overrides })).toEqual(
+      expect.arrayContaining([expect.stringMatching(message)]),
+    );
+  });
+
+  it("accepts a template at every bound", () => {
+    const names = Array.from({ length: MAX_ITEM_NUMBERS }, (_, i) =>
+      `${String.fromCharCode(97 + i)}`.padEnd(MAX_NUMBER_NAME_LENGTH, "n"),
+    );
+    expect(
+      issues({
+        ...addThenMultiply,
+        ranges: Object.fromEntries(names.map((name) => [name, [1, 9]])),
+        misconceptions: misconceptions(MAX_TEMPLATE_MISCONCEPTIONS),
+      }),
+    ).toEqual([]);
   });
 
   describe("texts with a number line", () => {

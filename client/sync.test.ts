@@ -122,11 +122,17 @@ function server(
         if (after === null || receivedAt > after.receivedAt) return true;
         return receivedAt === after.receivedAt && id > after.id;
       }
+      const page = rest.slice(0, PULL_PAGE_SIZE);
+      const last = page.at(-1);
       return Response.json({
         version: SYNC_VERSION,
+        studentId: STUDENT,
         stored: stored.map((a) => a.id),
         subjects: [MATH_7],
-        pulled: rest.slice(0, PULL_PAGE_SIZE),
+        pulled: page,
+        next: last
+          ? { receivedAt: last.receivedAt, id: last.attempt.id }
+          : sent.after,
         more: rest.length > PULL_PAGE_SIZE,
         count: held.length,
         ...changes,
@@ -420,13 +426,56 @@ describe("syncAnswers bringing back the student's answers", () => {
     expect(sync.requests.map(({ after }) => after)).toEqual([null, null]);
   });
 
-  it("stops when the server says there's more but sends none", async () => {
-    const { send } = server((_sent, respond) =>
-      respond(undefined, { pulled: [], more: true }),
+  it("stops when the server says there's more but its page ended where it started", async () => {
+    const { send } = server((sent, respond) =>
+      respond(undefined, { pulled: [], next: sent.after, more: true }),
     );
 
     expect(await syncAnswers(store, STUDENT, send)).toBe("failed");
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("moves past a page of answers the server couldn't send back", async () => {
+    // The first page's answers fail a rule added after they were stored, so
+    // the server leaves them out, but says where the page ended.
+    const sync = server((sent, respond) =>
+      respond(undefined, sent.after === null ? { pulled: [] } : {}),
+    );
+    const count = PULL_PAGE_SIZE + 30;
+    for (let n = 0; n < count; n++) sync.receive(answer(n));
+    const last = sync.held[PULL_PAGE_SIZE - 1]!;
+    const endOfPage = { receivedAt: last.receivedAt, id: last.attempt.id };
+
+    expect(await syncAnswers(store, STUDENT, sync.send)).toBe("done");
+
+    // The count never matches, so it reads everything once more, once.
+    expect(sync.requests.map(({ after }) => after)).toEqual([
+      null,
+      endOfPage,
+      null,
+      endOfPage,
+    ]);
+    expect(await studentAnswers(store, STUDENT)).toEqual(
+      sync.held.slice(PULL_PAGE_SIZE).map(({ attempt }) => attempt),
+    );
+  });
+
+  it("keeps nothing of an answer about another student", async () => {
+    // Another tab signed Sara in while Ahmad's sync was running.
+    await waiting(1);
+    const { send } = server((_sent, respond) =>
+      respond([], {
+        studentId: "student-sara",
+        subjects: [SCIENCE_7],
+        pulled: [{ attempt: answer(5), receivedAt: "2026-12-17T09:00:00Z" }],
+      }),
+    );
+
+    expect(await syncAnswers(store, STUDENT, send)).toBe("failed");
+
+    expect(await countWaiting(store, STUDENT)).toBe(1);
+    expect(await newestReceivedAt(store, STUDENT)).toBeUndefined();
+    expect((await currentStudent(store))?.subjects).toEqual([MATH_7]);
   });
 
   it("keeps the queue when an answer it brings back can't be read", async () => {

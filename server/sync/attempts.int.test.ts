@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import type { Attempt } from "@/domain/attempt";
+import { MAX_ITEM_NUMBERS } from "@/domain/item";
 import { MAX_SEED } from "@/domain/rng";
 import { firstPullPosition, PULL_PAGE_SIZE } from "@/domain/sync";
 import type { Prisma } from "@/prisma/generated/client/client";
@@ -344,6 +345,45 @@ describe("pullAttempts", () => {
       lateId,
       seen.id,
     ]);
+  });
+
+  it("leaves out an answer the schema no longer accepts, and ends the page past it", async () => {
+    const { student } = await signedInStudent();
+    const kept = makeAttempt(student.studentId);
+    await receiveAttempts(student, [kept]);
+    const [stored] = (await pullAttempts(student, null)).pulled;
+    // A copy received a second later, with more numbers than an answer may
+    // record now: as if it had been stored before that bound existed.
+    const unreadableId = randomUUID();
+    const receivedAt = new Date(
+      Date.parse(stored!.receivedAt) + 1000,
+    ).toISOString();
+    const numbers = JSON.stringify(
+      Object.fromEntries(
+        Array.from({ length: MAX_ITEM_NUMBERS + 1 }, (_, i) => [`n${i}`, i]),
+      ),
+    );
+    await db.$executeRaw`
+      INSERT INTO "Attempt"
+      SELECT * FROM jsonb_populate_record(NULL::"Attempt", (
+        SELECT to_jsonb(a) || jsonb_build_object(
+          'id', ${unreadableId}::text, 'receivedAt', ${receivedAt}::text,
+          'numbers', ${numbers}::jsonb)
+        FROM "Attempt" a WHERE a.id = ${kept.id}::uuid))`;
+
+    const page = await pullAttempts(student, null);
+
+    expect(page.pulled.map(({ attempt }) => attempt.id)).toEqual([kept.id]);
+    expect(page.next).toEqual({ receivedAt, id: unreadableId });
+    expect(page.count).toBe(2);
+  });
+
+  it("ends an empty page where it started", async () => {
+    const { student } = await signedInStudent();
+    const place = { receivedAt: new Date().toISOString(), id: "" };
+
+    expect((await pullAttempts(student, null)).next).toBeNull();
+    expect((await pullAttempts(student, place)).next).toEqual(place);
   });
 });
 

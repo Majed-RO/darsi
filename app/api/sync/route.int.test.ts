@@ -74,14 +74,18 @@ describe("POST /api/sync", () => {
 
     expect(response.status).toBe(200);
     const answer = (await response.json()) as SyncResponse;
+    // Stored by one statement, so received at the same time: by ID.
+    const inOrder = [...attempts].sort((a, b) => (a.id < b.id ? -1 : 1));
     expect(answer).toEqual({
       version: SYNC_VERSION,
+      studentId: id,
       stored: expect.arrayContaining(attempts.map((a) => a.id)),
       subjects: [MATH_7],
-      // Stored by one statement, so received at the same time: by ID.
-      pulled: [...attempts]
-        .sort((a, b) => (a.id < b.id ? -1 : 1))
-        .map((attempt) => ({ attempt, receivedAt: expect.any(String) })),
+      pulled: inOrder.map((attempt) => ({
+        attempt,
+        receivedAt: expect.any(String),
+      })),
+      next: { receivedAt: answer.pulled[1]?.receivedAt, id: inOrder[1]!.id },
       more: false,
       count: 2,
     });
@@ -99,9 +103,11 @@ describe("POST /api/sync", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       version: SYNC_VERSION,
+      studentId: id,
       stored: [],
       subjects: [MATH_7],
       pulled: [{ attempt: earlier, receivedAt: expect.any(String) }],
+      next: { receivedAt: expect.any(String), id: earlier.id },
       more: false,
       count: 1,
     });

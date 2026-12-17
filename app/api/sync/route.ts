@@ -59,6 +59,7 @@ export async function POST(request: NextRequest): Promise<Response> {
   const page = await pullAttempts(student, parsed.data.after);
   const answer: SyncResponse = {
     version: SYNC_VERSION,
+    studentId: student.studentId,
     stored: result.stored,
     subjects: student.subjects,
     ...page,
