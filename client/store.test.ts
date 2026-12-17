@@ -6,13 +6,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   addAnswer,
+  countSynced,
   countWaiting,
   currentStudent,
   currentStudentId,
   markSynced,
+  newestReceivedAt,
   onStoreChange,
   openStore,
   rememberSignIn,
+  removeStudents,
+  savePulled,
   setCurrentStudent,
   StoreBlockedError,
   storedStudents,
@@ -175,6 +179,144 @@ describe("markSynced", () => {
     await addAnswer(store, answer(AHMAD, 1));
 
     expect(await countWaiting(store, AHMAD)).toBe(0);
+  });
+});
+
+describe("answers brought back from the server", () => {
+  /** A time the server received an answer, `minute` minutes after a fixed time. */
+  const at = (minute: number) =>
+    new Date(Date.UTC(2026, 11, 17, 9, minute)).toISOString();
+
+  it("are saved once each, as on the server", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    const pulled = [
+      { attempt: answer(AHMAD, 1), receivedAt: at(1) },
+      { attempt: answer(AHMAD, 2), receivedAt: at(2) },
+    ];
+
+    await savePulled(store, AHMAD, pulled);
+    await savePulled(store, AHMAD, pulled);
+
+    expect(await studentAnswers(store, AHMAD)).toEqual([
+      answer(AHMAD, 1),
+      answer(AHMAD, 2),
+    ]);
+    expect(await countSynced(store, AHMAD)).toBe(2);
+    expect(await countWaiting(store, AHMAD)).toBe(0);
+  });
+
+  it("take an answer still waiting out of the queue, which keeps this phone's record of it", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    const mine = { ...answer(AHMAD, 1), given: "on this phone" };
+    await addAnswer(store, mine);
+
+    await savePulled(store, AHMAD, [
+      { attempt: answer(AHMAD, 1), receivedAt: at(1) },
+    ]);
+
+    expect(await waitingAnswers(store, AHMAD)).toEqual([]);
+    expect(await studentAnswers(store, AHMAD)).toEqual([mine]);
+  });
+
+  it("are never saved for another student", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    await rememberSignIn(store, stored(SARA, 1));
+
+    await savePulled(store, AHMAD, [
+      { attempt: answer(SARA, 1), receivedAt: at(1) },
+    ]);
+
+    expect(await studentAnswers(store, AHMAD)).toEqual([]);
+    expect(await studentAnswers(store, SARA)).toEqual([]);
+  });
+
+  it("are never saved for a student the phone no longer has", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    await removeStudents(store, [AHMAD]);
+
+    await savePulled(store, AHMAD, [
+      { attempt: answer(AHMAD, 1), receivedAt: at(1) },
+    ]);
+
+    expect(await studentAnswers(store, AHMAD)).toEqual([]);
+  });
+
+  it("move the student's newest received time forward, never back", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    expect(await newestReceivedAt(store, AHMAD)).toBeUndefined();
+
+    await savePulled(store, AHMAD, [
+      { attempt: answer(AHMAD, 1), receivedAt: at(5) },
+      { attempt: answer(AHMAD, 2), receivedAt: at(3) },
+    ]);
+    expect(await newestReceivedAt(store, AHMAD)).toBe(at(5));
+
+    await savePulled(store, AHMAD, [
+      { attempt: answer(AHMAD, 3), receivedAt: at(4) },
+    ]);
+    expect(await newestReceivedAt(store, AHMAD)).toBe(at(5));
+  });
+
+  it("leave the newest received time as it was when the student signs in again", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    await savePulled(store, AHMAD, [
+      { attempt: answer(AHMAD, 1), receivedAt: at(5) },
+    ]);
+
+    await rememberSignIn(store, stored(AHMAD, 1));
+
+    expect(await newestReceivedAt(store, AHMAD)).toBe(at(5));
+  });
+});
+
+describe("removeStudents", () => {
+  it("removes everything of the given students, waiting answers too, and nobody else's", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    await rememberSignIn(store, stored(SARA, 1));
+    await addAnswer(store, answer(AHMAD, 1));
+    await addAnswer(store, answer(AHMAD, 2));
+    await markSynced(store, AHMAD, [answer(AHMAD, 1).id]);
+    await addAnswer(store, answer(SARA, 3));
+
+    expect(await removeStudents(store, [AHMAD])).toEqual({
+      removedCurrent: false,
+    });
+
+    expect(await studentAnswers(store, AHMAD)).toEqual([]);
+    expect((await storedStudents(store)).map(({ id }) => id)).toEqual([SARA]);
+    expect(await studentAnswers(store, SARA)).toEqual([answer(SARA, 3)]);
+    expect(await currentStudentId(store)).toBe(SARA);
+  });
+
+  it("signs out the current student when they're removed, and says so", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    const listener = vi.fn();
+    const stop = onStoreChange(listener);
+
+    expect(await removeStudents(store, [AHMAD, SARA])).toEqual({
+      removedCurrent: true,
+    });
+    stop();
+
+    expect(await currentStudentId(store)).toBeUndefined();
+    expect(await storedStudents(store)).toEqual([]);
+    expect(listener.mock.calls).toEqual([
+      ["answers"],
+      ["students"],
+      ["student"],
+    ]);
+  });
+
+  it("changes nothing for no students", async () => {
+    await rememberSignIn(store, stored(AHMAD, 0));
+    const listener = vi.fn();
+    const stop = onStoreChange(listener);
+
+    expect(await removeStudents(store, [])).toEqual({ removedCurrent: false });
+    stop();
+
+    expect(await currentStudentId(store)).toBe(AHMAD);
+    expect(listener).not.toHaveBeenCalled();
   });
 });
 

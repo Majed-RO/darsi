@@ -2,9 +2,14 @@ import "server-only";
 
 import { skillTemplates } from "@content/templates";
 
-import type { Attempt } from "@/domain/attempt";
+import { type Attempt, attemptSchema } from "@/domain/attempt";
 import { samePlace } from "@/domain/content";
 import { recheckAttempt } from "@/domain/recheck";
+import {
+  PULL_PAGE_SIZE,
+  type PulledAttempt,
+  type PullPosition,
+} from "@/domain/sync";
 import type { Prisma } from "@/prisma/generated/client/client";
 import type { SignedInStudent } from "@/server/auth/student-session";
 import { db } from "@/server/db";
@@ -79,6 +84,98 @@ export async function receiveAttempts(
     select: { id: true },
   });
   return { ok: true, stored: stored.map(({ id }) => id) };
+}
+
+/** A page of a student's answers, and how many the server has. */
+export interface PullPage {
+  /** In the order the server received them, as their phone recorded them. */
+  pulled: PulledAttempt[];
+  /** Whether more of the student's answers follow, in the next page. */
+  more: boolean;
+  /** All of the student's answers on the server. */
+  count: number;
+}
+
+/**
+ * A page of the signed-in student's answers, in the order the server received
+ * them (by `receivedAt`, then by ID), after `after`, or from the first when
+ * it's null; and how many answers of the student's the server has. Only the
+ * student's own answers, whatever `after` says.
+ */
+export async function pullAttempts(
+  student: SignedInStudent,
+  after: PullPosition | null,
+): Promise<PullPage> {
+  const [rows, count] = await db.$transaction(
+    [
+      db.attempt.findMany({
+        where: { studentId: student.studentId, ...afterPosition(after) },
+        orderBy: [{ receivedAt: "asc" }, { id: "asc" }],
+        // One more than a page tells whether more follow.
+        take: PULL_PAGE_SIZE + 1,
+      }),
+      db.attempt.count({ where: { studentId: student.studentId } }),
+    ],
+    // The page and the count from one snapshot of the database, so an answer
+    // committed between the two reads can't make them disagree.
+    { isolationLevel: "RepeatableRead" },
+  );
+  return {
+    pulled: rows.slice(0, PULL_PAGE_SIZE).flatMap(toPulled),
+    more: rows.length > PULL_PAGE_SIZE,
+    count,
+  };
+}
+
+/** The answers after a place in the order the server received them. */
+function afterPosition(
+  after: PullPosition | null,
+): Prisma.AttemptWhereInput | undefined {
+  if (after === null) return undefined;
+  const at = new Date(after.receivedAt);
+  // No ID yet (a sync's first page): every answer received from that time.
+  // An ID can't be compared with "", since the column is a UUID.
+  if (after.id === "") return { receivedAt: { gte: at } };
+  return {
+    OR: [{ receivedAt: { gt: at } }, { receivedAt: at, id: { gt: after.id } }],
+  };
+}
+
+type AttemptRow = Awaited<ReturnType<typeof db.attempt.findMany>>[number];
+
+/**
+ * A stored answer as its phone recorded it, with that phone's verdict: the
+ * student's level on another phone then follows what they saw. Every stored
+ * answer passed the same schema on its way in; one that somehow no longer
+ * does is left out rather than failing the whole page.
+ */
+function toPulled(row: AttemptRow): PulledAttempt[] {
+  const attempt = attemptSchema.safeParse({
+    id: row.id,
+    studentId: row.studentId,
+    kind: row.kind,
+    curriculum: row.contentCurriculum,
+    subject: row.contentSubject,
+    grade: row.contentGrade,
+    unit: row.unit,
+    contentVersion: row.contentVersion,
+    skill: row.skill,
+    templateId: row.templateId,
+    templateVersion: row.templateVersion,
+    level: row.level,
+    seed: Number(row.seed),
+    numbers: row.numbers,
+    itemKey: row.itemKey,
+    tryNumber: row.tryNumber,
+    hintsBefore: row.hintsBefore,
+    answer: row.answer,
+    correct: row.deviceCorrect,
+    misconceptionId: row.misconceptionId,
+    ambiguousMisconceptionIds: row.ambiguousMisconceptionIds,
+    answeredAt: row.answeredAt.toISOString(),
+  });
+  if (!attempt.success) return [];
+  return [{ attempt: attempt.data, receivedAt: row.receivedAt.toISOString() }];
 }
 
 /** An answer as a row, with the server's verdict and its flag. */

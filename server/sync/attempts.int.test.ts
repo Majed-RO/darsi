@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Attempt } from "@/domain/attempt";
 import { MAX_SEED } from "@/domain/rng";
+import { firstPullPosition, PULL_PAGE_SIZE } from "@/domain/sync";
 import type { Prisma } from "@/prisma/generated/client/client";
 import {
   type SignedInStudent,
@@ -19,7 +20,7 @@ import {
   makeWorkspace,
 } from "@/test/factories";
 
-import { receiveAttempts } from "./attempts";
+import { pullAttempts, receiveAttempts } from "./attempts";
 
 /** A student signed in on a phone, in a class with the sample's math. */
 async function signedInStudent({
@@ -188,6 +189,161 @@ describe("receiveAttempts", () => {
       ]),
     ).toEqual({ ok: false, reason: "other-student" });
     expect(await db.attempt.count()).toBe(0);
+  });
+});
+
+describe("pullAttempts", () => {
+  /**
+   * Stores each answer in its own sync, a few milliseconds apart: the time
+   * received is kept to the millisecond, and two syncs within one would
+   * share it.
+   */
+  async function receiveApart(student: SignedInStudent, attempts: Attempt[]) {
+    for (const attempt of attempts) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      await receiveAttempts(student, [attempt]);
+    }
+  }
+
+  it("gives only the student's answers, in the order the server received them", async () => {
+    const { student } = await signedInStudent();
+    const first = makeAttempt(student.studentId);
+    const second = makeAttempt(student.studentId);
+    await receiveApart(student, [first, second]);
+    const { student: other } = await signedInStudent();
+    await receiveAttempts(other, [makeAttempt(other.studentId)]);
+
+    const page = await pullAttempts(student, null);
+
+    expect(page.pulled.map(({ attempt }) => attempt)).toEqual([first, second]);
+    expect(page.more).toBe(false);
+    expect(page.count).toBe(2);
+    for (const { attempt, receivedAt } of page.pulled) {
+      expect(receivedAt).toBe(
+        (await storedRow(attempt.id)).receivedAt.toISOString(),
+      );
+    }
+  });
+
+  it("gives each answer as its phone recorded it, with that phone's verdict", async () => {
+    const { student } = await signedInStudent();
+    const doubted: Attempt = {
+      ...makeAttempt(student.studentId, { answer: -1 }),
+      correct: true,
+    };
+    await receiveAttempts(student, [doubted]);
+
+    const { pulled } = await pullAttempts(student, null);
+
+    expect(pulled.map(({ attempt }) => attempt)).toEqual([doubted]);
+    expect(await storedRow(doubted.id)).toMatchObject({
+      serverCorrect: false,
+      flagged: true,
+    });
+  });
+
+  it("goes on page by page, through answers received at the same moment", async () => {
+    const { student } = await signedInStudent();
+    // One statement stores them all, so they share the time received.
+    const attempts = Array.from({ length: PULL_PAGE_SIZE + 50 }, () =>
+      makeAttempt(student.studentId),
+    );
+    await receiveAttempts(student, attempts);
+
+    const first = await pullAttempts(student, null);
+    expect(first.pulled).toHaveLength(PULL_PAGE_SIZE);
+    expect(first.more).toBe(true);
+    const last = first.pulled.at(-1)!;
+    const second = await pullAttempts(student, {
+      receivedAt: last.receivedAt,
+      id: last.attempt.id,
+    });
+    expect(second.pulled).toHaveLength(50);
+    expect(second.more).toBe(false);
+
+    const pulled = [...first.pulled, ...second.pulled];
+    expect(new Set(pulled.map(({ receivedAt }) => receivedAt)).size).toBe(1);
+    expect(pulled.map(({ attempt }) => attempt.id)).toEqual(
+      attempts.map(({ id }) => id).sort(),
+    );
+    expect(second.count).toBe(PULL_PAGE_SIZE + 50);
+  });
+
+  it("starts after a place, or at a time with no ID, and counts every answer", async () => {
+    const { student } = await signedInStudent();
+    const first = makeAttempt(student.studentId);
+    const second = makeAttempt(student.studentId);
+    await receiveApart(student, [first, second]);
+    const [a, b] = (await pullAttempts(student, null)).pulled;
+
+    const afterFirst = await pullAttempts(student, {
+      receivedAt: a!.receivedAt,
+      id: first.id,
+    });
+    expect(afterFirst.pulled.map(({ attempt }) => attempt.id)).toEqual([
+      second.id,
+    ]);
+    // Every answer of the student's, those before the page too.
+    expect(afterFirst.count).toBe(2);
+
+    const fromSecond = await pullAttempts(student, {
+      receivedAt: b!.receivedAt,
+      id: "",
+    });
+    expect(fromSecond.pulled.map(({ attempt }) => attempt.id)).toEqual([
+      second.id,
+    ]);
+  });
+
+  it("gives an answer another phone sends late after the place, though it was given days before", async () => {
+    const { student } = await signedInStudent();
+    const first = makeAttempt(student.studentId);
+    await receiveApart(student, [first]);
+    const [place] = (await pullAttempts(student, null)).pulled;
+    const late = makeAttempt(student.studentId, {
+      answeredAt: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+    });
+    await receiveApart(student, [late]);
+
+    const page = await pullAttempts(student, {
+      receivedAt: place!.receivedAt,
+      id: first.id,
+    });
+
+    expect(page.pulled.map(({ attempt }) => attempt)).toEqual([late]);
+  });
+
+  it("counts an answer that became visible after the minutes read again, which a read from the first answer gives", async () => {
+    const { student } = await signedInStudent();
+    const seen = makeAttempt(student.studentId);
+    await receiveAttempts(student, [seen]);
+    const [newest] = (await pullAttempts(student, null)).pulled;
+    // Another phone's answer, received ten minutes before the newest one the
+    // phone has, whose transaction became visible only now.
+    const lateId = randomUUID();
+    const receivedAt = new Date(
+      Date.parse(newest!.receivedAt) - 10 * 60 * 1000,
+    ).toISOString();
+    await db.$executeRaw`
+      INSERT INTO "Attempt"
+      SELECT * FROM jsonb_populate_record(NULL::"Attempt", (
+        SELECT to_jsonb(a) || jsonb_build_object(
+          'id', ${lateId}::text, 'receivedAt', ${receivedAt}::text)
+        FROM "Attempt" a WHERE a.id = ${seen.id}::uuid))`;
+
+    const next = await pullAttempts(
+      student,
+      firstPullPosition(newest!.receivedAt),
+    );
+    expect(next.pulled.map(({ attempt }) => attempt.id)).toEqual([seen.id]);
+    // The phone has one answer from the server, and the server counts two.
+    expect(next.count).toBe(2);
+
+    const all = await pullAttempts(student, null);
+    expect(all.pulled.map(({ attempt }) => attempt.id)).toEqual([
+      lateId,
+      seen.id,
+    ]);
   });
 });
 

@@ -14,7 +14,7 @@ import { ar } from "@/messages/ar";
 // (ADR 002), so the addresses are written here; they're the sign-in page's
 // (server/auth/routes.ts).
 export const SWITCH_STUDENT = "/sign-in?switch";
-const SIGN_IN = "/sign-in";
+export const SIGN_IN = "/sign-in";
 
 export function CurrentStudent() {
   const student = useCurrentStudent();

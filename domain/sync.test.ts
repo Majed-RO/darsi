@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+
+import type { Attempt } from "./attempt.ts";
+import {
+  FIRST_SYNC_VERSION,
+  firstPullPosition,
+  MAX_SYNC_BATCH,
+  PULL_OVERLAP_MS,
+  PULL_PAGE_SIZE,
+  SYNC_VERSION,
+  syncRequestSchema,
+  syncResponseSchema,
+} from "./sync.ts";
+
+const ATTEMPT: Attempt = {
+  id: "8d4c1f5e-1a2b-4c3d-9e8f-0a1b2c3d4e5f",
+  studentId: "student",
+  kind: "practice",
+  curriculum: "palestine",
+  subject: "math",
+  grade: 7,
+  unit: "order-of-operations",
+  contentVersion: "0123456789abcdef",
+  skill: "multiply",
+  templateId: "multiply-two",
+  templateVersion: 1,
+  level: 1,
+  seed: 7,
+  numbers: { a: 2, b: 3 },
+  itemKey: "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e",
+  tryNumber: 1,
+  hintsBefore: 0,
+  answer: "6",
+  correct: true,
+  misconceptionId: null,
+  ambiguousMisconceptionIds: [],
+  answeredAt: "2026-12-17T09:00:00.000Z",
+};
+
+const POSITION = { receivedAt: "2026-12-17T09:05:00.000Z", id: ATTEMPT.id };
+
+describe("firstPullPosition", () => {
+  it("starts a few minutes before the newest answer the phone has", () => {
+    expect(firstPullPosition("2026-12-17T09:05:00.000Z")).toEqual({
+      receivedAt: new Date(
+        Date.parse("2026-12-17T09:05:00.000Z") - PULL_OVERLAP_MS,
+      ).toISOString(),
+      id: "",
+    });
+    expect(firstPullPosition("2026-12-17T09:05:00.000Z")?.receivedAt).toBe(
+      "2026-12-17T09:00:00.000Z",
+    );
+  });
+
+  it("starts from the first answer when the phone has none, or can't read its time", () => {
+    expect(firstPullPosition(undefined)).toBeNull();
+    expect(firstPullPosition("yesterday")).toBeNull();
+  });
+});
+
+describe("syncRequestSchema", () => {
+  it("reads the current format, from the first answer or after a place", () => {
+    for (const after of [null, POSITION, { ...POSITION, id: "" }]) {
+      expect(
+        syncRequestSchema.safeParse({
+          version: SYNC_VERSION,
+          attempts: [ATTEMPT],
+          after,
+        }).success,
+      ).toBe(true);
+    }
+  });
+
+  it("still reads the first format, which asks for no page", () => {
+    const first = { version: FIRST_SYNC_VERSION, attempts: [ATTEMPT] };
+    expect(syncRequestSchema.safeParse(first).success).toBe(true);
+    expect(syncRequestSchema.safeParse({ ...first, after: null }).success).toBe(
+      false,
+    );
+  });
+
+  it("refuses a request in the current format without a place, or with a place it can't read", () => {
+    const refused = [
+      { version: SYNC_VERSION, attempts: [] },
+      { version: SYNC_VERSION, attempts: [], after: { ...POSITION, id: "1" } },
+      {
+        version: SYNC_VERSION,
+        attempts: [],
+        after: { ...POSITION, receivedAt: "yesterday" },
+      },
+      { version: SYNC_VERSION, attempts: [], after: { ...POSITION, more: 1 } },
+      { version: SYNC_VERSION + 1, attempts: [], after: null },
+    ];
+    for (const request of refused) {
+      expect(syncRequestSchema.safeParse(request).success).toBe(false);
+    }
+  });
+
+  it("refuses more answers than a batch takes", () => {
+    expect(
+      syncRequestSchema.safeParse({
+        version: SYNC_VERSION,
+        attempts: Array.from({ length: MAX_SYNC_BATCH + 1 }, () => ATTEMPT),
+        after: null,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("syncResponseSchema", () => {
+  const answer = {
+    version: SYNC_VERSION,
+    stored: [ATTEMPT.id],
+    subjects: [{ curriculum: "palestine", subject: "math", grade: 7 }],
+    pulled: [{ attempt: ATTEMPT, receivedAt: POSITION.receivedAt }],
+    more: false,
+    count: 1,
+  };
+
+  it("reads an answer with a page of the student's answers", () => {
+    expect(syncResponseSchema.safeParse(answer).success).toBe(true);
+  });
+
+  it("refuses a page longer than a page, or a count below zero", () => {
+    const refused = [
+      {
+        ...answer,
+        pulled: Array.from({ length: PULL_PAGE_SIZE + 1 }, () => ({
+          attempt: ATTEMPT,
+          receivedAt: POSITION.receivedAt,
+        })),
+      },
+      { ...answer, count: -1 },
+      { ...answer, count: 1.5 },
+      { ...answer, more: undefined },
+    ];
+    for (const response of refused) {
+      expect(syncResponseSchema.safeParse(response).success).toBe(false);
+    }
+  });
+});
