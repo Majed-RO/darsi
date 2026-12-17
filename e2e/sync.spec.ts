@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { devices, expect, type Page, test } from "@playwright/test";
 
 import { sessionEndedAddress } from "@/client/session-ended";
 import { ROUND_LENGTH } from "@/domain/practice-round";
@@ -18,10 +18,13 @@ import {
   tap,
 } from "./helpers/students";
 
-// Journeys 5 and 6, and journey 2's last step (ADR 015): a student's answers
-// wait on the phone and go to the server, each once, when a round ends, when
-// the connection returns, or when the student signs in again; a session the
-// server ended keeps them waiting until then.
+// Journeys 5, 6 and 7, and journey 2's last step (ADR 015): a student's
+// answers wait on the phone and go to the server, each once, when a round
+// ends, when the connection returns, or when the student signs in again; a
+// session the server ended keeps them waiting until then. Each sync brings
+// back the student's answers from their other phones, and a student the
+// teacher deleted leaves the phone, waiting answers too, once it's back
+// online.
 
 const SYNC = "/api/sync";
 const round = ar.practice.round;
@@ -51,23 +54,28 @@ function watchStored(page: Page): Set<string> {
 
 /** The IDs of the answers saved on the phone. */
 function savedIds(page: Page): Promise<string[]> {
-  return page.evaluate(async () => {
+  return storeKeys(page, "attempts");
+}
+
+/** The keys of one of the phone's stores (client/store.ts), sorted. */
+function storeKeys(
+  page: Page,
+  store: "attempts" | "students",
+): Promise<string[]> {
+  return page.evaluate(async (store) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open("darsi");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
-    const ids = await new Promise<IDBValidKey[]>((resolve, reject) => {
-      const request = db
-        .transaction("attempts")
-        .objectStore("attempts")
-        .getAllKeys();
+    const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const request = db.transaction(store).objectStore(store).getAllKeys();
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     db.close();
-    return ids.map(String);
-  });
+    return keys.map(String).sort();
+  }, store);
 }
 
 /**
@@ -277,4 +285,103 @@ test("after a PIN reset, the old session's sync is refused, and the answers wait
   await expect(page).toHaveURL(/\/practice$/);
   await expect(syncLine(page)).toHaveText(ar.sync.allSent);
   expect(new Set(sent).size).toBe(1);
+});
+
+test("a student's answers reach their other phone, and come back from it", async ({
+  page,
+  browser,
+}) => {
+  test.slow();
+  const [slip] = await newStudents(page, "ليلى");
+  await addMath7(page);
+  await firstSignIn(page, slip!, "ليلى");
+  await page.goto(`${MULTIPLY}/practice`);
+  await answerOne(page);
+  // Opened again, the practice app sends her answer.
+  await page.reload();
+  await expect(syncLine(page)).toHaveText(ar.sync.allSent);
+  const fromFirstPhone = await savedIds(page);
+  expect(fromFirstPhone).toHaveLength(1);
+
+  // On another phone, she signs in with her code and her own PIN, and its
+  // first sync brings her answer.
+  const otherPhone = await browser.newContext({
+    ...devices["Galaxy S5"],
+    baseURL: new URL(page.url()).origin,
+    locale: "ar",
+    timezoneId: "Asia/Hebron",
+  });
+  const other = await otherPhone.newPage();
+  await other.goto(`/sign-in#${digitsOf(slip!)}`);
+  await expect(greeting(other, "ليلى")).toBeVisible();
+  await tap(other, ownPin(slip!));
+  await expect(other).toHaveURL(/\/practice$/);
+  await expect.poll(() => savedIds(other)).toEqual(fromFirstPhone);
+  await expect(syncLine(other)).toHaveText(ar.sync.allSent);
+
+  // An answer there reaches the first phone at its next sync.
+  await other.goto(`${MULTIPLY}/practice`);
+  await answerOne(other);
+  await other.reload();
+  await expect(syncLine(other)).toHaveText(ar.sync.allSent);
+  const fromBoth = await savedIds(other);
+  expect(fromBoth).toHaveLength(2);
+  await page.reload();
+  await expect.poll(() => savedIds(page)).toEqual(fromBoth);
+  await otherPhone.close();
+});
+
+test("students the teacher deleted leave the phone once it's back online, waiting answers too", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const [mona, khaled] = await newStudents(page, "منى", "خالد");
+  await addMath7(page);
+  const classUrl = page.url();
+
+  // Each answers a question on the same phone, which waits there.
+  await firstSignIn(page, mona!, "منى");
+  await page.goto(`${MULTIPLY}/practice`);
+  await answerOne(page);
+  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signInWithCode(page, khaled!, "خالد");
+  await page.goto(`${MULTIPLY}/practice`);
+  await answerOne(page);
+  await expect(syncLine(page)).toContainText(ar.sync.waiting.one);
+  await waitForOfflineCopy(page);
+
+  // The teacher deletes them both, each deletion ending on the class page.
+  await page.goto(classUrl);
+  for (const name of ["منى", "خالد"]) {
+    await page
+      .getByRole("list", { name: ar.teacher.students.title })
+      .getByRole("link", { name: new RegExp(name) })
+      .click();
+    await page
+      .getByRole("link", { name: ar.teacher.student.deleteLink })
+      .click();
+    await page
+      .getByRole("button", { name: ar.teacher.deleteStudent.confirm })
+      .click();
+    await expect(page).toHaveURL(classUrl);
+  }
+
+  // Offline, the phone can't know: everything stays.
+  await context.setOffline(true);
+  await page.goto(MULTIPLY);
+  await expect(
+    page.getByRole("banner").getByText("خالد", { exact: true }),
+  ).toBeVisible();
+  expect(await savedIds(page)).toHaveLength(2);
+  expect(await storeKeys(page, "students")).toHaveLength(2);
+
+  // Back online, both students leave the phone with their answers, and the
+  // sign-in page opens on the code screen, since nobody is left to list.
+  await context.setOffline(false);
+  await expect(
+    page.getByRole("heading", { name: signInText.code.heading }),
+  ).toBeVisible();
+  await expect.poll(() => storeKeys(page, "students")).toEqual([]);
+  expect(await savedIds(page)).toEqual([]);
 });

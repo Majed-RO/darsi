@@ -39,6 +39,18 @@ beforeEach(async () => {
   // his answers waiting.
   globalThis.indexedDB = new IDBFactory();
   store = await openStore();
+  // Both stored on the phone, as their sign-ins do: answers are saved only
+  // for a stored student.
+  for (const id of [AHMAD, SARA]) {
+    await store.put("students", {
+      id,
+      signInCode: id === AHMAD ? "48291735" : "17350482",
+      displayName: id === AHMAD ? "أحمد" : "سارة",
+      className: "7A",
+      pinLockHash: `lock-hash-of-${id}`,
+      signedInAt: new Date(Date.UTC(2026, 11, 7, 10)).toISOString(),
+    });
+  }
   await addAnswer(store, answer(AHMAD, 1));
   await addAnswer(store, answer(AHMAD, 2));
   await setCurrentStudent(store, AHMAD);

@@ -3,8 +3,10 @@
 //
 // Every answer is saved on the phone the moment it's given, as "waiting",
 // in its student's queue. Once the server has it, it becomes "synced" and
-// stays on the phone, so progress can be shown offline. Each student's
-// answers are kept apart: one student never sees another's.
+// stays on the phone, so progress can be shown offline. The sync also brings
+// back the student's answers this phone doesn't have, given on another
+// phone, as "synced". Each student's answers are kept apart: one student
+// never sees another's.
 //
 // Example: Ahmad answers three questions offline, so three answers wait under
 // Ahmad. Sara then signs in on the same phone; she has none waiting, and
@@ -37,6 +39,11 @@ interface AttemptRow {
   studentId: string;
   status: AttemptStatus;
   attempt: AttemptRecord;
+  /**
+   * When the server received it, by the server's clock (ISO 8601, UTC): known
+   * once a sync brought it back from the server.
+   */
+  receivedAt?: string;
 }
 
 /** A student who signed in on this phone. */
@@ -60,6 +67,13 @@ export interface StoredStudent {
   pinLockHash: string;
   /** When they last signed in on this phone (ISO 8601, UTC). */
   signedInAt: string;
+  /**
+   * The newest time the server received one of their answers, among those
+   * this phone has from the server (the server's clock, ISO 8601, UTC): each
+   * sync reads the student's answers from a little before it. Missing until
+   * a sync first brings their answers.
+   */
+  newestReceivedAt?: string;
 }
 
 interface DarsiDB extends DBSchema {
@@ -147,17 +161,40 @@ export function getStore(): Promise<Store> {
 }
 
 /**
+ * The student isn't on this phone (any more): the students check removed
+ * them, so nothing more of theirs is saved.
+ */
+export class StudentNotStoredError extends Error {
+  constructor() {
+    super("The student isn't stored on this phone");
+    this.name = "StudentNotStoredError";
+  }
+}
+
+/**
  * Saves a new answer in its student's queue. Saving the same answer again
  * (a double tap, a retried save) changes nothing, and an answer the server
- * already has never goes back to waiting.
+ * already has never goes back to waiting. Rejects with
+ * `StudentNotStoredError`, saving nothing, when the student isn't stored on
+ * this phone: an answer given just as the students check removed them would
+ * otherwise wait forever, with no student to send it or remove it.
  */
 export async function addAnswer(
   store: Store,
   attempt: AttemptRecord,
 ): Promise<void> {
-  const tx = store.transaction("attempts", "readwrite");
-  if ((await tx.store.getKey(attempt.id)) === undefined) {
-    await tx.store.add({
+  const tx = store.transaction(["attempts", "students"], "readwrite");
+  const attempts = tx.objectStore("attempts");
+  // In the answer's transaction, so a removal can't come between the two.
+  if (
+    (await tx.objectStore("students").getKey(attempt.studentId)) === undefined
+  ) {
+    tx.abort();
+    await tx.done.catch(() => {});
+    throw new StudentNotStoredError();
+  }
+  if ((await attempts.getKey(attempt.id)) === undefined) {
+    await attempts.add({
       id: attempt.id,
       studentId: attempt.studentId,
       status: "waiting",
@@ -231,6 +268,107 @@ export async function markSynced(
   notifyChange("answers");
 }
 
+/** How many of a student's answers this phone knows the server has. */
+export function countSynced(store: Store, studentId: string): Promise<number> {
+  return store.countFromIndex("attempts", "by-student-status", [
+    studentId,
+    "synced",
+  ]);
+}
+
+/** An answer the server sent back, with when it received it. */
+export interface PulledRecord {
+  attempt: AttemptRecord;
+  receivedAt: string;
+}
+
+/**
+ * Saves answers a sync brought back from the server, each once: an answer the
+ * phone already has, waiting or not, is now known to be on the server, and
+ * keeps the record this phone made of it. Only that student's answers are
+ * saved, and their newest received time moves forward, never back. Nothing
+ * is saved for a student the phone no longer has: one the students check
+ * removed while the sync ran.
+ */
+export async function savePulled(
+  store: Store,
+  studentId: string,
+  pulled: readonly PulledRecord[],
+): Promise<void> {
+  const own = pulled.filter(({ attempt }) => attempt.studentId === studentId);
+  if (own.length === 0) return;
+  const tx = store.transaction(["attempts", "students"], "readwrite");
+  const students = tx.objectStore("students");
+  const student = await students.get(studentId);
+  if (student === undefined) {
+    await tx.done;
+    return;
+  }
+  const attempts = tx.objectStore("attempts");
+  for (const { attempt, receivedAt } of own) {
+    const row = await attempts.get(attempt.id);
+    await attempts.put({
+      id: attempt.id,
+      studentId,
+      status: "synced",
+      attempt: row?.studentId === studentId ? row.attempt : attempt,
+      receivedAt,
+    });
+  }
+  const newest = own.reduce(
+    (latest, { receivedAt }) => (receivedAt > latest ? receivedAt : latest),
+    student.newestReceivedAt ?? "",
+  );
+  if (newest !== student.newestReceivedAt) {
+    await students.put({ ...student, newestReceivedAt: newest });
+  }
+  await tx.done;
+  notifyChange("answers");
+}
+
+/**
+ * The newest time the server received one of a student's answers, among
+ * those this phone has from the server.
+ */
+export async function newestReceivedAt(
+  store: Store,
+  studentId: string,
+): Promise<string | undefined> {
+  return (await store.get("students", studentId))?.newestReceivedAt;
+}
+
+/**
+ * Removes students from this phone completely: their answers, waiting or
+ * not, their record with the app lock's PIN hash, and their place as the
+ * current student. Tells whether the current student was one of them.
+ */
+export async function removeStudents(
+  store: Store,
+  studentIds: readonly string[],
+): Promise<{ removedCurrent: boolean }> {
+  if (studentIds.length === 0) return { removedCurrent: false };
+  const tx = store.transaction(["attempts", "students", "device"], "readwrite");
+  const attempts = tx.objectStore("attempts");
+  const index = attempts.index("by-student-status");
+  for (const studentId of studentIds) {
+    for (const status of ["waiting", "synced"] as const) {
+      for (const id of await index.getAllKeys([studentId, status])) {
+        await attempts.delete(id);
+      }
+    }
+    await tx.objectStore("students").delete(studentId);
+  }
+  const device = tx.objectStore("device");
+  const current = await device.get("currentStudentId");
+  const removedCurrent = current !== undefined && studentIds.includes(current);
+  if (removedCurrent) await device.delete("currentStudentId");
+  await tx.done;
+  notifyChange("answers");
+  notifyChange("students");
+  if (removedCurrent) notifyChange("student");
+  return { removedCurrent };
+}
+
 /** The student signed in on this phone, if any. */
 export function currentStudentId(store: Store): Promise<string | undefined> {
   return store.get("device", "currentStudentId");
@@ -255,15 +393,21 @@ export async function setCurrentStudent(
 /**
  * Remembers a student who just signed in on this phone and makes them the
  * current student, in one step: the phone's list of students and the
- * current student can't disagree.
+ * current student can't disagree. How far the phone has read the student's
+ * answers from the server stays, since their answers stay too.
  */
 export async function rememberSignIn(
   store: Store,
   student: StoredStudent,
 ): Promise<void> {
   const tx = store.transaction(["students", "device"], "readwrite");
+  const students = tx.objectStore("students");
+  const before = await students.get(student.id);
   await Promise.all([
-    tx.objectStore("students").put(student),
+    students.put({
+      ...student,
+      newestReceivedAt: before?.newestReceivedAt ?? student.newestReceivedAt,
+    }),
     tx.objectStore("device").put(student.id, "currentStudentId"),
     tx.done,
   ]);

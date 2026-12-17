@@ -6,7 +6,12 @@
 import { z } from "zod";
 
 import { idSchema, gradeSchema } from "./content.ts";
-import { LEVELS } from "./item.ts";
+import {
+  LEVELS,
+  MAX_ITEM_NUMBERS,
+  MAX_NUMBER_NAME_LENGTH,
+  MAX_TEMPLATE_MISCONCEPTIONS,
+} from "./item.ts";
 import { MAX_SEED } from "./rng.ts";
 
 /**
@@ -43,11 +48,23 @@ export const MAX_HINTS = 2;
 const MAX_INT4 = 2 ** 31 - 1;
 const NO_NUL = /^[^\0]*$/;
 
+// Bounds on what can grow, far above anything the app records, so a stored
+// attempt stays small: the server sends them back to phones in pages of 200
+// (ADR 015), and a page must always fit in one response. Those on the item's
+// numbers and misconceptions come from the templates' own (`item.ts`), so the
+// content never makes an answer these refuse.
+
+/** The longest answer: a safe integer with its minus takes 17 characters. */
+export const MAX_ANSWER_LENGTH = 32;
+
+/** The longest student ID: the server's are much shorter. */
+const MAX_STUDENT_ID_LENGTH = 64;
+
 export const attemptSchema = z
   .strictObject({
     /** Made on the phone, so the server stores each answer once. */
     id: z.uuid(),
-    studentId: z.string().min(1),
+    studentId: z.string().min(1).max(MAX_STUDENT_ID_LENGTH),
     kind: z.enum(ATTEMPT_KINDS),
 
     /** Where the unit is in the content: the phone doesn't know subject IDs. */
@@ -65,7 +82,11 @@ export const attemptSchema = z
     level: z.literal([...LEVELS]),
     seed: z.int().min(0).max(MAX_SEED),
     /** The numbers the seed gave, so the server can compare its own. */
-    numbers: z.record(z.string().regex(NO_NUL), z.int()),
+    numbers: z
+      .record(z.string().max(MAX_NUMBER_NAME_LENGTH).regex(NO_NUL), z.int())
+      .refine((numbers) => Object.keys(numbers).length <= MAX_ITEM_NUMBERS, {
+        message: `at most ${MAX_ITEM_NUMBERS} numbers`,
+      }),
 
     /** The same for every try at one item: a UUID made with the item. */
     itemKey: z.uuid(),
@@ -73,7 +94,7 @@ export const attemptSchema = z
     /** Hints the student had seen before giving this answer. */
     hintsBefore: z.int().min(0).max(MAX_HINTS),
     /** As `encodeAnswer` writes it. */
-    answer: z.string().min(1).regex(NO_NUL),
+    answer: z.string().min(1).max(MAX_ANSWER_LENGTH).regex(NO_NUL),
     /** The phone's verdict; the server records its own beside it. */
     correct: z.boolean(),
     /**
@@ -86,7 +107,10 @@ export const attemptSchema = z
      * attributed to none; empty otherwise. Answers saved before this field
      * existed read as empty.
      */
-    ambiguousMisconceptionIds: z.array(idSchema).default([]),
+    ambiguousMisconceptionIds: z
+      .array(idSchema)
+      .max(MAX_TEMPLATE_MISCONCEPTIONS)
+      .default([]),
     /** When the student answered, by the phone's clock (ISO 8601, UTC). */
     answeredAt: z.iso.datetime(),
   })

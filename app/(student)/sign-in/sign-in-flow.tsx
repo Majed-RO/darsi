@@ -7,6 +7,7 @@ import {
   noteConnectionLost,
   whenReachable,
 } from "@/client/connection";
+import { latestRead } from "@/client/latest-read";
 import { oneTabAtATime } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
 import { endedInHash } from "@/client/session-ended";
@@ -15,12 +16,14 @@ import {
   currentStudent,
   currentStudentId,
   getStore,
+  onStoreChange,
   rememberSignIn,
   setCurrentStudent,
   StoreBlockedError,
   storedStudents,
   type StoredStudent,
 } from "@/client/store";
+import { keepStudentsChecked } from "@/client/students-check";
 import { checkNewPin, type NewPinError, PIN_LENGTH } from "@/domain/pin";
 import { parseSignInCode, SIGN_IN_CODE_LENGTH } from "@/domain/sign-in-code";
 import { studentNameKey } from "@/domain/student-name";
@@ -48,6 +51,10 @@ import {
 //   the slip's link (/sign-in#48291735) ─┐
 //   the code, typed or pasted ───────────┼─► PIN ─► (first time) choose a PIN ─► practice
 //   a name from the phone's list ────────┘
+//
+// While the page is open, the phone's students are checked with the server
+// (client/students-check.ts), and the list follows every change: a student
+// a teacher deleted leaves it, and with nobody left, the code screen opens.
 //
 // The page opens on:
 // - the PIN screen, when the address carries a code after "#";
@@ -127,6 +134,8 @@ export function SignInFlow() {
   const [students, setStudents] = useState<ListedStudent[]>([]);
   const [pending, startTransition] = useTransition();
   const started = useRef(false);
+  // Reads the phone's list again (see the effect below).
+  const refreshList = useRef(() => {});
 
   function show(next: Step) {
     setStep(next);
@@ -182,8 +191,36 @@ export function SignInFlow() {
   async function list(): Promise<Step> {
     const listed = await listStudents();
     setStudents(listed);
+    // Read once more, so a student the check removed during this read
+    // leaves the list.
+    refreshList.current();
     return listed.length > 0 ? { kind: "students" } : { kind: "code" };
   }
+
+  useEffect(() => {
+    const reader = latestRead(listStudents, (listed) => {
+      // A failed read keeps the list shown: picking a student who's gone
+      // only gets "unknown code" from the server.
+      if (listed === undefined) return;
+      setStudents(listed);
+      if (listed.length === 0) {
+        setStep((current) =>
+          current.kind === "students" ? { kind: "code" } : current,
+        );
+      }
+    });
+    refreshList.current = reader.refresh;
+    const unsubscribe = onStoreChange((change) => {
+      if (change !== "student") reader.refresh();
+    });
+    const stopChecking = keepStudentsChecked();
+    return () => {
+      stopChecking();
+      unsubscribe();
+      reader.stop();
+      refreshList.current = () => {};
+    };
+  }, []);
 
   useEffect(() => {
     // Once, even when React runs effects twice in development.

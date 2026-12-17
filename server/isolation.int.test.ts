@@ -29,7 +29,7 @@ import {
   listStudents,
   resetStudentPin,
 } from "./students/students";
-import { receiveAttempts } from "./sync/attempts";
+import { pullAttempts, receiveAttempts } from "./sync/attempts";
 
 /** Runs with two workspaces: `a` owns the data, `b` tries to reach it. */
 type IsolationCase = (a: Teacher, b: Teacher) => Promise<void>;
@@ -127,6 +127,24 @@ const cases: Record<string, IsolationCase> = {
       await receiveAttempts(signedIn!, [makeAttempt(aStudent.id)]),
     ).toEqual({ ok: false, reason: "other-student" });
     expect(await db.attempt.count()).toBe(0);
+  },
+  // A's student has answers; B's student, signed in, gets none of them.
+  async pullAttempts(a, b) {
+    const aStudent = await makeStudent((await makeClass(a)).id);
+    const aSignedIn = await studentForSession(
+      (await makeStudentSession(aStudent.id)).token,
+    );
+    await receiveAttempts(aSignedIn!, [makeAttempt(aStudent.id)]);
+    const bStudent = await makeStudent((await makeClass(b)).id);
+    const bSignedIn = await studentForSession(
+      (await makeStudentSession(bStudent.id)).token,
+    );
+    expect(await pullAttempts(bSignedIn!, null)).toEqual({
+      pulled: [],
+      next: null,
+      more: false,
+      count: 0,
+    });
   },
 };
 

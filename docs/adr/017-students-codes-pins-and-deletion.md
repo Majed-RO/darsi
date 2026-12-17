@@ -1,7 +1,7 @@
 # ADR 017: Students: personal sign-in codes, temporary PINs and complete deletion
 
 - **Status:** Accepted
-- **Date:** 2026-12-06
+- **Date:** 2026-12-06; removing a deleted student from phones placed in ADR 015 on 2026-12-17
 
 ## Context
 
@@ -29,4 +29,4 @@ ADR 011 shows every number in Arabic-Indic digits through the number component. 
 - Every new table that holds a student's data must declare the cascade, or deleting a student fails on its foreign key, or leaves data behind if the table has none. The deletion test grows with each such table.
 - `isUniqueViolation` reads the index name from Prisma's driver adapter error. A Prisma update that moves it makes the code clash test fail, not the app silently.
 - Whether a QR code scans is checked on a real phone; the tests check that the code holds the right link.
-- Removing a deleted student's data from phones is part of the students' sign-in (ADR 005).
+- A deleted student's data leaves each phone that held them through the students check ([ADR 015](015-immutable-attempts-and-the-sync.md)), the next time Darsi opens there online, waiting answers included.

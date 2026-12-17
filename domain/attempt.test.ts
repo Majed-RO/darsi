@@ -6,7 +6,13 @@ import {
   countsTowardMastery,
   isPractice,
   isUnmatchedWrong,
+  MAX_ANSWER_LENGTH,
 } from "./attempt";
+import {
+  MAX_ITEM_NUMBERS,
+  MAX_NUMBER_NAME_LENGTH,
+  MAX_TEMPLATE_MISCONCEPTIONS,
+} from "./item";
 
 const attempt: Attempt = {
   id: "0b6f1c1e-3a7d-4c55-9f0e-2d8a4b6c7e91",
@@ -89,6 +95,32 @@ describe("attemptSchema", () => {
     ["a NUL character in the answer", { answer: "1\0" }],
     ["a NUL character in a number's name", { numbers: { "a\0": 1 } }],
     ["a template version past a 4-byte integer", { templateVersion: 2 ** 31 }],
+    // Far beyond what the app records, so a page of attempts stays small.
+    ["an answer too long", { answer: "1".repeat(MAX_ANSWER_LENGTH + 1) }],
+    [
+      "too many numbers",
+      {
+        numbers: Object.fromEntries(
+          Array.from({ length: MAX_ITEM_NUMBERS + 1 }, (_, i) => [`n${i}`, i]),
+        ),
+      },
+    ],
+    [
+      "a number's name too long",
+      { numbers: { ["a".repeat(MAX_NUMBER_NAME_LENGTH + 1)]: 1 } },
+    ],
+    [
+      "too many misconceptions in the ambiguous list",
+      {
+        correct: false,
+        misconceptionId: null,
+        ambiguousMisconceptionIds: Array.from(
+          { length: MAX_TEMPLATE_MISCONCEPTIONS + 1 },
+          (_, i) => `misconception-${i}`,
+        ),
+      },
+    ],
+    ["a student ID too long", { studentId: "s".repeat(65) }],
     ["a time without its zone", { answeredAt: "2026-12-11T10:00:00" }],
     ["a content version of another form", { contentVersion: "XYZ" }],
     ["a field it doesn't know", { subjectId: "s1" }],
@@ -96,6 +128,11 @@ describe("attemptSchema", () => {
     expect(attemptSchema.safeParse({ ...attempt, ...change }).success).toBe(
       false,
     );
+  });
+
+  it("accepts the longest answer the app records", () => {
+    const answer = String(Number.MIN_SAFE_INTEGER);
+    expect(attemptSchema.safeParse({ ...attempt, answer }).success).toBe(true);
   });
 
   it("accepts a wrong answer that matched no misconception", () => {
