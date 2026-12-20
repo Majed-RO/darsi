@@ -7,13 +7,17 @@
 //   - with a space on each side, it's subtraction: "6 - 5".
 // Anything else ("6-5", "- 5") is refused, so no expression can be read two
 // ways. The app draws subtraction differently from a negative sign.
+//
+// "|" on both sides of a number or an expression is its absolute value:
+// "|-3|", "|4 - 9|". The two bars look the same, so bars inside bars are
+// refused: "|2 + |3| + 4|" could be read two ways.
 
 import type { MathToken, Operator } from "./content";
 
 export type MathError =
   /** Nothing but spaces. */
   | "empty"
-  /** A character that's not a digit, a sign, a bracket or a space. */
+  /** A character that's not a digit, a sign, a bracket, a bar or a space. */
   | "unexpected-character"
   /** A "-" that's neither attached to a number nor spaced as subtraction. */
   | "unclear-minus"
@@ -21,12 +25,16 @@ export type MathError =
   | "negative-zero"
   /** A number too large to be exact. */
   | "number-too-large"
-  /** A sign or bracket where a number should be, or nothing at the end. */
+  /** A sign, bracket or bar where a number should be, or nothing at the end. */
   | "missing-number"
-  /** Two numbers, or a number and a bracket, with no sign between them. */
+  /** Two numbers, or a number and a bracket or bar, with no sign between them. */
   | "missing-operator"
-  /** A ")" without its "(", or a "(" never closed. */
-  | "unbalanced-brackets";
+  /** A ")" without its "(", or a "(" not closed where it should be. */
+  | "unbalanced-brackets"
+  /** A bar without its pair, or not closed where it should be. */
+  | "unbalanced-bars"
+  /** An absolute value inside another. */
+  | "nested-bars";
 
 export type ParsedMath =
   | { ok: true; tokens: MathToken[] }
@@ -47,6 +55,24 @@ const isDigit = (char: string | undefined) =>
 
 const isSpace = (char: string | undefined) => char === " ";
 
+/** Whether a token opens a bracket or an absolute value. */
+export const opensGroup = (token: MathToken) =>
+  (token.type === "bracket" && token.bracket === "(") ||
+  (token.type === "bar" && token.side === "open");
+
+/** Whether a token closes a bracket or an absolute value. */
+export const closesGroup = (token: MathToken) =>
+  (token.type === "bracket" && token.bracket === ")") ||
+  (token.type === "bar" && token.side === "close");
+
+/** Whether a number, or something that stands for one, may start here. */
+const startsNumber = (token: MathToken | undefined) =>
+  token !== undefined && (token.type === "number" || opensGroup(token));
+
+/** Whether a number, or something that stands for one, ends here. */
+const endsNumber = (token: MathToken | undefined) =>
+  token !== undefined && (token.type === "number" || closesGroup(token));
+
 type Located = { token: MathToken; at: number };
 
 /** Reads an expression; see the file's comment for what it accepts. */
@@ -63,6 +89,7 @@ function tokenize(
   | { ok: true; tokens: Located[] }
   | { ok: false; error: MathError; at: number } {
   const tokens: Located[] = [];
+  let openBars = 0;
   let i = 0;
 
   /** Reads the digits from `start`, as a number with the given sign. */
@@ -83,6 +110,7 @@ function tokenize(
     const char = source[i];
     const before = source[i - 1];
     const after = source[i + 1];
+    const previous = tokens.at(-1)?.token;
 
     if (isSpace(char)) {
       i += 1;
@@ -90,7 +118,9 @@ function tokenize(
       const problem = readNumber(i, 1, i);
       if (problem) return { ok: false, ...problem };
     } else if (char === "-") {
-      if (isDigit(after) && !isDigit(before) && before !== ")") {
+      // "6-5", "(2 + 3)-4" and "|2|-4" could be meant either way.
+      const touchesNumber = !isSpace(before) && endsNumber(previous);
+      if (isDigit(after) && !touchesNumber) {
         const problem = readNumber(i + 1, -1, i);
         if (problem) return { ok: false, ...problem };
       } else if (isSpace(before) && isSpace(after)) {
@@ -106,6 +136,13 @@ function tokenize(
     } else if (char === "(" || char === ")") {
       tokens.push({ token: { type: "bracket", bracket: char }, at: i });
       i += 1;
+    } else if (char === "|") {
+      // A bar closes the open one once it has a number, and opens otherwise.
+      const closes = openBars > 0 && endsNumber(previous);
+      openBars += closes ? -1 : 1;
+      const side = closes ? "close" : "open";
+      tokens.push({ token: { type: "bar", side }, at: i });
+      i += 1;
     } else {
       return { ok: false, error: "unexpected-character", at: i };
     }
@@ -115,41 +152,75 @@ function tokenize(
 
 /**
  * Checks that numbers and signs alternate, starting and ending with a number,
- * and that brackets pair up around whole expressions.
+ * and that brackets and bars pair up around whole expressions.
  */
 function checkOrder(located: Located[], end: number): ParsedMath {
   let wantNumber = true;
-  let depth = 0;
+  /** The brackets and bars still open, the innermost last. */
+  const open: ("bracket" | "bar")[] = [];
+  const unbalanced = (kind: "bracket" | "bar", at: number): ParsedMath => ({
+    ok: false,
+    error: kind === "bracket" ? "unbalanced-brackets" : "unbalanced-bars",
+    at,
+  });
 
-  for (const { token, at } of located) {
+  for (const [i, { token, at }] of located.entries()) {
+    const next = located[i + 1]?.token;
     if (wantNumber) {
-      if (token.type === "number") wantNumber = false;
-      else if (token.type === "bracket" && token.bracket === "(") depth += 1;
-      else return { ok: false, error: "missing-number", at };
+      if (token.type === "number") {
+        wantNumber = false;
+      } else if (token.type !== "operator" && opensGroup(token)) {
+        if (token.type === "bar" && open.includes("bar")) {
+          // "||" and "|2 + |" only lack a number.
+          const error = startsNumber(next) ? "nested-bars" : "missing-number";
+          return { ok: false, error, at };
+        }
+        open.push(token.type);
+      } else {
+        return { ok: false, error: "missing-number", at };
+      }
     } else if (token.type === "operator") {
       wantNumber = true;
-    } else if (token.type === "bracket" && token.bracket === ")") {
-      depth -= 1;
-      if (depth < 0) return { ok: false, error: "unbalanced-brackets", at };
+    } else if (token.type !== "number" && closesGroup(token)) {
+      const innermost = open.pop();
+      if (innermost !== token.type) {
+        // "(|2)|" leaves the bar open, and "|2)|" never opened the bracket.
+        const leftOpen = innermost && open.includes(token.type);
+        return unbalanced(leftOpen ? innermost : token.type, at);
+      }
+    } else if (token.type === "bar" && !startsNumber(next)) {
+      // "2|": a bar with nothing to close, and nothing after it to open for.
+      return unbalanced("bar", at);
     } else {
       return { ok: false, error: "missing-operator", at };
     }
   }
   if (wantNumber) return { ok: false, error: "missing-number", at: end };
-  if (depth !== 0) return { ok: false, error: "unbalanced-brackets", at: end };
+  const unclosed = open.at(-1);
+  if (unclosed) return unbalanced(unclosed, end);
   return { ok: true, tokens: located.map(({ token }) => token) };
 }
 
 /**
  * Writes tokens back as an author would: one space around each sign, none
- * inside brackets. `parseMath` reads it back to the same tokens.
+ * inside brackets or bars. `parseMath` reads it back to the same tokens.
  */
 export function mathToSource(tokens: readonly MathToken[]): string {
   let source = "";
   for (const token of tokens) {
-    if (token.type === "number") source += String(token.value);
-    else if (token.type === "operator") source += ` ${token.operator} `;
-    else source += token.bracket;
+    switch (token.type) {
+      case "number":
+        source += String(token.value);
+        break;
+      case "operator":
+        source += ` ${token.operator} `;
+        break;
+      case "bracket":
+        source += token.bracket;
+        break;
+      case "bar":
+        source += "|";
+    }
   }
   return source;
 }

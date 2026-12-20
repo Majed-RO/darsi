@@ -213,6 +213,22 @@ describe("compileLesson", () => {
     });
 
     it.each([
+      [
+        "|3 + 2",
+        'the absolute value bars don\'t pair up: each "|" needs another one to close it, inside the same brackets (at character 7)',
+      ],
+      [
+        "|2 + |3||",
+        "absolute value bars can't go inside other bars, since which bar closes which would be unclear (at character 6)",
+      ],
+      ["||", "a number is missing (at character 2)"],
+    ])("bars that can't be read: %s", (math, message) => {
+      expect(problems(`${FRONT_MATTER}\nنحسب \`${math}\`.\n`)).toEqual([
+        `9: math \`${math}\`: ${message}`,
+      ]);
+    });
+
+    it.each([
       ["# عنوان", 'only "##" headings are allowed'],
       ["### عنوان", 'only "##" headings are allowed'],
       ["*مائل*", "italic text (use **bold**) can't be used in lessons"],

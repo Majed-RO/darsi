@@ -3,15 +3,16 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { formatInteger, toWesternDigits } from "@/domain/digits";
 import { ar } from "@/messages/ar";
 import { arabicPluralForm } from "@/messages/plural";
-import { SUBTRACTION_SIGN } from "@/ui/math-text";
+import { SUBTRACTION_SIGN, WORD_JOINER } from "@/ui/math-text";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 import { storeStudent } from "./helpers/offline";
 
 // How the browser actually draws numbers and expressions (ADR 011). The
 // markup is unit-tested; this measures the rendering, in the sample's draft
-// demo lesson, whose expressions have negative numbers and subtraction:
-// "4 + -7 = -3", "-2 - 3 = -5" and "6 - -5 = 11", in reading order.
+// demo lesson, whose expressions have negative numbers, subtraction and
+// absolute values: "4 + -7 = -3", "-2 - 3 = -5", "6 - -5 = 11" and
+// "|-3| = |3|", in reading order.
 
 const LESSON =
   "/practice#palestine/math/grade-7/negatives-demo/read-expressions";
@@ -42,7 +43,7 @@ test.beforeEach(async ({ page }) => {
   ]);
   await page.goto(LESSON);
   await page.reload();
-  await expect(examples(page)).toHaveCount(3);
+  await expect(examples(page)).toHaveCount(4);
 });
 
 test("an expression reads right to left: its first number is drawn rightmost", async ({
@@ -66,9 +67,9 @@ test("every negative number is drawn ٥-, with its minus sign on the right", asy
     .getByRole("main")
     .locator("bdi bdi", { hasText: /^-/ })
     .filter({ visible: true });
-  // -7 in the text, the examples' five, the quick check's -2 (its answer,
+  // -7 in the text, the examples' six, the quick check's -2 (its answer,
   // -5, stays hidden until asked for).
-  await expect(negatives).toHaveCount(7);
+  await expect(negatives).toHaveCount(8);
   for (const negative of await negatives.all()) {
     const [minus, ...digits] = await characterPositions(negative);
     for (const digit of digits) expect(minus).toBeGreaterThan(digit);
@@ -104,6 +105,45 @@ test("subtraction is drawn with its own, wider sign than a negative's minus", as
   ]);
   expect(subtractionBox!.x).toBeLessThan(negativeBox!.x);
   expect(subtractionBox!.x).toBeGreaterThan(threeBox!.x);
+});
+
+test("an absolute value's bars are drawn around its number, with a gap, and stay with it", async ({
+  page,
+}) => {
+  // "|-3| = |3|": ٣- between its bars, then "=" and ٣ between its own.
+  const example = examples(page).nth(3);
+  const drawn = await example.evaluate((el, joiner) => {
+    const boxes: { text: string; left: number; right: number }[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      for (let i = 0; i < node.textContent!.length; i++) {
+        const text = node.textContent![i]!;
+        if (text === " " || text === joiner) continue;
+        const range = document.createRange();
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const { left, right } = range.getBoundingClientRect();
+        boxes.push({ text, left, right });
+      }
+    }
+    return boxes;
+  }, WORD_JOINER);
+  // From right to left, as a student reads it.
+  const fromRight = [...drawn].sort((p, q) => q.right - p.right);
+  expect(fromRight.map(({ text }) => text).join("")).toBe("|-٣|=|٣|");
+  // The gaps keep a bar from looking like one more ١.
+  const [barOpen, minus, three, barClose] = fromRight;
+  expect(barOpen!.left - minus!.right).toBeGreaterThan(1.5);
+  expect(three!.left - barClose!.right).toBeGreaterThan(1.5);
+
+  // Where there's no room at all, lines break only at the spaces: "|-3|",
+  // "=" and "|3|". (Browsers never break before a "-", so it's the bar before
+  // the 3 that would be left behind.)
+  const lines = await example.evaluate((el) => {
+    el.parentElement!.style.width = "0";
+    return el.getClientRects().length;
+  });
+  expect(lines).toBe(3);
 });
 
 test("a number line runs left to right, each negative's minus on the right of its digits", async ({

@@ -157,6 +157,13 @@ describe("compiled lessons", () => {
     expect(isToken({ type: "bracket", bracket: "[" })).toBe(false);
   });
 
+  it("wants every bar to say which side it is", () => {
+    const isToken = valid(mathTokenSchema);
+    expect(isToken({ type: "bar", side: "open" })).toBe(true);
+    expect(isToken({ type: "bar", side: "close" })).toBe(true);
+    expect(isToken({ type: "bar" })).toBe(false);
+  });
+
   it("allows bold text and math, but not bold inside bold", () => {
     const isBlock = valid(blockSchema);
     const math = { type: "math", tokens: [{ type: "number", value: 3 }] };

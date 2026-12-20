@@ -66,7 +66,7 @@ const NOT_ALLOWED: Partial<Record<string, string>> = {
 const MATH_ERRORS: Record<MathError, string> = {
   empty: "the backticks are empty",
   "unexpected-character":
-    "use only Western digits 0-9, the signs + - × ÷ = < >, brackets and spaces",
+    "use only Western digits 0-9, the signs + - × ÷ = < >, brackets, absolute value bars | | and spaces",
   "unclear-minus":
     'a "-" must be attached to its number for a negative (-5), or have a space on each side for subtraction (6 - 5)',
   "negative-zero": 'write "0", not "-0"',
@@ -75,6 +75,10 @@ const MATH_ERRORS: Record<MathError, string> = {
   "missing-operator":
     'two numbers with no sign between them (for subtraction, put a space on each side of "-")',
   "unbalanced-brackets": "the brackets don't pair up",
+  "unbalanced-bars":
+    'the absolute value bars don\'t pair up: each "|" needs another one to close it, inside the same brackets',
+  "nested-bars":
+    "absolute value bars can't go inside other bars, since which bar closes which would be unclear",
 };
 
 /**
