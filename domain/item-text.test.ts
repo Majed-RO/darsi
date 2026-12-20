@@ -25,6 +25,21 @@ describe("fillText", () => {
     ]);
   });
 
+  it("fills a placeholder inside an absolute value's bars", () => {
+    expect(fillText("`|{b}| = {a}`", { a: 3, b: -3 })).toEqual<Line>([
+      {
+        type: "math",
+        tokens: [
+          { type: "bar", side: "open" },
+          num(-3),
+          { type: "bar", side: "close" },
+          op("="),
+          num(3),
+        ],
+      },
+    ]);
+  });
+
   it("allows math without placeholders and a placeholder used twice", () => {
     expect(fillText("`{a} = {a}` و`1 + 1`", { a: 7 })).toEqual<Line>([
       { type: "math", tokens: [num(7), op("="), num(7)] },

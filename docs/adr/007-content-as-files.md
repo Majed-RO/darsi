@@ -1,7 +1,7 @@
 # ADR 007: Content as files, checked and compiled at build time
 
 - **Status:** Accepted
-- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates and their review page added on 2026-12-11; the misconception library and skill IDs unique within a subject added on 2026-12-14; the second explanation, ambiguous answers in attempts and number lines in templates' texts added on 2026-12-15; the exercise pattern library added on 2026-12-20
+- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates and their review page added on 2026-12-11; the misconception library and skill IDs unique within a subject added on 2026-12-14; the second explanation, ambiguous answers in attempts and number lines in templates' texts added on 2026-12-15; the exercise pattern library and an absolute value's bars added on 2026-12-20
 
 ## Context
 
@@ -51,7 +51,8 @@ LICENSE.md
 - **Every number is math, written in backticks:** `` `8 - 3 × 2 = 2` ``. A digit outside backticks, in any script, fails the build, so every number on screen goes through the app's number display.
 - **Western digits, in reading order:** the author writes `` `4 + -7 = -3` `` and the app draws it right to left with Arabic-Indic digits.
 - **The minus sign is decided by spacing:** a minus attached to its number makes a negative number (`-7`); subtraction has a space on each side (`8 - 3`). Anything else, such as `8 -3` or `8-3`, fails the build as unclear. `-0` fails too.
-- **Supported today:** whole numbers, `+ - × ÷ = < >` and brackets, parsed by `domain/math-expression.ts` into tokens. A lesson's compiled tree holds the tokens, never the source text, so the app draws math without parsing it again.
+- **An absolute value is written between two bars:** `` `|-3| = 3` ``, `` `|4 - 9|` ``, `` `(|-3| + 2) × 4` ``. The two bars look the same, so the parser works out which side each one is and its token says so. Bars inside bars fail the build, because `|2 + |3| + 4|` could be read two ways, and so do empty bars, a bar without its pair, and bars that cross a bracket, such as `(|2)|`. A minus after a closing bar follows the same rule as after a bracket: `|3| - 3` is subtraction, and `|3|-3` fails as unclear.
+- **Supported today:** whole numbers, `+ - × ÷ = < >`, brackets and an absolute value's bars, parsed by `domain/math-expression.ts` into tokens. A lesson's compiled tree holds the tokens, never the source text, so the app draws math without parsing it again.
 - **Front matter values that start with math must be quoted** (`answer: "`20`"`), because YAML refuses a value starting with a backtick; the build explains this when it happens.
 
 ### Item templates

@@ -130,6 +130,8 @@ export const mathTokenSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("number"), value: z.int() }),
   z.strictObject({ type: z.literal("operator"), operator: z.enum(OPERATORS) }),
   z.strictObject({ type: z.literal("bracket"), bracket: z.enum(["(", ")"]) }),
+  /** An absolute value's bar: the two look the same, so each says its side. */
+  z.strictObject({ type: z.literal("bar"), side: z.enum(["open", "close"]) }),
 ]);
 
 export type MathToken = z.infer<typeof mathTokenSchema>;
