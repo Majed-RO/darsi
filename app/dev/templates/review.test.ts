@@ -15,10 +15,13 @@ import {
   example,
   exampleSeeds,
   firstSeed,
+  librarySectionId,
   nextFirstSeed,
   purposeMix,
+  skillSectionId,
   skillTitle,
   templatesFollowing,
+  templatesOfSkill,
 } from "./review";
 
 const base = {
@@ -339,6 +342,43 @@ describe("templatesFollowing", () => {
       "order/last",
     ]);
     expect(templatesFollowing(skills, math, "unused")).toEqual([]);
+  });
+});
+
+describe("templatesOfSkill", () => {
+  it("finds a skill's templates in its own unit and grade, or none", () => {
+    const first = checked("first", 1);
+    const other = checked("other", 1);
+    const entry = (
+      grade: number,
+      unit: string,
+      templates: CheckedTemplate[],
+    ): CheckedSkill => ({ ...math, grade, unit, skill: "add", templates });
+    const skills = [
+      entry(8, "demo", [other]),
+      entry(7, "other", [other]),
+      entry(7, "demo", [first]),
+    ];
+    const unit = { ...math, grade: 7, unit: "demo" } as unknown as UnitBundle;
+
+    expect(templatesOfSkill(skills, unit, "add")).toEqual([first]);
+    expect(templatesOfSkill(skills, unit, "order")).toEqual([]);
+  });
+});
+
+describe("section IDs", () => {
+  it("names a skill's section by its subject, unique within the page", () => {
+    expect(skillSectionId(math, "add")).toBe("skill-palestine-math-add");
+    expect(skillSectionId({ ...math, subject: "science" }, "add")).not.toBe(
+      skillSectionId(math, "add"),
+    );
+  });
+
+  it("names each library of a subject apart from the other", () => {
+    expect(librarySectionId("misconceptions", math)).toBe(
+      "misconceptions-palestine-math",
+    );
+    expect(librarySectionId("patterns", math)).toBe("patterns-palestine-math");
   });
 });
 

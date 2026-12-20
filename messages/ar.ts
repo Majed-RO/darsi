@@ -417,6 +417,16 @@ export const ar = {
       devOnly: "صفحة للتطوير فقط، لا تظهر في أي نسخة منشورة.",
       seeds: "الأمثلة من البذرة",
       otherExamples: "أمثلة أخرى",
+      // The table of contents at the top, and the way back to it.
+      contents: "المحتويات",
+      toContents: "العودة إلى المحتويات",
+      // How many templates a skill has, and how many the build would refuse.
+      templateCount: "القوالب:",
+      refusedCount: "سيُرفض منها:",
+      // The links inside a skill's section, and between skills.
+      inThisSkill: "في هذه المهارة:",
+      previousSkill: "المهارة السابقة:",
+      nextSkill: "المهارة التالية:",
       lesson: "الدرس",
       // The skill's second explanation (another-way.md).
       anotherWay: "الشرح بطريقة أخرى",

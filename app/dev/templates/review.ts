@@ -251,6 +251,38 @@ export function templatesFollowing(
     );
 }
 
+/** A skill's checked templates, or none when it has no `templates.ts`. */
+export function templatesOfSkill(
+  skills: readonly CheckedSkill[],
+  unit: UnitBundle,
+  skill: string,
+): CheckedTemplate[] {
+  return (
+    skills.find(
+      (entry) =>
+        samePlace(entry, unit) &&
+        entry.unit === unit.unit &&
+        entry.skill === skill,
+    )?.templates ?? []
+  );
+}
+
+/**
+ * The ID of a skill's section on the page, which the address's `#` names. A
+ * skill's ID is unique within its subject, and every part is kebab-case.
+ */
+export function skillSectionId(place: SubjectPlace, skill: string): string {
+  return `skill-${place.curriculum}-${place.subject}-${skill}`;
+}
+
+/** The ID of a subject's misconception or exercise pattern library. */
+export function librarySectionId(
+  library: "misconceptions" | "patterns",
+  place: SubjectPlace,
+): string {
+  return `${library}-${place.curriculum}-${place.subject}`;
+}
+
 /** The seeds the page shows from `first`, which the address may give. */
 export function exampleSeeds(first: number): number[] {
   return Array.from({ length: EXAMPLES }, (_, i) => first + i).filter(isSeed);

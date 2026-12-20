@@ -8,12 +8,7 @@ import { notFound } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { z } from "zod";
 
-import {
-  type Line,
-  samePlace,
-  type UnitBundle,
-  unitBundleSchema,
-} from "@/domain/content";
+import { type Line, type UnitBundle, unitBundleSchema } from "@/domain/content";
 import { patternLibrariesSchema } from "@/domain/exercise-pattern";
 import type { ItemText } from "@/domain/item";
 import { findEntry } from "@/domain/library";
@@ -28,7 +23,9 @@ import { Loading } from "@/ui/loading";
 import { MathText } from "@/ui/math-text";
 import { NumberText } from "@/ui/number-text";
 
-import { Tag } from "./parts";
+import { Contents, CONTENTS_ID, libraryName, ToContents } from "./contents";
+import { OpenFromHash } from "./open-from-hash";
+import { Id, Section, Tag } from "./parts";
 import {
   PatternLibraryReview,
   SkillPurposes,
@@ -44,12 +41,14 @@ import {
   example,
   exampleSeeds,
   firstSeed,
+  librarySectionId,
   nextFirstSeed,
   purposeMix,
   type ShownAnswer,
+  skillSectionId,
   skillTitle,
-  type SubjectPlace,
   templatesFollowing,
+  templatesOfSkill,
 } from "./review";
 
 export const metadata: Metadata = { title: ar.dev.templates.title };
@@ -70,16 +69,18 @@ type SearchParams = PageProps<"/dev/templates">["searchParams"];
 // The template review page (ADR 007): every built skill's lesson and item
 // templates, with a few items of each and all their texts, drawn as a student
 // sees them, then each subject's misconception library and exercise pattern
-// library. Only `pnpm dev` serves it; every production build, previews
-// included, answers 404. Editing a templates.ts shows here at once, since the
-// page imports the content's own files; a library's edit shows after
-// `pnpm content:build`.
+// library. It opens on a table of contents, and each skill and library is a
+// section that opens on demand; the address's `#` names the open one, so the
+// reviewer's place survives a reload. Only `pnpm dev` serves it; every
+// production build, previews included, answers 404. Editing a templates.ts
+// shows here at once, since the page imports the content's own files; a
+// library's edit shows after `pnpm content:build`.
 export default function TemplatesPage({
   searchParams,
 }: PageProps<"/dev/templates">) {
   if (process.env.NODE_ENV !== "development") notFound();
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-6 lg:max-w-6xl">
       <h1 className="text-2xl font-bold">{text.title}</h1>
       <p className="text-muted-foreground">{text.devOnly}</p>
       <Suspense fallback={<Loading />}>
@@ -92,26 +93,58 @@ export default function TemplatesPage({
 async function Review({ searchParams }: { searchParams: SearchParams }) {
   const first = firstSeed((await searchParams).from);
   const seeds = exampleSeeds(first);
+  const nextFirst = nextFirstSeed(first);
   const skills = checkedSkills(skillTemplates, units, patternLibraries);
   return (
     <>
+      <OpenFromHash contentsId={CONTENTS_ID} />
+      <ToContents />
       <p className="flex flex-wrap items-center gap-3">
         <span>
           {text.seeds} <NumberText value={first} />
         </span>
         <Link
-          href={`/dev/templates?from=${nextFirstSeed(first)}`}
+          href={`/dev/templates?from=${nextFirst}`}
           className="underline underline-offset-4"
         >
           {text.otherExamples}
         </Link>
       </p>
+      {/* On a wide screen, the contents stay in a column beside the rest. */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
+        <Contents
+          units={units}
+          skills={skills}
+          misconceptionLibraries={libraries}
+          patternLibraries={patternLibraries}
+        />
+        <div className="flex min-w-0 flex-col gap-6">
+          <Sections skills={skills} seeds={seeds} nextFirst={nextFirst} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** Every unit's skills, then the subjects' libraries, each a section. */
+function Sections({
+  skills,
+  seeds,
+  nextFirst,
+}: {
+  skills: readonly CheckedSkill[];
+  seeds: number[];
+  nextFirst: number;
+}) {
+  return (
+    <>
       {units.map((unit) => (
         <UnitReview
           key={unitKey(unit)}
           unit={unit}
           skills={skills}
           seeds={seeds}
+          nextFirst={nextFirst}
         />
       ))}
       {libraries.map((library) => (
@@ -120,6 +153,7 @@ async function Review({ searchParams }: { searchParams: SearchParams }) {
       {patternLibraries.map((library) => (
         <PatternLibraryReview
           key={libraryName(library)}
+          id={librarySectionId("patterns", library)}
           name={libraryName(library)}
           library={library}
           skillTitleOf={(skill) => builtSkillTitle(units, library, skill)}
@@ -136,20 +170,26 @@ async function Review({ searchParams }: { searchParams: SearchParams }) {
   );
 }
 
-const libraryName = (library: SubjectPlace) =>
-  `${library.curriculum}/${library.subject}`;
-
 const unitKey = (unit: UnitBundle) =>
   `${unit.curriculum}/${unit.subject}/${unit.grade}/${unit.unit}`;
+
+/**
+ * Below the sticky summary of the open section: what a link inside a section
+ * lands on keeps this much room above it.
+ */
+const BELOW_SUMMARY = "scroll-mt-20";
 
 function UnitReview({
   unit,
   skills,
   seeds,
+  nextFirst,
 }: {
   unit: UnitBundle;
   skills: readonly CheckedSkill[];
   seeds: number[];
+  /** The first seed of the next examples. */
+  nextFirst: number;
 }) {
   const titleOf = (skill: string) => skillTitle(units, unit, skill);
   return (
@@ -158,14 +198,14 @@ function UnitReview({
         {unit.title}
         {!unit.published && <Tag>{ar.practice.subject.draft}</Tag>}
       </h2>
-      {unit.skills.map((skill) => {
-        const templates =
-          skills.find(
-            (entry) =>
-              samePlace(entry, unit) &&
-              entry.unit === unit.unit &&
-              entry.skill === skill.id,
-          )?.templates ?? [];
+      {unit.skills.map((skill, index) => {
+        const templates = templatesOfSkill(skills, unit, skill.id);
+        const refused = templates.filter(
+          ({ problems }) => problems.length > 0,
+        ).length;
+        const id = skillSectionId(unit, skill.id);
+        const previous = unit.skills[index - 1];
+        const next = unit.skills[index + 1];
         const entryOf = (id: string): ShownEntry | undefined => {
           const entry = findEntry(libraries, unit, id);
           return (
@@ -177,13 +217,54 @@ function UnitReview({
         };
         const mix = purposeMix(templates);
         return (
-          <section
+          <Section
             key={skill.id}
-            className="flex flex-col gap-3 rounded-xl border p-4"
+            id={id}
+            summary={
+              <>
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-medium">
+                  <NumberText value={index + 1} />
+                </span>
+                <h3 className="flex-1 text-lg font-bold">{skill.title}</h3>
+                <Tag>
+                  {text.templateCount} <NumberText value={templates.length} />
+                </Tag>
+                {refused > 0 && (
+                  <span className="shrink-0 text-sm text-destructive">
+                    {text.refusedCount} <NumberText value={refused} />
+                  </span>
+                )}
+              </>
+            }
           >
-            <h3 className="text-lg font-bold">{skill.title}</h3>
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <span className="text-muted-foreground">{text.inThisSkill}</span>
+              <a
+                href={`#${id}-lesson`}
+                className="underline underline-offset-4"
+              >
+                {text.lesson}
+              </a>
+              {skill.anotherWay && (
+                <a
+                  href={`#${id}-another-way`}
+                  className="underline underline-offset-4"
+                >
+                  {text.anotherWay}
+                </a>
+              )}
+              {templates.map(({ template }) => (
+                <a
+                  key={template.id}
+                  href={`#${id}-${template.id}`}
+                  className="underline underline-offset-4"
+                >
+                  <Id>{template.id}</Id>
+                </a>
+              ))}
+            </p>
             {mix && <SkillPurposes mix={mix} />}
-            <details>
+            <details id={`${id}-lesson`} className={BELOW_SUMMARY}>
               <summary className="cursor-pointer font-medium">
                 {text.lesson}
               </summary>
@@ -207,7 +288,7 @@ function UnitReview({
               </div>
             </details>
             {skill.anotherWay && (
-              <details>
+              <details id={`${id}-another-way`} className={BELOW_SUMMARY}>
                 <summary className="cursor-pointer font-medium">
                   {text.anotherWay}
                 </summary>
@@ -219,30 +300,78 @@ function UnitReview({
             {templates.map((checked) => (
               <TemplateReview
                 key={checked.template.id}
+                id={`${id}-${checked.template.id}`}
                 checked={checked}
                 seeds={seeds}
                 entryOf={entryOf}
               />
             ))}
-          </section>
+            <div className="flex flex-col gap-1 border-t pt-3 text-sm">
+              {/* A full page load, so the section opens again after it. */}
+              <a
+                href={`?from=${nextFirst}#${id}`}
+                className="underline underline-offset-4"
+              >
+                {text.otherExamples}
+              </a>
+              {previous && (
+                <SkillLink
+                  label={text.previousSkill}
+                  id={skillSectionId(unit, previous.id)}
+                  title={previous.title}
+                />
+              )}
+              {next && (
+                <SkillLink
+                  label={text.nextSkill}
+                  id={skillSectionId(unit, next.id)}
+                  title={next.title}
+                />
+              )}
+            </div>
+          </Section>
         );
       })}
     </section>
   );
 }
 
+function SkillLink({
+  label,
+  id,
+  title,
+}: {
+  label: string;
+  id: string;
+  title: string;
+}) {
+  return (
+    <p>
+      <span className="me-1 text-muted-foreground">{label}</span>
+      <a href={`#${id}`} className="underline underline-offset-4">
+        {title}
+      </a>
+    </p>
+  );
+}
+
 function TemplateReview({
+  id,
   checked,
   seeds,
   entryOf,
 }: {
+  id: string;
   checked: CheckedTemplate;
   seeds: number[];
   entryOf: (id: string) => ShownEntry | undefined;
 }) {
   const { template } = checked;
   return (
-    <article className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
+    <article
+      id={id}
+      className={`flex flex-col gap-3 rounded-lg bg-muted/40 p-3 ${BELOW_SUMMARY}`}
+    >
       <h4 className="flex flex-wrap items-center gap-2 font-bold">
         <bdi dir="ltr">
           <code>{template.id}</code>
@@ -355,13 +484,17 @@ function ExampleReview({
 /** Every entry of a subject's misconception library, with all its texts. */
 function LibraryReview({ library }: { library: MisconceptionLibrary }) {
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="flex flex-wrap items-center gap-2 text-xl font-bold">
-        {text.library}
-        <bdi dir="ltr">
-          <code className="text-base">{libraryName(library)}</code>
-        </bdi>
-      </h2>
+    <Section
+      id={librarySectionId("misconceptions", library)}
+      summary={
+        <h2 className="flex flex-1 flex-wrap items-center gap-2 text-xl font-bold">
+          {text.library}
+          <span className="text-base">
+            <Id>{libraryName(library)}</Id>
+          </span>
+        </h2>
+      }
+    >
       {library.entries.map((entry) => (
         <article
           key={entry.id}
@@ -392,7 +525,7 @@ function LibraryReview({ library }: { library: MisconceptionLibrary }) {
           )}
         </article>
       ))}
-    </section>
+    </Section>
   );
 }
 
