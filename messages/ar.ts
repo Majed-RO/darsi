@@ -440,6 +440,13 @@ export const ar = {
       answer: "الإجابة الصحيحة:",
       misconceptions: "أخطاء متوقعة",
       wrongAnswer: "الإجابة:",
+      // A template's misconceptions whose message no student sees on this
+      // example, each with the reason.
+      notShown: "أخطاء متوقعة لا تظهر رسالتها في هذا المثال:",
+      notShownBecause: {
+        rightAnswer: "إجابتها هي الإجابة الصحيحة هنا.",
+        shared: "يعطيها أيضًا:",
+      },
       suggestsReview: "مراجعة مقترحة:",
       library: "مكتبة الأخطاء الشائعة",
       belief: "الفكرة الخاطئة:",

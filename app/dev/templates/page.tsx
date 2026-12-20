@@ -411,6 +411,11 @@ function ExampleReview({
   example: Example;
   entryOf: (id: string) => ShownEntry | undefined;
 }) {
+  // Only the misconceptions whose message a student can see on this item are
+  // shown as feedback; the others are listed apart, with the reason.
+  const misconceptions = example.ok ? example.misconceptions : [];
+  const shown = misconceptions.filter((m) => m.shows.kind === "message");
+  const notShown = misconceptions.filter((m) => m.shows.kind !== "message");
   return (
     <div className="flex flex-col gap-2 border-t pt-3 leading-loose">
       <p className="text-sm text-muted-foreground">
@@ -441,10 +446,10 @@ function ExampleReview({
             <strong className="me-1">{text.answer}</strong>
             <AnswerText answer={example.answer} />
           </p>
-          {example.misconceptions.length > 0 && (
+          {shown.length > 0 && (
             <Part title={text.misconceptions}>
               <ul className="flex list-disc flex-col gap-1 ps-6">
-                {example.misconceptions.map((m) => {
+                {shown.map((m) => {
                   const entry = entryOf(m.id);
                   return (
                     <li key={m.id}>
@@ -472,6 +477,30 @@ function ExampleReview({
                 })}
               </ul>
             </Part>
+          )}
+          {notShown.length > 0 && (
+            <div className="text-sm text-muted-foreground">
+              <strong>{text.notShown}</strong>
+              <ul className="flex list-disc flex-col gap-1 ps-6">
+                {notShown.map((m) => (
+                  <li key={m.id}>
+                    <Id>{m.id}</Id>
+                    <span className="ms-2">
+                      {m.shows.kind === "shared" ? (
+                        <>
+                          {text.wrongAnswer} <AnswerText answer={m.answer} />
+                          {ar.common.separator}
+                          {text.notShownBecause.shared}{" "}
+                          {m.shows.with.join(ar.common.separator)}
+                        </>
+                      ) : (
+                        text.notShownBecause.rightAnswer
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           <Part title={text.hints}>
             <Steps texts={example.hints} />
