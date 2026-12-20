@@ -3,7 +3,6 @@ import patternsJson from "@content/patterns.json";
 import { skillTemplates } from "@content/templates";
 import unitsJson from "@content/units.json";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { z } from "zod";
@@ -45,8 +44,10 @@ import {
   nextFirstSeed,
   purposeMix,
   type ShownAnswer,
+  skillPartId,
   skillSectionId,
   skillTitle,
+  templatePartId,
   templatesFollowing,
   templatesOfSkill,
 } from "./review";
@@ -103,12 +104,17 @@ async function Review({ searchParams }: { searchParams: SearchParams }) {
         <span>
           {text.seeds} <NumberText value={first} />
         </span>
-        <Link
-          href={`/dev/templates?from=${nextFirst}`}
+        {/*
+         * A full page load, like each skill's: `OpenFromHash` adds the open
+         * section after `#`, so it opens again after it.
+         */}
+        <a
+          href={`?from=${nextFirst}`}
+          data-keep-place
           className="underline underline-offset-4"
         >
           {text.otherExamples}
-        </Link>
+        </a>
       </p>
       {/* On a wide screen, the contents stay in a column beside the rest. */}
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)] lg:items-start lg:gap-8">
@@ -175,7 +181,9 @@ const unitKey = (unit: UnitBundle) =>
 
 /**
  * Below the sticky summary of the open section: what a link inside a section
- * lands on keeps this much room above it.
+ * lands on keeps this much room above it, while the page scrolls to it on its
+ * own. `OpenFromHash` then measures the summary, which a long title makes
+ * taller, and keeps room for all of it.
  */
 const BELOW_SUMMARY = "scroll-mt-20";
 
@@ -240,14 +248,14 @@ function UnitReview({
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <span className="text-muted-foreground">{text.inThisSkill}</span>
               <a
-                href={`#${id}-lesson`}
+                href={`#${skillPartId(id, "lesson")}`}
                 className="underline underline-offset-4"
               >
                 {text.lesson}
               </a>
               {skill.anotherWay && (
                 <a
-                  href={`#${id}-another-way`}
+                  href={`#${skillPartId(id, "another-way")}`}
                   className="underline underline-offset-4"
                 >
                   {text.anotherWay}
@@ -256,7 +264,7 @@ function UnitReview({
               {templates.map(({ template }) => (
                 <a
                   key={template.id}
-                  href={`#${id}-${template.id}`}
+                  href={`#${templatePartId(id, template.id)}`}
                   className="underline underline-offset-4"
                 >
                   <Id>{template.id}</Id>
@@ -264,7 +272,7 @@ function UnitReview({
               ))}
             </p>
             {mix && <SkillPurposes mix={mix} />}
-            <details id={`${id}-lesson`} className={BELOW_SUMMARY}>
+            <details id={skillPartId(id, "lesson")} className={BELOW_SUMMARY}>
               <summary className="cursor-pointer font-medium">
                 {text.lesson}
               </summary>
@@ -288,7 +296,10 @@ function UnitReview({
               </div>
             </details>
             {skill.anotherWay && (
-              <details id={`${id}-another-way`} className={BELOW_SUMMARY}>
+              <details
+                id={skillPartId(id, "another-way")}
+                className={BELOW_SUMMARY}
+              >
                 <summary className="cursor-pointer font-medium">
                   {text.anotherWay}
                 </summary>
@@ -300,7 +311,7 @@ function UnitReview({
             {templates.map((checked) => (
               <TemplateReview
                 key={checked.template.id}
-                id={`${id}-${checked.template.id}`}
+                id={templatePartId(id, checked.template.id)}
                 checked={checked}
                 seeds={seeds}
                 entryOf={entryOf}

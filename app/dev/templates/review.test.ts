@@ -18,8 +18,10 @@ import {
   librarySectionId,
   nextFirstSeed,
   purposeMix,
+  skillPartId,
   skillSectionId,
   skillTitle,
+  templatePartId,
   templatesFollowing,
   templatesOfSkill,
 } from "./review";
@@ -368,17 +370,44 @@ describe("templatesOfSkill", () => {
 
 describe("section IDs", () => {
   it("names a skill's section by its subject, unique within the page", () => {
-    expect(skillSectionId(math, "add")).toBe("skill-palestine-math-add");
+    expect(skillSectionId(math, "add")).toBe("skill/palestine/math/add");
     expect(skillSectionId({ ...math, subject: "science" }, "add")).not.toBe(
       skillSectionId(math, "add"),
     );
   });
 
-  it("names each library of a subject apart from the other", () => {
-    expect(librarySectionId("misconceptions", math)).toBe(
-      "misconceptions-palestine-math",
+  it("never gives two skills the same ID, however their names split", () => {
+    expect(skillSectionId(math, "add-integers")).not.toBe(
+      skillSectionId({ ...math, subject: "math-add" }, "integers"),
     );
-    expect(librarySectionId("patterns", math)).toBe("patterns-palestine-math");
+    expect(skillSectionId({ curriculum: "a-b", subject: "c" }, "d")).not.toBe(
+      skillSectionId({ curriculum: "a", subject: "b-c" }, "d"),
+    );
+  });
+
+  it("names each library of a subject apart from the other, and from other subjects", () => {
+    expect(librarySectionId("misconceptions", math)).toBe(
+      "misconceptions/palestine/math",
+    );
+    expect(librarySectionId("patterns", math)).toBe("patterns/palestine/math");
+    expect(
+      librarySectionId("patterns", { curriculum: "a-b", subject: "c" }),
+    ).not.toBe(
+      librarySectionId("patterns", { curriculum: "a", subject: "b-c" }),
+    );
+  });
+
+  it("names a skill's lesson, second explanation and templates apart from each other and from other skills", () => {
+    const add = skillSectionId(math, "add");
+    const ids = [
+      skillPartId(add, "lesson"),
+      skillPartId(add, "another-way"),
+      templatePartId(add, "lesson"),
+      templatePartId(add, "another-way"),
+      skillSectionId(math, "add-lesson"),
+      skillPartId(skillSectionId(math, "add-lesson"), "lesson"),
+    ];
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
