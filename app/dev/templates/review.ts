@@ -13,6 +13,8 @@ import {
   PURPOSES,
 } from "@/domain/exercise-pattern";
 import {
+  type Checked,
+  checkAnswer,
   generateItem,
   type ItemTemplate,
   type ItemText,
@@ -28,6 +30,22 @@ import { isSeed, MAX_SEED } from "@/domain/rng";
 
 /** How many examples of each template the page shows at once. */
 export const EXAMPLES = 3;
+
+/**
+ * A misconception on one example: its wrong answer and message, and whether
+ * a student who gives that answer sees the message, as `checkAnswer` decides
+ * on the practice screen. It doesn't when the answer is the right one, or
+ * when other misconceptions (`with`) give it too, so it's attributed to none.
+ */
+export type ShownMisconception = {
+  id: string;
+  answer: ShownAnswer;
+  message: ItemText;
+  shows:
+    | { kind: "message" }
+    | { kind: "right-answer" }
+    | { kind: "shared"; with: string[] };
+};
 
 /** An answer, ready to show. */
 export type ShownAnswer =
@@ -45,7 +63,7 @@ export type Example =
       /** A choice's options, in the order a student sees them. */
       options?: { text: Line; correct: boolean }[];
       answer: ShownAnswer;
-      misconceptions: { id: string; answer: ShownAnswer; message: ItemText }[];
+      misconceptions: ShownMisconception[];
       hints: ItemText[];
       solution: ItemText[];
     }
@@ -92,11 +110,15 @@ export function example(template: ItemTemplate, seed: number): Example {
         })),
       }),
       answer: shown(right),
-      misconceptions: template.misconceptions.map((m) => ({
-        id: m.id,
-        answer: shown(m.answerOf(item.numbers as never)),
-        message: fill(m.message),
-      })),
+      misconceptions: template.misconceptions.map((m) => {
+        const wrong: Answer = m.answerOf(item.numbers as never);
+        return {
+          id: m.id,
+          answer: shown(wrong),
+          message: fill(m.message),
+          shows: shows(checkAnswer(template, item.numbers, wrong), m.id),
+        };
+      }),
       hints: template.hints.map(fill),
       solution: template.solution.map(fill),
     };
@@ -108,6 +130,17 @@ export function example(template: ItemTemplate, seed: number): Example {
 /** A library entry's text (a misconception's belief, say), ready to show. */
 export function entryLine(text: string): Line {
   return fillText(text, {});
+}
+
+/** Whether a misconception's own answer, checked, shows its message. */
+function shows(checked: Checked, id: string): ShownMisconception["shows"] {
+  if (checked.correct) return { kind: "right-answer" };
+  if (checked.ambiguous)
+    return {
+      kind: "shared",
+      with: checked.ambiguous.filter((other) => other !== id),
+    };
+  return { kind: "message" };
 }
 
 /** A curriculum's subject, which a library belongs to. */

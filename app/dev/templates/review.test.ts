@@ -94,6 +94,31 @@ describe("example", () => {
     expect(shown.solution.map(({ line }) => numbersIn(line))).toEqual([[a, b]]);
   });
 
+  it("tells which misconceptions' messages a student sees on the item, as the practice screen decides", () => {
+    // On a = b = 2 the product is the sum, so multiplying gives the right
+    // answer; doubling a gives the same wrong answer as adding a twice.
+    const template = {
+      ...numberTemplate,
+      generate: () => ({ a: 2, b: 2 }),
+      misconceptions: [
+        { id: "multiplied", answerOf: ({ a, b }) => a * b, message: "ضربت." },
+        { id: "doubled", answerOf: ({ a }) => 2 * a + 1, message: "ضاعفت." },
+        { id: "added-twice", answerOf: ({ a }) => a + a + 1, message: "كرّرت." },
+        { id: "subtracted", answerOf: ({ a, b }) => a - b, message: "طرحت." },
+      ],
+    } satisfies ItemTemplate<"a" | "b">;
+
+    const shown = example(template, 0);
+    if (!shown.ok) throw new Error(shown.problem);
+
+    expect(shown.misconceptions.map(({ id, shows }) => [id, shows])).toEqual([
+      ["multiplied", { kind: "right-answer" }],
+      ["doubled", { kind: "shared", with: ["added-twice"] }],
+      ["added-twice", { kind: "shared", with: ["doubled"] }],
+      ["subtracted", { kind: "message" }],
+    ]);
+  });
+
   it("marks a choice's correct option and shows a misconception's option", () => {
     const shown = example(choiceTemplate, 3);
     if (!shown.ok) throw new Error(shown.problem);
