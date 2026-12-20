@@ -4,6 +4,7 @@ export const multiplyTwo = {
   id: "multiply-two",
   version: 1,
   level: 1,
+  pattern: "one-operation",
   reviewed: true,
   kind: "number",
   ranges: { a: [2, 9], b: [2, 9] },

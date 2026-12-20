@@ -1,4 +1,5 @@
 import misconceptionsJson from "@content/misconceptions.json";
+import patternsJson from "@content/patterns.json";
 import { skillTemplates } from "@content/templates";
 import unitsJson from "@content/units.json";
 import type { Metadata } from "next";
@@ -13,9 +14,10 @@ import {
   type UnitBundle,
   unitBundleSchema,
 } from "@/domain/content";
-import type { ItemTemplate, ItemText } from "@/domain/item";
+import { patternLibrariesSchema } from "@/domain/exercise-pattern";
+import type { ItemText } from "@/domain/item";
+import { findEntry } from "@/domain/library";
 import {
-  findEntry,
   type MisconceptionLibrary,
   misconceptionLibrariesSchema,
   reviewSkills,
@@ -26,15 +28,28 @@ import { Loading } from "@/ui/loading";
 import { MathText } from "@/ui/math-text";
 import { NumberText } from "@/ui/number-text";
 
+import { Tag } from "./parts";
 import {
+  PatternLibraryReview,
+  SkillPurposes,
+  TemplatePattern,
+} from "./pattern-review";
+import {
+  builtSkillTitle,
+  type CheckedSkill,
+  checkedSkills,
+  type CheckedTemplate,
   entryLine,
   type Example,
   example,
   exampleSeeds,
   firstSeed,
   nextFirstSeed,
+  purposeMix,
   type ShownAnswer,
   skillTitle,
+  type SubjectPlace,
+  templatesFollowing,
 } from "./review";
 
 export const metadata: Metadata = { title: ar.dev.templates.title };
@@ -45,6 +60,8 @@ const units = z.array(unitBundleSchema).parse(unitsJson);
 
 const libraries = misconceptionLibrariesSchema.parse(misconceptionsJson);
 
+const patternLibraries = patternLibrariesSchema.parse(patternsJson);
+
 /** What the page shows beside a misconception: its library entry's. */
 type ShownEntry = { title: Line; review: string[] };
 
@@ -52,10 +69,11 @@ type SearchParams = PageProps<"/dev/templates">["searchParams"];
 
 // The template review page (ADR 007): every built skill's lesson and item
 // templates, with a few items of each and all their texts, drawn as a student
-// sees them, then each subject's misconception library. Only `pnpm dev`
-// serves it; every production build, previews included, answers 404. Editing
-// a templates.ts shows here at once, since the page imports the content's own
-// files.
+// sees them, then each subject's misconception library and exercise pattern
+// library. Only `pnpm dev` serves it; every production build, previews
+// included, answers 404. Editing a templates.ts shows here at once, since the
+// page imports the content's own files; a library's edit shows after
+// `pnpm content:build`.
 export default function TemplatesPage({
   searchParams,
 }: PageProps<"/dev/templates">) {
@@ -74,6 +92,7 @@ export default function TemplatesPage({
 async function Review({ searchParams }: { searchParams: SearchParams }) {
   const first = firstSeed((await searchParams).from);
   const seeds = exampleSeeds(first);
+  const skills = checkedSkills(skillTemplates, units, patternLibraries);
   return (
     <>
       <p className="flex flex-wrap items-center gap-3">
@@ -88,22 +107,50 @@ async function Review({ searchParams }: { searchParams: SearchParams }) {
         </Link>
       </p>
       {units.map((unit) => (
-        <UnitReview key={unitKey(unit)} unit={unit} seeds={seeds} />
+        <UnitReview
+          key={unitKey(unit)}
+          unit={unit}
+          skills={skills}
+          seeds={seeds}
+        />
       ))}
       {libraries.map((library) => (
         <LibraryReview key={libraryName(library)} library={library} />
+      ))}
+      {patternLibraries.map((library) => (
+        <PatternLibraryReview
+          key={libraryName(library)}
+          name={libraryName(library)}
+          library={library}
+          skillTitleOf={(skill) => builtSkillTitle(units, library, skill)}
+          misconceptionOf={(id) => {
+            const entry = findEntry(libraries, library, id);
+            return entry ? <LessonLine line={entryLine(entry.title)} /> : id;
+          }}
+          templatesOf={(pattern) =>
+            templatesFollowing(skills, library, pattern)
+          }
+        />
       ))}
     </>
   );
 }
 
-const libraryName = (library: MisconceptionLibrary) =>
+const libraryName = (library: SubjectPlace) =>
   `${library.curriculum}/${library.subject}`;
 
 const unitKey = (unit: UnitBundle) =>
   `${unit.curriculum}/${unit.subject}/${unit.grade}/${unit.unit}`;
 
-function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
+function UnitReview({
+  unit,
+  skills,
+  seeds,
+}: {
+  unit: UnitBundle;
+  skills: readonly CheckedSkill[];
+  seeds: number[];
+}) {
   const titleOf = (skill: string) => skillTitle(units, unit, skill);
   return (
     <section className="flex flex-col gap-4">
@@ -113,7 +160,7 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
       </h2>
       {unit.skills.map((skill) => {
         const templates =
-          skillTemplates.find(
+          skills.find(
             (entry) =>
               samePlace(entry, unit) &&
               entry.unit === unit.unit &&
@@ -128,12 +175,14 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
             }
           );
         };
+        const mix = purposeMix(templates);
         return (
           <section
             key={skill.id}
             className="flex flex-col gap-3 rounded-xl border p-4"
           >
             <h3 className="text-lg font-bold">{skill.title}</h3>
+            {mix && <SkillPurposes mix={mix} />}
             <details>
               <summary className="cursor-pointer font-medium">
                 {text.lesson}
@@ -167,10 +216,10 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
                 </div>
               </details>
             )}
-            {templates.map((template) => (
+            {templates.map((checked) => (
               <TemplateReview
-                key={template.id}
-                template={template}
+                key={checked.template.id}
+                checked={checked}
                 seeds={seeds}
                 entryOf={entryOf}
               />
@@ -183,14 +232,15 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
 }
 
 function TemplateReview({
-  template,
+  checked,
   seeds,
   entryOf,
 }: {
-  template: ItemTemplate;
+  checked: CheckedTemplate;
   seeds: number[];
   entryOf: (id: string) => ShownEntry | undefined;
 }) {
+  const { template } = checked;
   return (
     <article className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
       <h4 className="flex flex-wrap items-center gap-2 font-bold">
@@ -202,6 +252,7 @@ function TemplateReview({
         </Tag>
         <Tag>{template.reviewed ? text.reviewed : text.notReviewed}</Tag>
       </h4>
+      <TemplatePattern checked={checked} />
       {seeds.map((seed) => (
         <ExampleReview
           key={seed}
@@ -378,13 +429,5 @@ function Steps({ texts }: { texts: readonly ItemText[] }) {
         </li>
       ))}
     </ol>
-  );
-}
-
-function Tag({ children }: { children: ReactNode }) {
-  return (
-    <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-medium">
-      {children}
-    </span>
   );
 }

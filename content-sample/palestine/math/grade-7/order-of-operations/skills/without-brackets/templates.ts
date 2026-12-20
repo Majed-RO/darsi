@@ -4,6 +4,7 @@ export const addThenMultiply = {
   id: "add-then-multiply",
   version: 1,
   level: 1,
+  pattern: "several-operations",
   reviewed: true,
   kind: "number",
   ranges: { a: [2, 9], b: [2, 9], c: [2, 9] },
@@ -41,6 +42,7 @@ export const subtractMultiplyAdd = {
   id: "subtract-multiply-add",
   version: 1,
   level: 2,
+  pattern: "several-operations",
   reviewed: true,
   kind: "number",
   // a is larger than b × c, so every step stays a positive number.

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  findEntry,
   type MisconceptionsFile,
   misconceptionsFileSchema,
   reviewSkills,
@@ -66,31 +65,6 @@ describe("misconceptionsFileSchema", () => {
     expect(issues([{ ...entry, ...change }])).toEqual([
       expect.stringMatching(message),
     ]);
-  });
-});
-
-describe("findEntry", () => {
-  const libraries = [
-    {
-      curriculum: "palestine",
-      subject: "math",
-      entries: misconceptionsFileSchema.parse([entry]),
-    },
-  ];
-
-  it("finds an entry in its own subject's library only", () => {
-    const math = { curriculum: "palestine", subject: "math" };
-    expect(findEntry(libraries, math, "added-instead")?.title).toBe(
-      entry.title,
-    );
-    expect(findEntry(libraries, math, "unknown")).toBeUndefined();
-    expect(
-      findEntry(
-        libraries,
-        { curriculum: "palestine", subject: "science" },
-        "added-instead",
-      ),
-    ).toBeUndefined();
   });
 });
 

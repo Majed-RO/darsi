@@ -7,6 +7,7 @@
 //   LICENSE.md                                   the content's license
 //   <curriculum>/<subject>/subject.ts
 //   <curriculum>/<subject>/misconceptions.ts       its misconception library
+//   <curriculum>/<subject>/patterns.ts             its exercise pattern library
 //   <curriculum>/<subject>/grade-<n>/grade.ts      its units, in teaching order
 //   <curriculum>/<subject>/grade-<n>/<unit>/unit.ts
 //   …/<unit>/skills/<skill>/lesson.md
@@ -47,6 +48,13 @@ import {
   type UnitData,
   unitFileSchema,
 } from "../../domain/content.ts";
+import {
+  type ExercisePattern,
+  type PatternLibrary,
+  patternProblems,
+  patternsFileSchema,
+  type SubjectPatterns,
+} from "../../domain/exercise-pattern.ts";
 import {
   type ItemTemplate,
   itemProblems,
@@ -95,6 +103,8 @@ export type BuiltContent = {
   templateFiles: TemplateFile[];
   /** Each subject's misconception library, for the subjects that have one. */
   misconceptions: MisconceptionLibrary[];
+  /** Each subject's exercise pattern library, for the subjects that have one. */
+  patterns: PatternLibrary[];
 };
 
 /** What a subject's units are checked against, and add to. */
@@ -105,6 +115,11 @@ type SubjectContext = {
    * against it.
    */
   library: readonly MisconceptionEntry[] | undefined;
+  /**
+   * Its exercise pattern library: "none" without `patterns.ts`, undefined
+   * when the file has a problem, as above.
+   */
+  patterns: SubjectPatterns | undefined;
   /** Its units' skills, for the check that each skill ID is used once. */
   units: { name: string; file: string; skills: readonly SkillNode[] }[];
 };
@@ -115,6 +130,7 @@ export type BuildResult =
 const LICENSE = "LICENSE.md";
 const SUBJECT_FILE = "subject.ts";
 const MISCONCEPTIONS_FILE = "misconceptions.ts";
+const PATTERNS_FILE = "patterns.ts";
 const GRADE_FILE = "grade.ts";
 const UNIT_FILE = "unit.ts";
 const LESSON_FILE = "lesson.md";
@@ -149,6 +165,7 @@ export async function buildContent(
   const bundles: UnitBundle[] = [];
   const templateFiles: TemplateFile[] = [];
   const misconceptions: MisconceptionLibrary[] = [];
+  const patterns: PatternLibrary[] = [];
 
   const rootEntries = await entriesOf(root);
   if (!rootEntries.some((entry) => entry.isFile() && entry.name === LICENSE)) {
@@ -191,7 +208,11 @@ export async function buildContent(
 
     // The library is optional: without it, no template may name a
     // misconception, which the templates' check reports.
-    const context: SubjectContext = { library: [], units: [] };
+    const context: SubjectContext = {
+      library: [],
+      patterns: "none",
+      units: [],
+    };
     if (has(MISCONCEPTIONS_FILE)) {
       const library = await loadData(
         join(path, MISCONCEPTIONS_FILE),
@@ -203,12 +224,21 @@ export async function buildContent(
       }
       context.library = library;
     }
+    if (has(PATTERNS_FILE)) {
+      const patternsFile = join(path, PATTERNS_FILE);
+      const library = await loadData(patternsFile, patternsFileSchema, report);
+      if (library) {
+        patterns.push({ curriculum, subject, entries: library });
+        checkPatterns(patternsFile, library, context.library);
+      }
+      context.patterns = library;
+    }
 
     for (const entry of entries) {
       const entryPath = join(path, entry.name);
       if (
         entry.isFile() &&
-        [SUBJECT_FILE, MISCONCEPTIONS_FILE].includes(entry.name)
+        [SUBJECT_FILE, MISCONCEPTIONS_FILE, PATTERNS_FILE].includes(entry.name)
       ) {
         continue;
       }
@@ -218,7 +248,7 @@ export async function buildContent(
       if (grade === undefined) {
         report(
           entryPath,
-          `a subject's folder holds its ${SUBJECT_FILE}, its ${MISCONCEPTIONS_FILE} and grade folders named grade-1 to grade-12`,
+          `a subject's folder holds its ${SUBJECT_FILE}, its ${MISCONCEPTIONS_FILE}, its ${PATTERNS_FILE} and grade folders named grade-1 to grade-12`,
         );
         continue;
       }
@@ -235,6 +265,36 @@ export async function buildContent(
         file ?? path,
         `the skill "${skill}" is also in ${first}: a skill's ID is unique within its subject`,
       );
+    }
+  }
+
+  /**
+   * Checks that the misconceptions a pattern names are in the subject's
+   * library and in use. A retired pattern may keep a retired one, since no
+   * template follows it. A pattern's skills aren't checked: they may be
+   * written later, and a template's skill must be among them.
+   */
+  function checkPatterns(
+    file: string,
+    patterns: readonly ExercisePattern[],
+    library: SubjectContext["library"],
+  ): void {
+    if (!library) return; // It's reported; its uses can't be checked.
+    for (const pattern of patterns) {
+      for (const id of pattern.misconceptions) {
+        const entry = library.find((e) => e.id === id);
+        if (!entry) {
+          report(
+            file,
+            `the pattern "${pattern.id}": the misconception "${id}" isn't in the subject's ${MISCONCEPTIONS_FILE}`,
+          );
+        } else if (entry.retired && !pattern.retired) {
+          report(
+            file,
+            `the pattern "${pattern.id}": the misconception "${id}" is retired in ${MISCONCEPTIONS_FILE}, so no pattern in use may name it`,
+          );
+        }
+      }
     }
   }
 
@@ -408,7 +468,7 @@ export async function buildContent(
         skillPath,
         skill.id,
         unit,
-        context.library,
+        context,
       );
       if (lesson)
         skills.push({ ...skill, lesson, ...(anotherWay && { anotherWay }) });
@@ -501,7 +561,7 @@ export async function buildContent(
     skillPath: string,
     skill: string,
     unit: UnitData,
-    library: SubjectContext["library"],
+    { library, patterns }: SubjectContext,
   ): Promise<string | undefined> {
     const entries = await entriesOf(skillPath, { optional: true });
     // A missing skill folder is reported once, for its lesson.
@@ -536,6 +596,11 @@ export async function buildContent(
         named(
           "the unit is published, so every template must be reviewed (reviewed: true)",
         );
+      }
+      // Patterns that didn't load are reported; their uses can't be checked.
+      if (patterns) {
+        const use = { skill, published: unit.published };
+        patternProblems(template, use, patterns).forEach(named);
       }
       for (const { id } of template.misconceptions) {
         // A library that didn't load is reported; its uses can't be checked.
@@ -599,14 +664,22 @@ export async function buildContent(
       compare(a.subject, b.subject) ||
       a.grade - b.grade,
   );
-  return { ok: true, catalog, bundles, templateFiles, misconceptions };
+  return {
+    ok: true,
+    catalog,
+    bundles,
+    templateFiles,
+    misconceptions,
+    patterns,
+  };
 }
 
 /**
  * Writes the build's output: `catalog.json`, each unit's bundle at
  * `units/<curriculum>/<subject>/grade-<n>/<unit>.json`, and every bundle in
  * `units.json`, the subjects' misconception libraries in
- * `misconceptions.json`, and `templates.ts`, the index of every built skill's
+ * `misconceptions.json` and their exercise pattern libraries in
+ * `patterns.json`, and `templates.ts`, the index of every built skill's
  * templates. The folder is written
  * beside the old one, then swapped in, so a reader never sees half of it.
  * Each run works in its own folder beside it, so two builds running at once
@@ -640,6 +713,7 @@ async function writeOutput(
     join(next, "misconceptions.json"),
     JSON.stringify(built.misconceptions),
   );
+  await writeFile(join(next, "patterns.json"), JSON.stringify(built.patterns));
   await writeFile(
     join(next, "templates.ts"),
     templateIndex(built.templateFiles, out),

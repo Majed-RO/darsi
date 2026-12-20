@@ -1,19 +1,29 @@
 // What the template review page shows of a template (ADR 007): a few items,
 // each with every text filled in, so a person can review the texts as a
-// student would see them; and the texts of the subjects' misconception
-// libraries.
+// student would see them; the texts of the subjects' misconception and
+// exercise pattern libraries; and how a skill's templates use the patterns.
 
 import type { Answer, CompareSign } from "@/domain/answer";
-import type { Line, UnitBundle } from "@/domain/content";
+import { type Line, samePlace, type UnitBundle } from "@/domain/content";
+import {
+  type ExercisePattern,
+  type PatternLibrary,
+  patternProblems,
+  type Purpose,
+  PURPOSES,
+} from "@/domain/exercise-pattern";
 import {
   generateItem,
   type ItemTemplate,
   type ItemText,
   itemProblems,
   itemText,
+  type SkillTemplates,
   type TemplateText,
+  topLevel,
 } from "@/domain/item";
 import { fillText } from "@/domain/item-text";
+import { findEntry, libraryEntries } from "@/domain/library";
 import { isSeed, MAX_SEED } from "@/domain/rng";
 
 /** How many examples of each template the page shows at once. */
@@ -95,31 +105,150 @@ export function example(template: ItemTemplate, seed: number): Example {
   }
 }
 
-/** A misconception entry's text (its title or belief), ready to show. */
+/** A library entry's text (a misconception's belief, say), ready to show. */
 export function entryLine(text: string): Line {
   return fillText(text, {});
 }
 
+/** A curriculum's subject, which a library belongs to. */
+export type SubjectPlace = { curriculum: string; subject: string };
+
+const sameSubject = (a: SubjectPlace, b: SubjectPlace) =>
+  a.curriculum === b.curriculum && a.subject === b.subject;
+
 /**
  * A skill's title, from any built unit of the subject, since a skill's ID is
- * unique within its subject; its ID when no built unit has it.
+ * unique within its subject; undefined when no built unit has it.
  */
-export function skillTitle(
+export function builtSkillTitle(
   units: readonly UnitBundle[],
-  place: { curriculum: string; subject: string },
+  place: SubjectPlace,
   skill: string,
-): string {
+): string | undefined {
   for (const unit of units) {
-    if (
-      unit.curriculum !== place.curriculum ||
-      unit.subject !== place.subject
-    ) {
-      continue;
-    }
+    if (!sameSubject(unit, place)) continue;
     const found = unit.skills.find(({ id }) => id === skill);
     if (found) return found.title;
   }
-  return skill;
+  return undefined;
+}
+
+/** A skill's title, or its ID when no built unit has it. */
+export function skillTitle(
+  units: readonly UnitBundle[],
+  place: SubjectPlace,
+  skill: string,
+): string {
+  return builtSkillTitle(units, place, skill) ?? skill;
+}
+
+/** A template, with the exercise pattern it names. */
+export type CheckedTemplate = {
+  template: ItemTemplate;
+  /** The pattern it names, if the library has it, even when it doesn't fit. */
+  pattern: ExercisePattern | undefined;
+  /** Why the build would refuse its pattern; it follows one only if none. */
+  problems: string[];
+};
+
+/** A skill's templates, each with its pattern. */
+export type CheckedSkill = Omit<SkillTemplates, "templates"> & {
+  templates: CheckedTemplate[];
+};
+
+/**
+ * Every skill's templates, checked against their patterns by the build's own
+ * rules. A template's edit shows on the page before any build has checked
+ * it, so the page says what the build would refuse, and counts only what it
+ * would accept. Like `example`, it reports a broken template's error.
+ */
+export function checkedSkills(
+  skills: readonly SkillTemplates[],
+  units: readonly UnitBundle[],
+  libraries: readonly PatternLibrary[],
+): CheckedSkill[] {
+  return skills.map((entry) => {
+    const patterns = libraryEntries(libraries, entry) ?? "none";
+    const use = {
+      skill: entry.skill,
+      published: units.some(
+        (unit) =>
+          samePlace(unit, entry) && unit.unit === entry.unit && unit.published,
+      ),
+    };
+    const problemsOf = (template: ItemTemplate) => {
+      try {
+        return patternProblems(template, use, patterns);
+      } catch (error) {
+        return [String(error)];
+      }
+    };
+    return {
+      ...entry,
+      templates: entry.templates.map((template) => ({
+        template,
+        pattern:
+          template.pattern === undefined
+            ? undefined
+            : findEntry(libraries, entry, template.pattern),
+        problems: problemsOf(template),
+      })),
+    };
+  });
+}
+
+export type PurposeMix = {
+  /** How many of the skill's templates serve each purpose that has any. */
+  counts: { purpose: Purpose; count: number }[];
+  /**
+   * Whether the top level's templates that follow a pattern are all direct
+   * questions. One the build would refuse doesn't hide it.
+   */
+  directOnlyTop: boolean;
+};
+
+/**
+ * What a skill's questions are for, by the patterns its templates follow;
+ * undefined when none follows one, as in a subject without a library.
+ */
+export function purposeMix(
+  templates: readonly CheckedTemplate[],
+): PurposeMix | undefined {
+  const following = templates.flatMap(({ template, pattern, problems }) =>
+    pattern && problems.length === 0
+      ? [{ level: template.level, purpose: pattern.purpose }]
+      : [],
+  );
+  const counts = PURPOSES.map((purpose) => ({
+    purpose,
+    count: following.filter((t) => t.purpose === purpose).length,
+  })).filter(({ count }) => count > 0);
+  if (counts.length === 0) return undefined;
+  const top = topLevel(templates.map(({ template }) => template));
+  const atTop = following.filter(({ level }) => level === top);
+  return {
+    counts,
+    directOnlyTop:
+      atTop.length > 0 && atTop.every(({ purpose }) => purpose === "direct"),
+  };
+}
+
+/**
+ * The subject's templates that follow a pattern, each as "skill/template",
+ * since a template's ID is unique only in its skill.
+ */
+export function templatesFollowing(
+  skills: readonly CheckedSkill[],
+  place: SubjectPlace,
+  pattern: string,
+): string[] {
+  return skills
+    .filter((entry) => sameSubject(entry, place))
+    .flatMap(({ skill, templates }) =>
+      templates
+        .filter((t) => t.pattern?.id === pattern && t.problems.length === 0)
+        .map(({ template }) => `${skill}/${template.id}`),
+    );
 }
 
 /** The seeds the page shows from `first`, which the address may give. */

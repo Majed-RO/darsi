@@ -1,17 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import type { Line, UnitBundle } from "@/domain/content";
-import type { ItemTemplate } from "@/domain/item";
+import type { ExercisePattern, Purpose } from "@/domain/exercise-pattern";
+import type { ItemTemplate, Level } from "@/domain/item";
 import { MAX_SEED } from "@/domain/rng";
 
 import {
+  builtSkillTitle,
+  type CheckedSkill,
+  checkedSkills,
+  type CheckedTemplate,
   entryLine,
   EXAMPLES,
   example,
   exampleSeeds,
   firstSeed,
   nextFirstSeed,
+  purposeMix,
   skillTitle,
+  templatesFollowing,
 } from "./review";
 
 const base = {
@@ -142,11 +149,196 @@ describe("misconception entries", () => {
       unit("second", "math", ["multiply"]),
       unit("other", "science", ["measure"]),
     ];
-    const math = { curriculum: "palestine", subject: "math" };
 
     expect(skillTitle(units, math, "multiply")).toBe("title of multiply");
     // Not another subject's skill: its ID stands instead.
     expect(skillTitle(units, math, "measure")).toBe("measure");
+    expect(builtSkillTitle(units, math, "measure")).toBeUndefined();
+  });
+});
+
+const math = { curriculum: "palestine", subject: "math" };
+
+const pattern = (id: string, change: Partial<ExercisePattern> = {}) =>
+  ({
+    id,
+    skills: ["add"],
+    purpose: "direct",
+    levels: [1, 2],
+    answer: { book: [], darsi: ["number"] },
+    misconceptions: ["multiplied"],
+    reviewed: true,
+    retired: false,
+    ...change,
+  }) as ExercisePattern;
+
+describe("checkedSkills", () => {
+  const libraries = [
+    {
+      ...math,
+      entries: [
+        pattern("rule"),
+        pattern("why", { skills: ["order"], purpose: "reasoning" }),
+        pattern("draft", { reviewed: false }),
+      ],
+    },
+  ];
+  const place = { ...math, grade: 7, unit: "demo" };
+  /** The check of the skill "add" with these templates. */
+  const check = (
+    templates: ItemTemplate[],
+    { published = false, subject = "math" } = {},
+  ) => {
+    const unit = { ...place, subject, published } as unknown as UnitBundle;
+    const skills = [{ ...place, subject, skill: "add", templates }];
+    return checkedSkills(skills, [unit], libraries)[0]?.templates;
+  };
+
+  it("gives each template its pattern, and what the build would refuse", () => {
+    const fits = { ...numberTemplate, pattern: "rule" };
+    const another = { ...numberTemplate, pattern: "why" };
+    const gone = { ...numberTemplate, pattern: "gone" };
+
+    expect(check([fits, another, gone, numberTemplate])).toEqual([
+      { template: fits, pattern: libraries[0]?.entries[0], problems: [] },
+      {
+        template: another,
+        pattern: libraries[0]?.entries[1],
+        problems: [expect.stringMatching(/"why": its skill "add" isn't one/)],
+      },
+      {
+        template: gone,
+        pattern: undefined,
+        problems: [expect.stringMatching(/"gone" isn't in the subject's/)],
+      },
+      {
+        template: numberTemplate,
+        pattern: undefined,
+        problems: [expect.stringMatching(/^it names no pattern/)],
+      },
+    ]);
+  });
+
+  it("refuses an unreviewed pattern only in a published unit", () => {
+    const template = { ...numberTemplate, pattern: "draft" };
+    expect(check([template])?.[0]?.problems).toEqual([]);
+    expect(check([template], { published: true })?.[0]?.problems).toEqual([
+      expect.stringMatching(/^the unit is published/),
+    ]);
+  });
+
+  it("asks for no pattern in a subject without a library", () => {
+    expect(check([numberTemplate], { subject: "science" })).toEqual([
+      { template: numberTemplate, pattern: undefined, problems: [] },
+    ]);
+  });
+
+  it("reports a broken template's error instead of throwing", () => {
+    const broken = {
+      ...numberTemplate,
+      pattern: "rule",
+      misconceptions: undefined,
+    } as unknown as ItemTemplate;
+    expect(check([broken])?.[0]?.problems).toEqual([
+      expect.stringMatching(/TypeError/),
+    ]);
+  });
+});
+
+/** A checked template; one that's refused still has the pattern it names. */
+const checked = (
+  id: string,
+  level: Level,
+  purpose?: Purpose,
+  refused = false,
+): CheckedTemplate => ({
+  template: { ...numberTemplate, id, level },
+  pattern: purpose && pattern(purpose, { purpose }),
+  problems: refused ? ["it doesn't fit"] : [],
+});
+
+describe("purposeMix", () => {
+  const mixOf = (
+    ...templates: [level: Level, purpose?: Purpose, refused?: boolean][]
+  ) => purposeMix(templates.map((t, i) => checked(`template-${i + 1}`, ...t)));
+
+  it("counts the templates of each purpose, from direct on", () => {
+    expect(
+      mixOf([1, "application"], [1, "direct"], [2, "direct"], [2, "reasoning"]),
+    ).toEqual({
+      counts: [
+        { purpose: "direct", count: 2 },
+        { purpose: "application", count: 1 },
+        { purpose: "reasoning", count: 1 },
+      ],
+      directOnlyTop: false,
+    });
+  });
+
+  it("flags a top level with direct questions only, whatever the others are", () => {
+    expect(
+      mixOf([1, "application"], [2, "direct"], [2, "direct"])?.directOnlyTop,
+    ).toBe(true);
+    expect(mixOf([1, "direct"], [2, "application"])?.directOnlyTop).toBe(false);
+  });
+
+  it("doesn't count a template the build would refuse, or let it hide the flag", () => {
+    expect(mixOf([2, "direct"], [2, "reasoning", true])).toEqual({
+      counts: [{ purpose: "direct", count: 1 }],
+      directOnlyTop: true,
+    });
+  });
+
+  it("doesn't flag a top level where no template follows a pattern", () => {
+    expect(mixOf([1, "direct"], [2, "reasoning", true])).toEqual({
+      counts: [{ purpose: "direct", count: 1 }],
+      directOnlyTop: false,
+    });
+  });
+
+  it("gives nothing when no template follows a pattern", () => {
+    expect(mixOf([1], [2])).toBeUndefined();
+    expect(mixOf([1, "direct", true])).toBeUndefined();
+    expect(mixOf()).toBeUndefined();
+  });
+});
+
+describe("templatesFollowing", () => {
+  it("lists the subject's templates that follow the pattern, with their skills", () => {
+    const entry = (
+      subject: string,
+      skill: string,
+      ...templates: CheckedTemplate[]
+    ): CheckedSkill => ({
+      ...math,
+      subject,
+      grade: 7,
+      unit: "demo",
+      skill,
+      templates,
+    });
+    const skills = [
+      entry(
+        "math",
+        "add",
+        checked("first", 1, "direct"),
+        checked("second", 1, "application"),
+        checked("refused", 2, "direct", true),
+      ),
+      entry(
+        "math",
+        "order",
+        checked("no-pattern", 1),
+        checked("last", 1, "direct"),
+      ),
+      entry("science", "measure", checked("first", 1, "direct")),
+    ];
+
+    expect(templatesFollowing(skills, math, "direct")).toEqual([
+      "add/first",
+      "order/last",
+    ]);
+    expect(templatesFollowing(skills, math, "unused")).toEqual([]);
   });
 });
 
