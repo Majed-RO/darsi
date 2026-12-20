@@ -50,9 +50,10 @@ import {
 } from "../../domain/content.ts";
 import {
   type ExercisePattern,
-  misfits,
   type PatternLibrary,
+  patternProblems,
   patternsFileSchema,
+  type SubjectPatterns,
 } from "../../domain/exercise-pattern.ts";
 import {
   type ItemTemplate,
@@ -115,12 +116,10 @@ type SubjectContext = {
    */
   library: readonly MisconceptionEntry[] | undefined;
   /**
-   * Its exercise pattern library: "none" without `patterns.ts`, where
-   * templates name no pattern, and undefined when the file has a problem, as
-   * above. An empty one is still a library, so every template must name a
-   * pattern.
+   * Its exercise pattern library: "none" without `patterns.ts`, undefined
+   * when the file has a problem, as above.
    */
-  patterns: readonly ExercisePattern[] | "none" | undefined;
+  patterns: SubjectPatterns | undefined;
   /** Its units' skills, for the check that each skill ID is used once. */
   units: { name: string; file: string; skills: readonly SkillNode[] }[];
 };
@@ -600,7 +599,8 @@ export async function buildContent(
       }
       // Patterns that didn't load are reported; their uses can't be checked.
       if (patterns) {
-        checkPattern(template, skill, unit, patterns).forEach(named);
+        const use = { skill, published: unit.published };
+        patternProblems(template, use, patterns).forEach(named);
       }
       for (const { id } of template.misconceptions) {
         // A library that didn't load is reported; its uses can't be checked.
@@ -791,42 +791,6 @@ export function templateIndex(
     ...entries,
     "];\n",
   ].join("");
-}
-
-/** What's wrong with the exercise pattern a template names, or doesn't. */
-function checkPattern(
-  template: ItemTemplate,
-  skill: string,
-  unit: UnitData,
-  patterns: readonly ExercisePattern[] | "none",
-): string[] {
-  const id = template.pattern;
-  if (id === undefined) {
-    return patterns === "none"
-      ? []
-      : [
-          `it names no pattern: the subject has a ${PATTERNS_FILE}, so every template follows one of its patterns (pattern: "…")`,
-        ];
-  }
-  const pattern =
-    patterns === "none" ? undefined : patterns.find((p) => p.id === id);
-  if (!pattern) {
-    return [`the pattern "${id}" isn't in the subject's ${PATTERNS_FILE}`];
-  }
-  const problems = misfits(template, skill, pattern).map(
-    (problem) => `it doesn't fit the pattern "${id}": ${problem}`,
-  );
-  if (pattern.retired) {
-    problems.push(
-      `the pattern "${id}" is retired in ${PATTERNS_FILE}, so no template may follow it`,
-    );
-  }
-  if (unit.published && !pattern.reviewed) {
-    problems.push(
-      `the unit is published, so the pattern "${id}" must be reviewed in ${PATTERNS_FILE} (reviewed: true)`,
-    );
-  }
-  return problems;
 }
 
 function hasCode(error: unknown, code: string): boolean {

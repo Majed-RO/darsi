@@ -82,17 +82,25 @@ export function librariesSchema<T extends z.ZodType>(entry: T) {
 
 type SubjectPlace = { curriculum: string; subject: string };
 
+type Library<Entry> = SubjectPlace & { entries: readonly Entry[] };
+
+/** The entries of a subject's library, or undefined when it has none. */
+export function libraryEntries<Entry>(
+  libraries: readonly Library<Entry>[],
+  place: SubjectPlace,
+): readonly Entry[] | undefined {
+  return libraries.find(
+    (library) =>
+      library.curriculum === place.curriculum &&
+      library.subject === place.subject,
+  )?.entries;
+}
+
 /** The entry an ID names in a subject's library, if there is one. */
 export function findEntry<Entry extends { id: string }>(
-  libraries: readonly (SubjectPlace & { entries: readonly Entry[] })[],
+  libraries: readonly Library<Entry>[],
   place: SubjectPlace,
   id: string,
 ): Entry | undefined {
-  return libraries
-    .find(
-      (library) =>
-        library.curriculum === place.curriculum &&
-        library.subject === place.subject,
-    )
-    ?.entries.find((entry) => entry.id === id);
+  return libraryEntries(libraries, place)?.find((entry) => entry.id === id);
 }

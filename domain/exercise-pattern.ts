@@ -158,6 +158,51 @@ export const patternLibrariesSchema = librariesSchema(exercisePatternSchema);
 
 export type PatternLibrary = z.output<typeof patternLibrariesSchema>[number];
 
+/**
+ * A subject's patterns, or "none" when it has no `patterns.ts`. An empty
+ * library is still one, so its subject's templates must name a pattern.
+ */
+export type SubjectPatterns = readonly ExercisePattern[] | "none";
+
+/**
+ * Why a skill's template may not follow the pattern it names, or why it must
+ * name one; nothing when all is well. The content build refuses a template
+ * for any of these, and the template review page shows them.
+ */
+export function patternProblems(
+  template: Pick<ItemTemplate, "pattern"> & Parameters<typeof misfits>[0],
+  { skill, published }: { skill: string; published: boolean },
+  patterns: SubjectPatterns,
+): string[] {
+  const id = template.pattern;
+  if (id === undefined) {
+    return patterns === "none"
+      ? []
+      : [
+          'it names no pattern: the subject has a patterns.ts, so every template follows one of its patterns (pattern: "…")',
+        ];
+  }
+  const pattern =
+    patterns === "none" ? undefined : patterns.find((p) => p.id === id);
+  if (!pattern) {
+    return [`the pattern "${id}" isn't in the subject's patterns.ts`];
+  }
+  const problems = misfits(template, skill, pattern).map(
+    (problem) => `it doesn't fit the pattern "${id}": ${problem}`,
+  );
+  if (pattern.retired) {
+    problems.push(
+      `the pattern "${id}" is retired in patterns.ts, so no template may follow it`,
+    );
+  }
+  if (published && !pattern.reviewed) {
+    problems.push(
+      `the unit is published, so the pattern "${id}" must be reviewed in patterns.ts (reviewed: true)`,
+    );
+  }
+  return problems;
+}
+
 /** What in a skill's template doesn't fit the pattern it names. */
 export function misfits(
   template: Pick<ItemTemplate, "kind" | "level"> & {

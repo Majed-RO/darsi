@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   misfits,
+  patternProblems,
   type PatternsFile,
   patternsFileSchema,
 } from "./exercise-pattern";
@@ -154,6 +155,53 @@ describe("patternsFileSchema", () => {
     ).toEqual([
       expect.stringMatching(/^0\.places: .*Darsi's own has none$/),
       expect.stringMatching(/^0\.answer\.book: .*Darsi's own has none$/),
+    ]);
+  });
+});
+
+describe("patternProblems", () => {
+  const [pattern] = patternsFileSchema.parse([fromBook]);
+  const template = {
+    pattern: "missing-factor",
+    kind: "number",
+    level: 2,
+    misconceptions: [],
+  } as const;
+  const draft = { skill: "multiply", published: false };
+  const published = { skill: "multiply", published: true };
+
+  it("finds nothing wrong with a template that fits its pattern", () => {
+    expect(patternProblems(template, draft, [pattern!])).toEqual([]);
+    expect(patternProblems(template, published, [pattern!])).toEqual([]);
+  });
+
+  it("asks for a pattern once the subject has a library, even an empty one", () => {
+    const unnamed = { ...template, pattern: undefined };
+    expect(patternProblems(unnamed, draft, "none")).toEqual([]);
+    expect(patternProblems(unnamed, draft, [])).toEqual([
+      expect.stringMatching(/^it names no pattern/),
+    ]);
+  });
+
+  it("refuses a pattern the subject doesn't have", () => {
+    const missing = [
+      "the pattern \"missing-factor\" isn't in the subject's patterns.ts",
+    ];
+    expect(patternProblems(template, draft, [])).toEqual(missing);
+    expect(patternProblems(template, draft, "none")).toEqual(missing);
+  });
+
+  it("gives every reason at once, and asks for a review only once published", () => {
+    const retired = { ...pattern!, retired: true, reviewed: false };
+    const misfit = { ...template, level: 1 } as const;
+    const reasons = [
+      "it doesn't fit the pattern \"missing-factor\": its level 1 isn't one of the pattern's (2, 3)",
+      expect.stringMatching(/is retired in patterns\.ts/),
+    ];
+    expect(patternProblems(misfit, draft, [retired])).toEqual(reasons);
+    expect(patternProblems(misfit, published, [retired])).toEqual([
+      ...reasons,
+      expect.stringMatching(/^the unit is published/),
     ]);
   });
 });

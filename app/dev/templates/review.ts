@@ -4,8 +4,14 @@
 // exercise pattern libraries; and how a skill's templates use the patterns.
 
 import type { Answer, CompareSign } from "@/domain/answer";
-import type { Line, UnitBundle } from "@/domain/content";
-import { type Purpose, PURPOSES } from "@/domain/exercise-pattern";
+import { type Line, samePlace, type UnitBundle } from "@/domain/content";
+import {
+  type ExercisePattern,
+  type PatternLibrary,
+  patternProblems,
+  type Purpose,
+  PURPOSES,
+} from "@/domain/exercise-pattern";
 import {
   generateItem,
   type ItemTemplate,
@@ -17,6 +23,7 @@ import {
   topLevel,
 } from "@/domain/item";
 import { fillText } from "@/domain/item-text";
+import { findEntry, libraryEntries } from "@/domain/library";
 import { isSeed, MAX_SEED } from "@/domain/rng";
 
 /** How many examples of each template the page shows at once. */
@@ -135,10 +142,68 @@ export function skillTitle(
   return builtSkillTitle(units, place, skill) ?? skill;
 }
 
+/** A template, with the exercise pattern it names. */
+export type CheckedTemplate = {
+  template: ItemTemplate;
+  /** The pattern it names, if the library has it, even when it doesn't fit. */
+  pattern: ExercisePattern | undefined;
+  /** Why the build would refuse its pattern; it follows one only if none. */
+  problems: string[];
+};
+
+/** A skill's templates, each with its pattern. */
+export type CheckedSkill = Omit<SkillTemplates, "templates"> & {
+  templates: CheckedTemplate[];
+};
+
+/**
+ * Every skill's templates, checked against their patterns by the build's own
+ * rules. A template's edit shows on the page before any build has checked
+ * it, so the page says what the build would refuse, and counts only what it
+ * would accept. Like `example`, it reports a broken template's error.
+ */
+export function checkedSkills(
+  skills: readonly SkillTemplates[],
+  units: readonly UnitBundle[],
+  libraries: readonly PatternLibrary[],
+): CheckedSkill[] {
+  return skills.map((entry) => {
+    const patterns = libraryEntries(libraries, entry) ?? "none";
+    const use = {
+      skill: entry.skill,
+      published: units.some(
+        (unit) =>
+          samePlace(unit, entry) && unit.unit === entry.unit && unit.published,
+      ),
+    };
+    const problemsOf = (template: ItemTemplate) => {
+      try {
+        return patternProblems(template, use, patterns);
+      } catch (error) {
+        return [String(error)];
+      }
+    };
+    return {
+      ...entry,
+      templates: entry.templates.map((template) => ({
+        template,
+        pattern:
+          template.pattern === undefined
+            ? undefined
+            : findEntry(libraries, entry, template.pattern),
+        problems: problemsOf(template),
+      })),
+    };
+  });
+}
+
 export type PurposeMix = {
   /** How many of the skill's templates serve each purpose that has any. */
   counts: { purpose: Purpose; count: number }[];
-  /** Whether every template of the skill's top level is a direct question. */
+  /**
+   * Whether the top level's templates that follow a pattern are all direct
+   * questions. One the build would refuse doesn't hide it.
+   */
   directOnlyTop: boolean;
 };
 
@@ -147,24 +212,24 @@ export type PurposeMix = {
  * undefined when none follows one, as in a subject without a library.
  */
 export function purposeMix(
-  templates: readonly Pick<ItemTemplate, "level" | "pattern">[],
-  purposeOf: (pattern: string) => Purpose | undefined,
+  templates: readonly CheckedTemplate[],
 ): PurposeMix | undefined {
-  const purposes = templates.map(({ level, pattern }) => ({
-    level,
-    purpose: pattern === undefined ? undefined : purposeOf(pattern),
-  }));
+  const following = templates.flatMap(({ template, pattern, problems }) =>
+    pattern && problems.length === 0
+      ? [{ level: template.level, purpose: pattern.purpose }]
+      : [],
+  );
   const counts = PURPOSES.map((purpose) => ({
     purpose,
-    count: purposes.filter((t) => t.purpose === purpose).length,
+    count: following.filter((t) => t.purpose === purpose).length,
   })).filter(({ count }) => count > 0);
   if (counts.length === 0) return undefined;
-  const top = topLevel(templates);
+  const top = topLevel(templates.map(({ template }) => template));
+  const atTop = following.filter(({ level }) => level === top);
   return {
     counts,
-    directOnlyTop: purposes
-      .filter(({ level }) => level === top)
-      .every(({ purpose }) => purpose === "direct"),
+    directOnlyTop:
+      atTop.length > 0 && atTop.every(({ purpose }) => purpose === "direct"),
   };
 }
 
@@ -173,7 +238,7 @@ export function purposeMix(
  * since a template's ID is unique only in its skill.
  */
 export function templatesFollowing(
-  skills: readonly SkillTemplates[],
+  skills: readonly CheckedSkill[],
   place: SubjectPlace,
   pattern: string,
 ): string[] {
@@ -181,8 +246,8 @@ export function templatesFollowing(
     .filter((entry) => sameSubject(entry, place))
     .flatMap(({ skill, templates }) =>
       templates
-        .filter((template) => template.pattern === pattern)
-        .map((template) => `${skill}/${template.id}`),
+        .filter((t) => t.pattern?.id === pattern && t.problems.length === 0)
+        .map(({ template }) => `${skill}/${template.id}`),
     );
 }
 

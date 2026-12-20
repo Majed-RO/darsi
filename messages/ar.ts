@@ -442,7 +442,8 @@ export const ar = {
       patterns: {
         library: "مكتبة أنماط الأسئلة",
         pattern: "النمط:",
-        notFound: "ليس في المكتبة",
+        // Before the build's own reasons, in English like its messages.
+        refused: "سيُرفض عند بناء المحتوى، ولا يُحسب هنا:",
         purposes: "أغراض الأسئلة:",
         purpose: {
           direct: "مباشر",

@@ -14,11 +14,8 @@ import {
   type UnitBundle,
   unitBundleSchema,
 } from "@/domain/content";
-import {
-  type ExercisePattern,
-  patternLibrariesSchema,
-} from "@/domain/exercise-pattern";
-import type { ItemTemplate, ItemText } from "@/domain/item";
+import { patternLibrariesSchema } from "@/domain/exercise-pattern";
+import type { ItemText } from "@/domain/item";
 import { findEntry } from "@/domain/library";
 import {
   type MisconceptionLibrary,
@@ -39,6 +36,9 @@ import {
 } from "./pattern-review";
 import {
   builtSkillTitle,
+  type CheckedSkill,
+  checkedSkills,
+  type CheckedTemplate,
   entryLine,
   type Example,
   example,
@@ -92,6 +92,7 @@ export default function TemplatesPage({
 async function Review({ searchParams }: { searchParams: SearchParams }) {
   const first = firstSeed((await searchParams).from);
   const seeds = exampleSeeds(first);
+  const skills = checkedSkills(skillTemplates, units, patternLibraries);
   return (
     <>
       <p className="flex flex-wrap items-center gap-3">
@@ -106,7 +107,12 @@ async function Review({ searchParams }: { searchParams: SearchParams }) {
         </Link>
       </p>
       {units.map((unit) => (
-        <UnitReview key={unitKey(unit)} unit={unit} seeds={seeds} />
+        <UnitReview
+          key={unitKey(unit)}
+          unit={unit}
+          skills={skills}
+          seeds={seeds}
+        />
       ))}
       {libraries.map((library) => (
         <LibraryReview key={libraryName(library)} library={library} />
@@ -122,7 +128,7 @@ async function Review({ searchParams }: { searchParams: SearchParams }) {
             return entry ? <LessonLine line={entryLine(entry.title)} /> : id;
           }}
           templatesOf={(pattern) =>
-            templatesFollowing(skillTemplates, library, pattern)
+            templatesFollowing(skills, library, pattern)
           }
         />
       ))}
@@ -136,9 +142,16 @@ const libraryName = (library: SubjectPlace) =>
 const unitKey = (unit: UnitBundle) =>
   `${unit.curriculum}/${unit.subject}/${unit.grade}/${unit.unit}`;
 
-function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
+function UnitReview({
+  unit,
+  skills,
+  seeds,
+}: {
+  unit: UnitBundle;
+  skills: readonly CheckedSkill[];
+  seeds: number[];
+}) {
   const titleOf = (skill: string) => skillTitle(units, unit, skill);
-  const patternOf = (id: string) => findEntry(patternLibraries, unit, id);
   return (
     <section className="flex flex-col gap-4">
       <h2 className="flex items-center gap-2 text-xl font-bold">
@@ -147,7 +160,7 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
       </h2>
       {unit.skills.map((skill) => {
         const templates =
-          skillTemplates.find(
+          skills.find(
             (entry) =>
               samePlace(entry, unit) &&
               entry.unit === unit.unit &&
@@ -162,7 +175,7 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
             }
           );
         };
-        const mix = purposeMix(templates, (id) => patternOf(id)?.purpose);
+        const mix = purposeMix(templates);
         return (
           <section
             key={skill.id}
@@ -203,13 +216,12 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
                 </div>
               </details>
             )}
-            {templates.map((template) => (
+            {templates.map((checked) => (
               <TemplateReview
-                key={template.id}
-                template={template}
+                key={checked.template.id}
+                checked={checked}
                 seeds={seeds}
                 entryOf={entryOf}
-                patternOf={patternOf}
               />
             ))}
           </section>
@@ -220,16 +232,15 @@ function UnitReview({ unit, seeds }: { unit: UnitBundle; seeds: number[] }) {
 }
 
 function TemplateReview({
-  template,
+  checked,
   seeds,
   entryOf,
-  patternOf,
 }: {
-  template: ItemTemplate;
+  checked: CheckedTemplate;
   seeds: number[];
   entryOf: (id: string) => ShownEntry | undefined;
-  patternOf: (id: string) => ExercisePattern | undefined;
 }) {
+  const { template } = checked;
   return (
     <article className="flex flex-col gap-3 rounded-lg bg-muted/40 p-3">
       <h4 className="flex flex-wrap items-center gap-2 font-bold">
@@ -241,12 +252,7 @@ function TemplateReview({
         </Tag>
         <Tag>{template.reviewed ? text.reviewed : text.notReviewed}</Tag>
       </h4>
-      {template.pattern !== undefined && (
-        <TemplatePattern
-          id={template.pattern}
-          pattern={patternOf(template.pattern)}
-        />
-      )}
+      <TemplatePattern checked={checked} />
       {seeds.map((seed) => (
         <ExampleReview
           key={seed}

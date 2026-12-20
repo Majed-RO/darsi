@@ -11,7 +11,7 @@ import { LessonLine } from "@/ui/lesson-content";
 import { NumberText } from "@/ui/number-text";
 
 import { Id, Tag } from "./parts";
-import { entryLine, type PurposeMix } from "./review";
+import { type CheckedTemplate, entryLine, type PurposeMix } from "./review";
 
 // What the template review page shows of the exercise pattern libraries
 // (ADR 007): the pattern each template follows, what each skill's questions
@@ -19,32 +19,48 @@ import { entryLine, type PurposeMix } from "./review";
 
 const text = ar.dev.templates.patterns;
 
-/** The pattern a template names, or that the library doesn't have it. */
+/**
+ * The pattern a template names, and why the build would refuse it. Nothing
+ * for a template of a subject without a library.
+ */
 export function TemplatePattern({
-  id,
-  pattern,
+  checked: { template, pattern, problems },
 }: {
-  id: string;
-  pattern: ExercisePattern | undefined;
+  checked: CheckedTemplate;
 }) {
   return (
-    <p className="leading-loose">
-      <strong className="me-1">{text.pattern}</strong>
-      <Id>{id}</Id>{" "}
-      {pattern ? (
-        <>
-          <Tag>{text.purpose[pattern.purpose]}</Tag>
-          <br />
-          <LessonLine line={entryLine(pattern.archetype)} />
-        </>
-      ) : (
-        <span className="text-destructive">{text.notFound}</span>
+    <div className="leading-loose empty:hidden">
+      {template.pattern !== undefined && (
+        <p>
+          <strong className="me-1">{text.pattern}</strong>
+          <Id>{template.pattern}</Id>{" "}
+          {pattern && (
+            <>
+              <Tag>{text.purpose[pattern.purpose]}</Tag>
+              <br />
+              <LessonLine line={entryLine(pattern.archetype)} />
+            </>
+          )}
+        </p>
       )}
-    </p>
+      {problems.length > 0 && (
+        <div className="text-destructive">
+          <strong>{text.refused}</strong>
+          <ul
+            dir="ltr"
+            className="list-disc ps-6 text-start text-sm leading-normal"
+          >
+            {problems.map((problem) => (
+              <li key={problem}>{problem}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }
 
-/** How many of a skill's templates serve each purpose. */
+/** How many of the templates that follow a pattern serve each purpose. */
 export function SkillPurposes({ mix }: { mix: PurposeMix }) {
   return (
     <div className="leading-loose">
