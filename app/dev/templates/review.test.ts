@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import type { Line, UnitBundle } from "@/domain/content";
-import type { ItemTemplate } from "@/domain/item";
+import type { Purpose } from "@/domain/exercise-pattern";
+import type { ItemTemplate, Level, SkillTemplates } from "@/domain/item";
 import { MAX_SEED } from "@/domain/rng";
 
 import {
+  builtSkillTitle,
   entryLine,
   EXAMPLES,
   example,
   exampleSeeds,
   firstSeed,
   nextFirstSeed,
+  purposeMix,
   skillTitle,
+  templatesFollowing,
 } from "./review";
 
 const base = {
@@ -147,6 +151,84 @@ describe("misconception entries", () => {
     expect(skillTitle(units, math, "multiply")).toBe("title of multiply");
     // Not another subject's skill: its ID stands instead.
     expect(skillTitle(units, math, "measure")).toBe("measure");
+    expect(builtSkillTitle(units, math, "measure")).toBeUndefined();
+  });
+});
+
+describe("purposeMix", () => {
+  const purposes: Record<string, Purpose> = {
+    rule: "direct",
+    story: "application",
+    why: "reasoning",
+  };
+  const mixOf = (...templates: [level: Level, pattern?: string][]) =>
+    purposeMix(
+      templates.map(([level, pattern]) => ({ level, pattern })),
+      (id) => purposes[id],
+    );
+
+  it("counts the templates of each purpose, from direct on", () => {
+    expect(mixOf([1, "story"], [1, "rule"], [2, "rule"], [2, "why"])).toEqual({
+      counts: [
+        { purpose: "direct", count: 2 },
+        { purpose: "application", count: 1 },
+        { purpose: "reasoning", count: 1 },
+      ],
+      directOnlyTop: false,
+    });
+  });
+
+  it("flags a top level with direct questions only, whatever the others are", () => {
+    expect(mixOf([1, "story"], [2, "rule"], [2, "rule"])?.directOnlyTop).toBe(
+      true,
+    );
+    expect(mixOf([1, "rule"], [2, "story"])?.directOnlyTop).toBe(false);
+  });
+
+  it("doesn't count a template whose pattern isn't known", () => {
+    expect(mixOf([1, "rule"], [2, "gone"])).toEqual({
+      counts: [{ purpose: "direct", count: 1 }],
+      directOnlyTop: false,
+    });
+  });
+
+  it("gives nothing when no template follows a pattern", () => {
+    expect(mixOf([1], [2])).toBeUndefined();
+    expect(mixOf()).toBeUndefined();
+  });
+});
+
+describe("templatesFollowing", () => {
+  it("lists the subject's templates that name the pattern, with their skills", () => {
+    const entry = (
+      subject: string,
+      skill: string,
+      ...patterns: (string | undefined)[]
+    ) =>
+      ({
+        curriculum: "palestine",
+        subject,
+        grade: 7,
+        unit: "demo",
+        skill,
+        templates: patterns.map((pattern, i) => ({
+          id: `template-${i + 1}`,
+          pattern,
+        })),
+      }) as unknown as SkillTemplates;
+    const skills = [
+      entry("math", "add", "rule", "story", "rule"),
+      entry("math", "order", undefined, "rule"),
+      entry("science", "measure", "rule"),
+    ];
+    const math = { curriculum: "palestine", subject: "math" };
+
+    expect(templatesFollowing(skills, math, "rule")).toEqual([
+      "add/template-1",
+      "add/template-3",
+      "order/template-2",
+    ]);
+    expect(templatesFollowing(skills, math, "unused")).toEqual([]);
   });
 });
 

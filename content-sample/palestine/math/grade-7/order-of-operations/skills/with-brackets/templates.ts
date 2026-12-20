@@ -4,6 +4,7 @@ export const bracketsFirst = {
   id: "brackets-first",
   version: 1,
   level: 1,
+  pattern: "several-operations",
   reviewed: true,
   kind: "number",
   ranges: { a: [2, 9], b: [2, 9], c: [2, 5] },

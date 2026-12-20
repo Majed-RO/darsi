@@ -1,7 +1,7 @@
 # ADR 007: Content as files, checked and compiled at build time
 
 - **Status:** Accepted
-- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates and their review page added on 2026-12-11; the misconception library and skill IDs unique within a subject added on 2026-12-14; the second explanation, ambiguous answers in attempts and number lines in templates' texts added on 2026-12-15
+- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates and their review page added on 2026-12-11; the misconception library and skill IDs unique within a subject added on 2026-12-14; the second explanation, ambiguous answers in attempts and number lines in templates' texts added on 2026-12-15; the exercise pattern library added on 2026-12-20
 
 ## Context
 
@@ -26,6 +26,7 @@ LICENSE.md
   <subject>/                     for example math
     subject.ts                   the subject's title
     misconceptions.ts            the subject's misconception library
+    patterns.ts                  the subject's exercise pattern library
     grade-<n>/                   1 to 12
       grade.ts                   the grade's units, in teaching order
       <unit>/                    for example order-of-operations
@@ -86,6 +87,7 @@ export default templates;
 - **Answer kinds:** `number` (a whole number typed on Darsi's keypad, read in any digit script and with any minus sign by `domain/answer.ts`), `compare` (`<`, `=` or `>`), `true-false`, and `choice` (2 to 4 options, shown in a seeded order; the answer is the option's position in the template's list, whatever order it was shown in).
 - **Levels:** each template is level 1 (easy), 2 or 3 (hard). A skill's templates start at level 1 and skip none; the highest is the skill's top level. Practice moves between levels by the student's answers.
 - **Misconceptions** are wrong answers the template can calculate, each with a message and the ID of an entry of the subject's misconception library, which says what the belief is and what to review (see below).
+- **Pattern:** a template's `pattern` names the entry of the subject's exercise pattern library that its question follows (see below). It's left out while the subject has no library.
 - **Bounds:** a template has at most 20 numbers in its ranges, each name at most 60 characters, and at most 20 misconceptions, far above what a skill needs: every answer records its item's numbers and, when ambiguous, the misconceptions it matched, and the sync sends answers back to phones in pages that must fit in one response ([ADR 015](015-immutable-attempts-and-the-sync.md)).
 - **Texts are data:** the question, options, two hints, messages and the worked solution's steps are strings written like a lesson's lines (math in backticks, `**bold**`, no digit outside math), with `{name}` placeholders inside math for the item's numbers, the `derived` ones, and, in a number question's solution only, `{answer}`. The phone fills them in and needs no parser beyond `parseMath`. A negative value fills in attached to its digits, so `{a} - {b}` with `b = -3` reads `5 - -3`.
 - **Number lines:** the question, a misconception message, a hint or a step of the worked solution may be `{ text, numberLine }` instead of a string, and the line is drawn under its text; options stay plain texts. The drawing (`domain/number-line.ts`) gives the line's `from`, `to` and `step` (1 if not given), its `points` and its `arcs`, each number being the name of one of the item's numbers (with `answer` only in the worked solution) or a whole number written out:
@@ -127,17 +129,51 @@ export default [
 - **Entries are never deleted, and their IDs never reused,** because attempts name them. An entry no longer used is marked `retired: true`, and no template may use it.
 - **The file is optional** while no template of the subject names a misconception, so a new subject, or one whose grades have no units yet, builds.
 
+### The exercise pattern library
+
+An **exercise pattern** is a kind of question students are asked, such as "two numbers and the result are related: find the missing one". Students meet the same kinds of question in class and in their books, so practice that covers them feels familiar, and a skill practised only through direct questions isn't well tested. Each subject describes its patterns once, in its **exercise pattern library**, `<curriculum>/<subject>/patterns.ts` (`domain/exercise-pattern.ts`), and templates name them:
+
+```ts
+const book = { title: "…", grade: 3, edition: "…" };
+
+export default [
+  {
+    id: "missing-factor",
+    skills: ["multiply"],
+    archetype: "يُعطى ناتج الضرب وأحد العددين، ويُطلب العدد الآخر.",
+    purpose: "reasoning",
+    levels: [2, 3],
+    answer: { book: ["number"], darsi: ["number"] },
+    misconceptions: ["added-instead"],
+    variation: { varies: "…", stays: "…", avoid: "…" },
+    source: "book",
+    places: [{ book, lesson: "5-2", pages: [64, 65] }],
+    reviewed: true,
+  },
+] satisfies PatternsFile;
+```
+
+- **A pattern is a structure, never a question.** Its `archetype` says what's given and what's asked, and its `variation` what changes from one question to the next, what stays, and what to avoid, such as a book's own story. A template follows the pattern with numbers, situations and words of its own: a book's question with other numbers is still the book's. The texts are written like a misconception entry's, in the curriculum's language.
+- **Purpose:** `direct` (apply a rule or a definition), `application` (use it in a situation), `reasoning` (think about the rule itself) or `problem-solving` (several steps, or a decision).
+- **Answer:** the formats the books ask it in, and the answer kinds Darsi asks it in. The books have formats Darsi doesn't (an ordered list, a written explanation), so a pattern may be asked in another kind that keeps what it assesses, and one with no kind yet stays in the library without templates, so the gap is visible.
+- **Source:** `book`, with every place it's used (the book with its grade and edition, the lesson, the printed pages), or `own`, for a pattern Darsi made. The grade is the book's, since a unit's prerequisite skills may follow an earlier grade's book.
+- **A template must fit its pattern:** its skill, its level and its answer kind are among the pattern's, and so are its misconceptions, so a mistake found while writing a template is added to the pattern too.
+- **A pattern may name a skill that isn't written yet,** so a whole book can be described before its units are. A misspelled skill is caught when a template follows the pattern.
+- **Retired, not deleted:** a pattern no longer used is marked `retired: true`, and no template may follow it. Answers don't record patterns, so a template may move to another pattern without a new version.
+- **The file is optional,** so a subject can be started without it. Once a subject has one, even empty, every template of the subject names a pattern.
+
 ### The build
 
-- **`pnpm content:build`** (`scripts/content/`) reads the content root, checks everything, compiles each lesson to a JSON tree and writes a git-ignored `.content/` folder: `catalog.json` (every subject, grade and unit, with titles), one bundle per unit (`units/<curriculum>/<subject>/grade-<n>/<unit>.json`), every bundle together in `units.json`, which the practice page reads ([ADR 018](018-the-practice-app.md)), and each subject's misconception library in `misconceptions.json`. It prints every problem it finds, not only the first, each with its file, and its line when the problem is on one (a skill map's problems, such as a cycle, name `unit.ts` only). Each run writes to a temporary folder of its own and renames it, so a failed build never leaves half a folder, and two builds running at once don't remove each other's files. A folder it can't read, or one that disappears during the build, stops the build rather than being left out; only `skills/` and `assets/` may be missing.
+- **`pnpm content:build`** (`scripts/content/`) reads the content root, checks everything, compiles each lesson to a JSON tree and writes a git-ignored `.content/` folder: `catalog.json` (every subject, grade and unit, with titles), one bundle per unit (`units/<curriculum>/<subject>/grade-<n>/<unit>.json`), every bundle together in `units.json`, which the practice page reads ([ADR 018](018-the-practice-app.md)), and each subject's misconception library in `misconceptions.json` and exercise pattern library in `patterns.json`. It prints every problem it finds, not only the first, each with its file, and its line when the problem is on one (a skill map's problems, such as a cycle, name `unit.ts` only). Each run writes to a temporary folder of its own and renames it, so a failed build never leaves half a folder, and two builds running at once don't remove each other's files. A folder it can't read, or one that disappears during the build, stops the build rather than being left out; only `skills/` and `assets/` may be missing.
 - **The app imports the output through the fixed alias `@content/*`** (in `tsconfig.json` and the Vitest config), whichever content root it came from, and parses it again with the same Zod schemas.
 - **`dev`, `build`, `typecheck` and the test commands run the content build first.** The unit and integration tests build the sample whatever `CONTENT_DIR` says, because they check the sample's subjects, and into their own folder (`pnpm content:build --test` writes `.content-test/`, where Vitest's `@content` alias points), so running them never replaces what `pnpm dev` is showing. During `pnpm dev`, run `pnpm content:build` again after editing content.
 - **Each unit has a content version:** the first 16 hex digits of a SHA-256 over the unit's files and their paths. The phone compares it to know when its copy is out of date. It changes when a file changes, is added, removed or renamed, and doesn't depend on the order files are read in.
-- **Review:** a lesson, a second explanation, a template or a misconception entry says `reviewed: true` once a person has reviewed it. A unit with `published: true` must have only reviewed lessons, second explanations and templates, and its templates may name only reviewed entries, or the build fails.
+- **Review:** a lesson, a second explanation, a template, a misconception entry or an exercise pattern says `reviewed: true` once a person has reviewed it. A unit with `published: true` must have only reviewed lessons, second explanations and templates, and its templates may name only reviewed misconceptions and patterns, or the build fails.
 - **Skill IDs:** the build refuses a skill ID that another unit of the same subject already uses, in any grade, naming both units.
 - **Misconceptions:** the build loads each subject's `misconceptions.ts`, checks it against its schema and refuses an entry defined twice. A template's misconception must name an entry of its subject's library that isn't retired, and each of the entry's review skills must be a prerequisite of the template's skill, unless it's that skill.
+- **Exercise patterns:** the build loads each subject's `patterns.ts`, checks it against its schema and refuses a pattern defined twice, or one whose misconceptions aren't in the subject's library or are retired (a retired pattern may keep a retired one). In a subject with a library, it refuses a template that names no pattern, or one that's missing or retired, and a template that doesn't fit its pattern, saying each reason.
 - **Templates:** the build loads each skill's `templates.ts` and checks it against its schema, requires at least one template and a `templates.test.ts` beside it, refuses an ID used twice and levels with a gap, and makes 20 items from each template, so a broken one can't reach a deployment even if its tests weren't run. Templates aren't written to `.content/` as JSON, because they're code: the build writes `.content/templates.ts` instead, a module that imports every built skill's `templates.ts` (drafts only when they're built), which the app imports as `@content/templates`. ESLint skips the generated module.
-- **The template review page,** `/dev/templates`, shows every built skill's lesson, its second explanation if it has one, and its templates, with up to three items of each (fewer only at the last seeds) and all their texts (question, options, answer, each misconception's entry title, answer, message and the skills it suggests reviewing, hints, solution), with their number lines, drawn as a student sees them, then each subject's misconception library with every entry's texts, review skills, source and state; `?from=` picks the seeds, and "أمثلة أخرى" shows the next ones, going back to 0 after the last. Each item first passes the build's checks, and one that fails, or a template that throws, shows the problem instead of breaking the page. It's how a person reviews texts before setting `reviewed: true`, and it imports the content's own `templates.ts` files, so a template's edit shows at once (a lesson's edit or a new skill after `pnpm content:build`). Only `pnpm dev` serves it: every production build, previews included, answers 404, which an E2E test checks.
+- **The template review page,** `/dev/templates`, shows every built skill's lesson, its second explanation if it has one, and its templates, with up to three items of each (fewer only at the last seeds) and all their texts (question, options, answer, each misconception's entry title, answer, message and the skills it suggests reviewing, hints, solution), with their number lines, drawn as a student sees them, then each subject's misconception library with every entry's texts, review skills, source and state, and its exercise pattern library with every pattern's fields, the skills not written yet and the templates that follow it. Each template shows its pattern, and each skill how many of its templates serve each purpose, with a warning when its top level has only direct questions: a report, not a build failure, since some skills have nothing else to ask. `?from=` picks the seeds, and "أمثلة أخرى" shows the next ones, going back to 0 after the last. Each item first passes the build's checks, and one that fails, or a template that throws, shows the problem instead of breaking the page. It's how a person reviews texts before setting `reviewed: true`, and it imports the content's own `templates.ts` files, so a template's edit shows at once (a lesson's or a library's edit, or a new skill, after `pnpm content:build`). Only `pnpm dev` serves it: every production build, previews included, answers 404, which an E2E test checks.
 - **Drafts:** a unit with `published: false` is a draft. Production builds leave drafts out (their subject and grade stay in the catalog); previews and local runs include them, so they can be tried before they're published.
 - **License:** every content root must have its own `LICENSE.md`, or the build fails. The sample's license is all rights reserved, not the code's.
 

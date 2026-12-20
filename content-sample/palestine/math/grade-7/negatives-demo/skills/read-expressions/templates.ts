@@ -6,6 +6,7 @@ export const addNegative = {
   id: "add-negative",
   version: 1,
   level: 1,
+  pattern: "choose-the-sum",
   reviewed: false,
   kind: "choice",
   ranges: { a: [1, 9], b: [-9, -1] },

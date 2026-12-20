@@ -110,6 +110,12 @@ interface TemplateBase<Name extends string> {
   /** Goes up whenever the numbers or the answer change. */
   version: number;
   level: Level;
+  /**
+   * The entry of the subject's exercise pattern library (`patterns.ts`) the
+   * question follows. Every template names one once the subject has a
+   * library.
+   */
+  pattern?: string;
   /** Set to true by the person who reviewed every text of the template. */
   reviewed: boolean;
   /** Each number's smallest and largest value, both included. */
@@ -595,6 +601,7 @@ export const itemTemplateSchema = z
     id: idSchema,
     version: z.int().min(1),
     level: z.literal([...LEVELS]),
+    pattern: idSchema.optional(),
     reviewed: z.boolean(),
     kind: z.enum(ANSWER_KINDS),
     ranges: z.record(
