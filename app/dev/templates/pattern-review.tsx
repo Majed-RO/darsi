@@ -10,7 +10,7 @@ import { gradeName } from "@/messages/grades";
 import { LessonLine } from "@/ui/lesson-content";
 import { NumberText } from "@/ui/number-text";
 
-import { Id, Tag } from "./parts";
+import { Id, Section, Tag } from "./parts";
 import { type CheckedTemplate, entryLine, type PurposeMix } from "./review";
 
 // What the template review page shows of the exercise pattern libraries
@@ -86,12 +86,15 @@ export function SkillPurposes({ mix }: { mix: PurposeMix }) {
  * written yet and the templates that follow it.
  */
 export function PatternLibraryReview({
+  id,
   name,
   library,
   skillTitleOf,
   misconceptionOf,
   templatesOf,
 }: {
+  /** The ID of its section on the page. */
+  id: string;
   name: string;
   library: PatternLibrary;
   /** A skill's title, or undefined when it isn't written yet. */
@@ -101,13 +104,17 @@ export function PatternLibraryReview({
   templatesOf: (pattern: string) => string[];
 }) {
   return (
-    <section className="flex flex-col gap-4">
-      <h2 className="flex flex-wrap items-center gap-2 text-xl font-bold">
-        {text.library}
-        <span className="text-base">
-          <Id>{name}</Id>
-        </span>
-      </h2>
+    <Section
+      id={id}
+      summary={
+        <h2 className="flex flex-1 flex-wrap items-center gap-2 text-xl font-bold">
+          {text.library}
+          <span className="text-base">
+            <Id>{name}</Id>
+          </span>
+        </h2>
+      }
+    >
       {library.entries.map((pattern) => (
         <PatternReview
           key={pattern.id}
@@ -117,7 +124,7 @@ export function PatternLibraryReview({
           templates={templatesOf(pattern.id)}
         />
       ))}
-    </section>
+    </Section>
   );
 }
 

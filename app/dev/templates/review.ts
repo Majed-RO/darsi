@@ -251,6 +251,53 @@ export function templatesFollowing(
     );
 }
 
+/** A skill's checked templates, or none when it has no `templates.ts`. */
+export function templatesOfSkill(
+  skills: readonly CheckedSkill[],
+  unit: UnitBundle,
+  skill: string,
+): CheckedTemplate[] {
+  return (
+    skills.find(
+      (entry) =>
+        samePlace(entry, unit) &&
+        entry.unit === unit.unit &&
+        entry.skill === skill,
+    )?.templates ?? []
+  );
+}
+
+// The IDs of the page's parts, which the address's `#` names. Their pieces
+// are joined by "/", which no content ID has (`ID_PATTERN`), so two parts
+// never get the same ID: a skill's ID is unique within its subject, and a
+// template's within its skill.
+
+/** The ID of a skill's section on the page. */
+export function skillSectionId(place: SubjectPlace, skill: string): string {
+  return `skill/${place.curriculum}/${place.subject}/${skill}`;
+}
+
+/** The ID of a subject's misconception or exercise pattern library. */
+export function librarySectionId(
+  library: "misconceptions" | "patterns",
+  place: SubjectPlace,
+): string {
+  return `${library}/${place.curriculum}/${place.subject}`;
+}
+
+/** The ID of a skill's lesson or second explanation, inside its section. */
+export function skillPartId(
+  section: string,
+  part: "lesson" | "another-way",
+): string {
+  return `${section}/${part}`;
+}
+
+/** The ID of a template, inside its skill's section. */
+export function templatePartId(section: string, template: string): string {
+  return `${section}/template/${template}`;
+}
+
 /** The seeds the page shows from `first`, which the address may give. */
 export function exampleSeeds(first: number): number[] {
   return Array.from({ length: EXAMPLES }, (_, i) => first + i).filter(isSeed);
