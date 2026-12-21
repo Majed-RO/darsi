@@ -1,4 +1,4 @@
-import type { Block, Inline, Line } from "@/domain/content";
+import type { Block, Inline, Line, MathToken } from "@/domain/content";
 import type { ItemText } from "@/domain/item";
 
 import { MathText } from "./math-text";
@@ -10,7 +10,57 @@ import { NumberLineDrawing } from "./number-line";
 
 /** One line: a paragraph's text, a list item, a question or an answer. */
 export function LessonLine({ line }: { line: Line }) {
-  return line.map((inline, index) => <Piece key={index} inline={inline} />);
+  return withAttachedText(line).map((piece, index) => (
+    <Piece key={index} piece={piece} />
+  ));
+}
+
+/** A piece of a line as it's drawn: an expression carries its touching text. */
+type LinePiece =
+  | { type: "text"; text: string }
+  | {
+      type: "math";
+      tokens: readonly MathToken[];
+      before: string;
+      after: string;
+    }
+  | { type: "strong"; children: LinePiece[] };
+
+/**
+ * A line's pieces, with the text written against each expression (no space
+ * between, as in «و`-4 < 3`» or «`2 + 3`.») taken from its neighbours and
+ * given to the expression, so MathText keeps them on one line (ADR 011).
+ */
+function withAttachedText(line: readonly Inline[]): LinePiece[] {
+  const pieces = line.map(copy);
+  for (const [index, piece] of pieces.entries()) {
+    if (piece.type !== "math") continue;
+    const previous = pieces[index - 1];
+    if (previous?.type === "text") {
+      const run = /\S*$/u.exec(previous.text)![0];
+      previous.text = previous.text.slice(0, previous.text.length - run.length);
+      piece.before = run;
+    }
+    const next = pieces[index + 1];
+    if (next?.type === "text") {
+      const run = /^\S*/u.exec(next.text)![0];
+      next.text = next.text.slice(run.length);
+      piece.after = run;
+    }
+  }
+  return pieces;
+}
+
+/** A piece to give text to, without changing the line it came from. */
+function copy(inline: Inline): LinePiece {
+  switch (inline.type) {
+    case "text":
+      return { ...inline };
+    case "math":
+      return { ...inline, before: "", after: "" };
+    case "strong":
+      return { type: "strong", children: withAttachedText(inline.children) };
+  }
 }
 
 /**
@@ -27,17 +77,23 @@ export function ItemTextView({ text }: { text: ItemText }) {
   );
 }
 
-function Piece({ inline }: { inline: Inline }) {
-  switch (inline.type) {
+function Piece({ piece }: { piece: LinePiece }) {
+  switch (piece.type) {
     case "text":
-      return inline.text;
+      return piece.text;
     case "math":
-      return <MathText tokens={inline.tokens} />;
+      return (
+        <MathText
+          tokens={piece.tokens}
+          before={piece.before}
+          after={piece.after}
+        />
+      );
     case "strong":
       return (
         <strong>
-          {inline.children.map((child, index) => (
-            <Piece key={index} inline={child} />
+          {piece.children.map((child, index) => (
+            <Piece key={index} piece={child} />
           ))}
         </strong>
       );

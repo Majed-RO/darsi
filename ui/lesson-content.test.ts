@@ -25,6 +25,43 @@ describe("LessonLine", () => {
     );
   });
 
+  it("gives the text written against an expression to it, so a line can't break between them", () => {
+    const comparison: Line = [
+      { type: "text", text: "ثم و" },
+      {
+        type: "math",
+        tokens: [
+          { type: "number", value: -4 },
+          { type: "operator", operator: "<" },
+          { type: "number", value: 3 },
+        ],
+      },
+      { type: "text", text: "، ثم" },
+    ];
+    const copy = structuredClone(comparison);
+    expect(line(comparison)).toBe(
+      'ثم <bdi dir="rtl"><span class="inline-block">و<bdi dir="rtl">-٤</bdi></span> <span class="inline-block">&lt; <bdi dir="rtl">٣</bdi>،</span></bdi> ثم',
+    );
+    // The line itself is left as it was.
+    expect(comparison).toEqual(copy);
+  });
+
+  it("gives text written between two expressions to the first", () => {
+    const plus: Line[number] = {
+      type: "math",
+      tokens: [
+        { type: "number", value: 2 },
+        { type: "operator", operator: "+" },
+        { type: "number", value: 3 },
+      ],
+    };
+    const drawn = (after: string) =>
+      `<bdi dir="rtl"><span class="inline-block"><bdi dir="rtl">٢</bdi> + <bdi dir="rtl">٣</bdi>${after}</span></bdi>`;
+    expect(line([plus, { type: "text", text: "،" }, plus])).toBe(
+      `${drawn("،")}${drawn("")}`,
+    );
+  });
+
   it("shows bold text with its math", () => {
     expect(
       line([

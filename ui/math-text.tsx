@@ -34,9 +34,28 @@ const BAR = "|";
  */
 export const WORD_JOINER = "\u2060";
 
+/** The signs a line may break before, inside an expression. */
+const RELATIONS: ReadonlySet<Operator> = new Set(["=", "<", ">"]);
+
+/**
+ * Each part of an expression stays on one line, so a line can break inside
+ * an expression only between parts, before a relation sign. A part too wide
+ * for a whole line still wraps, at its spaces, rather than leave the screen:
+ * an inline block is as wide as its line at most.
+ */
+const PART = "inline-block";
+
 type MathTextProps = {
   /** The expression in reading order, as the content build gives it. */
   tokens: readonly MathToken[];
+  /**
+   * Text written against the expression, with no space between: a letter
+   * before it, as in «و`-4 < 3`», or punctuation after it, as in
+   * «`2 + 3`.». Browsers may break a line on either side of an inline block,
+   * even next to a word joiner, so it's drawn inside the first or last part.
+   */
+  before?: string;
+  after?: string;
   className?: string;
 };
 
@@ -47,18 +66,62 @@ type MathTextProps = {
  * a negative keeps its minus on the right. The browser mirrors brackets and
  * "<" ">" in right-to-left text, which keeps their meaning; an absolute
  * value's bars look the same either way.
+ *
+ * An expression of several pieces is drawn in parts (`partsOf`), so a line
+ * never ends with "٩ +" and starts the next with "٢ = ١١".
  */
-export function MathText({ tokens, className }: MathTextProps) {
+export function MathText({ tokens, before, after, className }: MathTextProps) {
+  if (tokens.length < 2) {
+    return (
+      <>
+        {before}
+        <bdi dir="rtl" className={className}>
+          <Pieces tokens={tokens} />
+        </bdi>
+        {after}
+      </>
+    );
+  }
+  const parts = partsOf(tokens);
   return (
     <bdi dir="rtl" className={className}>
-      {tokens.map((token, index) => (
+      {parts.map((part, index) => (
         <Fragment key={index}>
-          {index > 0 && spaced(tokens[index - 1]!, token) && SPACE}
-          <Token token={token} />
+          {index > 0 && spaced(parts[index - 1]!.at(-1)!, part[0]!) && SPACE}
+          <span className={PART}>
+            {index === 0 && before}
+            <Pieces tokens={part} />
+            {index === parts.length - 1 && after}
+          </span>
         </Fragment>
       ))}
     </bdi>
   );
+}
+
+/**
+ * An expression's parts, in reading order: each relation sign starts a new
+ * one, so "9 + 2 = 11" is "9 + 2" and "= 11".
+ */
+export function partsOf(tokens: readonly MathToken[]): MathToken[][] {
+  const parts: MathToken[][] = [];
+  for (const token of tokens) {
+    const relation = token.type === "operator" && RELATIONS.has(token.operator);
+    const part = parts.at(-1);
+    if (part === undefined || relation) parts.push([token]);
+    else part.push(token);
+  }
+  return parts;
+}
+
+/** Pieces of an expression, spaced as they're written. */
+function Pieces({ tokens }: { tokens: readonly MathToken[] }) {
+  return tokens.map((token, index) => (
+    <Fragment key={index}>
+      {index > 0 && spaced(tokens[index - 1]!, token) && SPACE}
+      <Token token={token} />
+    </Fragment>
+  ));
 }
 
 /** A space between two pieces, except inside brackets and bars: "(2 + 3)". */
