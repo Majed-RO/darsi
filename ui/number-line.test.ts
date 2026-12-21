@@ -238,7 +238,7 @@ describe("NumberLineDrawing", () => {
     // The drawing grows by the second row, and by the second arc rising with
     // it.
     const one = render({ ...opposites, arcs: [{ from: 0, to: 2 }] });
-    expect(heightOf(html)).toBe(heightOf(one) + 32 + 12);
+    expect(heightOf(html)).toBe(heightOf(one) + 32 + 16);
   });
 
   it("puts an inner arc's length under the outer arc's", () => {
@@ -719,8 +719,48 @@ describe("NumberLineDrawing", () => {
     const [lower, higher] = arcsOf(html);
     const [lowerLength, higherLength] = bubbles(labels(html));
     expect(higherLength?.top).toBeLessThan(lowerLength?.top ?? 0);
-    // 12 units higher: a cubic curve rises 3/4 as high as its control points.
-    expect((lower?.controlY ?? 0) - (higher?.controlY ?? 0)).toBeCloseTo(16, 1);
+    // 16 units higher: a cubic curve rises 3/4 as high as its control points.
+    expect((lower?.controlY ?? 0) - (higher?.controlY ?? 0)).toBeCloseTo(
+      (16 * 4) / 3,
+      1,
+    );
+  });
+
+  it("raises an arc whose length is in a higher row above every arc whose length is lower, however wide", () => {
+    // The two short arcs' lengths overlap, so 9 to 10's goes a row up, while
+    // the long arc's, clear of 2 to 3's, stays in the nearest row.
+    const html = render({
+      from: 0,
+      to: 20,
+      step: 2,
+      arcs: [
+        { from: 2, to: 3 },
+        { from: 9, to: 10 },
+        { from: 0, to: 20 },
+      ],
+    });
+    const [first, raised, long] = arcsOf(html);
+    const [firstLength, raisedLength, longLength] = bubbles(labels(html));
+    expect(raisedLength?.top).toBeLessThan(firstLength?.top ?? 0);
+    expect(raisedLength?.top).toBeLessThan(longLength?.top ?? 0);
+    expect(raised?.controlY).toBeLessThan(first?.controlY ?? 0);
+    expect(raised?.controlY).toBeLessThan(long?.controlY ?? 0);
+  });
+
+  it("gives a number where two moves end the last move's colour, each arrowhead keeping its own", () => {
+    const html = render({
+      from: -4,
+      to: 4,
+      arcs: [
+        { from: 2, to: 0, arrow: true },
+        { from: -2, to: 0, arrow: true },
+      ],
+    });
+    expect(arcsOf(html).map(({ colour }) => colour)).toEqual([
+      "purple",
+      "orange",
+    ]);
+    expect(dotsOf(html)).toEqual([{ colour: "orange", x: 160 }]);
   });
 });
 

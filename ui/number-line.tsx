@@ -199,7 +199,11 @@ function fitsBeside(
   return side === "left" ? x - reach >= 0 : x + reach <= WIDTH;
 }
 
-/** A point's colour: the last move that ends at it, or blue. */
+/**
+ * A point's colour: the last move that ends at it, or blue. Where moves of
+ * both colours end at one number, as from 2 to 0 and from -2 to 0, its one
+ * dot takes the last move's colour, and each move's arrowhead keeps its own.
+ */
 function colourOf(line: NumberLine, at: number): Colour {
   const index = line.arcs.findLastIndex((arc) => arc.arrow && arc.to === at);
   return index < 0 ? BLUE : arcColour(line, index);
@@ -226,9 +230,11 @@ type Layout = {
 /**
  * How much higher an arc rises for each row its length's bubble is above the
  * nearest one: arcs side by side then differ in height, the higher one with
- * the higher bubble.
+ * the higher bubble. It's more than the most a long arc rises above a short
+ * one, so an arc whose length is in a higher row is always higher than every
+ * arc whose length is in a lower row, whatever their widths.
  */
-const ROW_RISE = 12;
+const ROW_RISE = ARC_RISE - MIN_ARC_RISE + 2;
 
 /**
  * The fewest px a unit of the drawing takes on screen: 0.75, in a drawing
