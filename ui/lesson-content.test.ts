@@ -62,6 +62,50 @@ describe("LessonLine", () => {
     );
   });
 
+  it("gives text across a bold expression's edge to it, in its own weight", () => {
+    const plus: Line[number] = {
+      type: "math",
+      tokens: [
+        { type: "number", value: 2 },
+        { type: "operator", operator: "+" },
+        { type: "number", value: 3 },
+      ],
+    };
+    const sum = (before: string, after: string) =>
+      `<bdi dir="rtl" class="inline-block"><span class="inline-block">${before}<bdi dir="rtl">٢</bdi> +\u00A0<bdi dir="rtl">٣</bdi>${after}</span></bdi>`;
+    // «نقرأ **`2 + 3`**.»: the period stays plain.
+    const boldSum: Line = [
+      { type: "text", text: "نقرأ " },
+      { type: "strong", children: [plus] },
+      { type: "text", text: ". ثم" },
+    ];
+    const copy = structuredClone(boldSum);
+    expect(line(boldSum)).toBe(
+      `نقرأ <strong>${sum("", '<span class="font-normal">.</span>')}</strong> ثم`,
+    );
+    expect(boldSum).toEqual(copy);
+    // «**ثم و**`2 + 3`»: the letter stays bold.
+    expect(
+      line([
+        { type: "strong", children: [{ type: "text", text: "ثم و" }] },
+        plus,
+      ]),
+    ).toBe(`<strong>ثم </strong>${sum("<strong>و</strong>", "")}`);
+    // Text in the expression's own weight is given as it is.
+    expect(
+      line([
+        {
+          type: "strong",
+          children: [
+            { type: "text", text: "و" },
+            plus,
+            { type: "text", text: "." },
+          ],
+        },
+      ]),
+    ).toBe(`<strong>${sum("و", ".")}</strong>`);
+  });
+
   it("shows bold text with its math", () => {
     expect(
       line([

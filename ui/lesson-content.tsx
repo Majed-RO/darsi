@@ -1,3 +1,5 @@
+import { Fragment, type ReactNode } from "react";
+
 import type { Block, Inline, Line, MathToken } from "@/domain/content";
 import type { ItemText } from "@/domain/item";
 
@@ -10,57 +12,111 @@ import { NumberLineDrawing } from "./number-line";
 
 /** One line: a paragraph's text, a list item, a question or an answer. */
 export function LessonLine({ line }: { line: Line }) {
-  return withAttachedText(line).map((piece, index) => (
-    <Piece key={index} piece={piece} />
-  ));
+  return byWeight(withAttachedText(line)).map(({ bold, pieces }, index) => {
+    const drawn = pieces.map((piece, i) => <Piece key={i} piece={piece} />);
+    return bold ? (
+      <strong key={index}>{drawn}</strong>
+    ) : (
+      <Fragment key={index}>{drawn}</Fragment>
+    );
+  });
 }
 
-/** A piece of a line as it's drawn: an expression carries its touching text. */
+/** Text, and whether it's bold. */
+type Weighted = { text: string; bold: boolean };
+
+/**
+ * A piece of a line as it's drawn, bold or not: text, or an expression with
+ * the text written against it, each in its own weight.
+ */
 type LinePiece =
-  | { type: "text"; text: string }
+  | ({ type: "text" } & Weighted)
   | {
       type: "math";
       tokens: readonly MathToken[];
-      before: string;
-      after: string;
-    }
-  | { type: "strong"; children: LinePiece[] };
+      bold: boolean;
+      before: Weighted;
+      after: Weighted;
+    };
 
 /**
- * A line's pieces, with the text written against each expression (no space
- * between, as in «و`-4 < 3`» or «`2 + 3`.») taken from its neighbours and
- * given to the expression, so MathText keeps them on one line (ADR 011).
+ * A line's pieces, its bold text taken apart, with the text written against
+ * each expression (no space between, as in «و`-4 < 3`», «`2 + 3`.» or
+ * «**`2 + 3`**.») taken from its neighbours, bold or not, and given to the
+ * expression, so MathText keeps them on one line (ADR 011).
  */
 function withAttachedText(line: readonly Inline[]): LinePiece[] {
-  const pieces = line.map(copy);
+  const pieces = piecesOf(line, false);
   for (const [index, piece] of pieces.entries()) {
     if (piece.type !== "math") continue;
     const previous = pieces[index - 1];
     if (previous?.type === "text") {
       const run = /\S*$/u.exec(previous.text)![0];
       previous.text = previous.text.slice(0, previous.text.length - run.length);
-      piece.before = run;
+      piece.before = { text: run, bold: previous.bold };
     }
     const next = pieces[index + 1];
     if (next?.type === "text") {
       const run = /^\S*/u.exec(next.text)![0];
       next.text = next.text.slice(run.length);
-      piece.after = run;
+      piece.after = { text: run, bold: next.bold };
     }
   }
   return pieces;
 }
 
-/** A piece to give text to, without changing the line it came from. */
-function copy(inline: Inline): LinePiece {
-  switch (inline.type) {
-    case "text":
-      return { ...inline };
-    case "math":
-      return { ...inline, before: "", after: "" };
-    case "strong":
-      return { type: "strong", children: withAttachedText(inline.children) };
+/**
+ * A line's pieces, each one a copy, so giving text to an expression doesn't
+ * change the line it came from; bold text is taken apart into its pieces.
+ */
+function piecesOf(line: readonly Inline[], bold: boolean): LinePiece[] {
+  return line.flatMap((inline): LinePiece[] => {
+    switch (inline.type) {
+      case "text":
+        return [{ type: "text", text: inline.text, bold }];
+      case "math": {
+        const none = { text: "", bold };
+        return [
+          {
+            type: "math",
+            tokens: inline.tokens,
+            bold,
+            before: none,
+            after: none,
+          },
+        ];
+      }
+      case "strong":
+        return piecesOf(inline.children, true);
+    }
+  });
+}
+
+/** A line's pieces, those next to each other in the same weight together. */
+function byWeight(
+  pieces: readonly LinePiece[],
+): { bold: boolean; pieces: LinePiece[] }[] {
+  const groups: { bold: boolean; pieces: LinePiece[] }[] = [];
+  for (const piece of pieces) {
+    const last = groups.at(-1);
+    if (last?.bold === piece.bold) last.pieces.push(piece);
+    else groups.push({ bold: piece.bold, pieces: [piece] });
   }
+  return groups;
+}
+
+/**
+ * Text given to an expression, in the weight it was written in: plain text
+ * against a bold expression stays plain, and bold text against a plain one
+ * stays bold.
+ */
+function inWeight(text: Weighted, around: boolean): ReactNode {
+  if (!text.text || text.bold === around) return text.text;
+  return text.bold ? (
+    <strong>{text.text}</strong>
+  ) : (
+    <span className="font-normal">{text.text}</span>
+  );
 }
 
 /**
@@ -85,17 +141,9 @@ function Piece({ piece }: { piece: LinePiece }) {
       return (
         <MathText
           tokens={piece.tokens}
-          before={piece.before}
-          after={piece.after}
+          before={inWeight(piece.before, piece.bold)}
+          after={inWeight(piece.after, piece.bold)}
         />
-      );
-    case "strong":
-      return (
-        <strong>
-          {piece.children.map((child, index) => (
-            <Piece key={index} piece={child} />
-          ))}
-        </strong>
       );
   }
 }

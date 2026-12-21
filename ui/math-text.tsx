@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { Fragment } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import type { MathToken, Operator } from "@/domain/content";
 import { closesGroup, opensGroup } from "@/domain/math-expression";
@@ -50,8 +50,11 @@ const RELATIONS: ReadonlySet<Operator> = new Set(["=", "<", ">"]);
  * expression is an inline block, and so is each of its parts. One that fits
  * a line is never split: it moves to the next line whole. One wider than a
  * line takes lines of its own, broken only between its parts, before a
- * relation sign. A part still too wide wraps before one of its signs, inside
- * the screen: an inline block is never wider than its line.
+ * relation sign. A part still too wide wraps before one of its signs. What
+ * can't break, a sign with the number after it and any text written against
+ * them, stays whole even on a line narrower than itself, which a lesson's
+ * numbers never meet on a phone: splitting a number's digits, or leaving a
+ * sign without its number, would be worse.
  */
 const BLOCK = "inline-block";
 
@@ -63,9 +66,10 @@ type MathTextProps = {
    * before it, as in «و`-4 < 3`», or punctuation after it, as in
    * «`2 + 3`.». Browsers may break a line on either side of an inline block,
    * even next to a word joiner, so it's drawn inside the first or last part.
+   * It may keep its own weight: the period after «**`2 + 3`**.» isn't bold.
    */
-  before?: string;
-  after?: string;
+  before?: ReactNode;
+  after?: ReactNode;
   className?: string;
 };
 
