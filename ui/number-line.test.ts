@@ -14,6 +14,7 @@ import {
   bubbleWidth,
   crowded,
   describeNumberLine,
+  lengthWidth,
   NumberLineDrawing,
   wholeNumberSpacing,
 } from "./number-line";
@@ -64,6 +65,33 @@ const bubbles = (shown: ReturnType<typeof labels>) =>
 /** The drawing's height, in the SVG's units. */
 const heightOf = (html: string) =>
   Number(/viewBox="0 0 320 ([\d.]+)"/.exec(html)?.[1]);
+
+/** A length's bubble, in its smaller text. */
+const isLength = (label: { className: string }) =>
+  label.className.includes("text-[11px]");
+
+/**
+ * Each arc as drawn, in the drawing's order: its colour, where its feet
+ * stand, and how high its control points are (smaller is higher).
+ */
+function arcsOf(html: string) {
+  return [
+    ...html.matchAll(/<g class="stroke-([a-z]+)-[^"]*"><path d="([^"]+)"/g),
+  ].map(([, colour, d = ""]) => {
+    // "M58 y1 Cx y x y x2 y2"
+    const parts = d.replace(/[MC]/g, "").split(" ").map(Number);
+    return { colour, from: parts[0], to: parts[6], controlY: parts[3] ?? 0 };
+  });
+}
+
+/** Each dot, from left to right: its colour and where it is. */
+function dotsOf(html: string) {
+  return [
+    ...html.matchAll(/<circle class="fill-([a-z]+)-[^"]*" cx="([\d.]+)"/g),
+  ]
+    .map(([, colour, cx]) => ({ colour, x: Number(cx) }))
+    .sort((p, q) => p.x - q.x);
+}
 
 describe("NumberLineDrawing", () => {
   it("runs left to right, as a picture described for screen readers", () => {
@@ -159,7 +187,7 @@ describe("NumberLineDrawing", () => {
     expect(heightOf(render({ from: -2, to: 2, points: [{ at: 1 }] }))).toBe(71);
     expect(
       heightOf(render({ from: -2, to: 2, arcs: [{ from: 0, to: 2 }] })),
-    ).toBe(103);
+    ).toBe(99);
     expect(
       heightOf(
         render({ from: -2, to: 2, arcs: [{ from: 0, to: 2, label: false }] }),
@@ -179,7 +207,12 @@ describe("NumberLineDrawing", () => {
       }),
     );
     expect(bubbles(shown)).toEqual([
-      expect.objectContaining({ text: "٤ وحدات", left: 71.25 }),
+      expect.objectContaining({
+        text: "٤ وحدات",
+        left: 71.25,
+        // Smaller than a point's number.
+        className: expect.stringContaining("text-[11px]"),
+      }),
     ]);
   });
 
@@ -200,9 +233,10 @@ describe("NumberLineDrawing", () => {
     expect(right).toMatchObject({ text: "وحدتان", left: 54.25 });
     expect(left).toMatchObject({ text: "وحدتان", left: 45.75 });
     expect(right?.top).not.toBe(left?.top);
-    // The drawing grows by the second row.
+    // The drawing grows by the second row, and by the second arc rising with
+    // it.
     const one = render({ ...opposites, arcs: [{ from: 0, to: 2 }] });
-    expect(heightOf(html)).toBe(heightOf(one) + 28);
+    expect(heightOf(html)).toBe(heightOf(one) + 26 + 12);
   });
 
   it("puts an inner arc's length under the outer arc's", () => {
@@ -430,7 +464,9 @@ describe("NumberLineDrawing", () => {
         const tickTop = ticksOnly(shown)[0]?.top ?? 0;
         const placed = bubbles(shown).map((bubble) => {
           const x = (bubble.left / 100) * 320;
-          const width = bubbleWidth(bubble.text);
+          const width = isLength(bubble)
+            ? lengthWidth(bubble.text)
+            : bubbleWidth(bubble.text);
           const [start, end] = bubble.className.includes("-100%")
             ? [x - BESIDE_GAP - width, x - BESIDE_GAP]
             : bubble.className.includes("translate-x-1.5")
@@ -474,6 +510,143 @@ describe("NumberLineDrawing", () => {
     );
     expect(html.match(/<circle class="fill-purple-600/g)).toHaveLength(1);
     expect(html.match(/<circle class="fill-blue-500/g)).toHaveLength(1);
+  });
+
+  it("gives a drawing's moves purple and orange in turn, each with the point it ends at and its length", () => {
+    const html = render({
+      from: -4,
+      to: 4,
+      points: [{ at: -3 }],
+      arcs: [
+        { from: -3, to: 0, arrow: true },
+        { from: 0, to: 1, arrow: true },
+        // Not a move: blue, and it doesn't take a turn.
+        { from: -4, to: -3, label: false },
+        { from: 1, to: 3, arrow: true },
+      ],
+    });
+    expect(arcsOf(html).map(({ colour }) => colour)).toEqual([
+      "purple",
+      "orange",
+      "blue",
+      "purple",
+    ]);
+    expect(dotsOf(html).map(({ colour }) => colour)).toEqual([
+      "blue",
+      "purple",
+      "orange",
+      "purple",
+    ]);
+    const lengths = bubbles(labels(html)).filter(isLength);
+    expect(
+      lengths.map(({ text, className }) => [
+        text,
+        /bg-[a-z]+/.exec(className)?.[0],
+      ]),
+    ).toEqual([
+      ["٣ وحدات", "bg-fuchsia"],
+      ["وحدة واحدة", "bg-orange"],
+      ["وحدتان", "bg-fuchsia"],
+    ]);
+    // A point's number keeps the text's size.
+    expect(bubbles(labels(html)).filter((label) => !isLength(label))).toEqual([
+      expect.objectContaining({ text: "-٣" }),
+    ]);
+  });
+
+  it("ends every move on a dot, listed as a point or not, and keeps its tick's number", () => {
+    const html = render({
+      from: -4,
+      to: 4,
+      arcs: [
+        { from: -3, to: 0, arrow: true, label: false },
+        { from: 0, to: 1, arrow: true, label: false },
+        { from: 2, to: 4, label: false },
+      ],
+    });
+    // 0 and 1, at 160 and 194; nothing where a move starts or a plain arc
+    // ends.
+    expect(dotsOf(html)).toEqual([
+      { colour: "purple", x: 160 },
+      { colour: "orange", x: 194 },
+    ]);
+    expect(ticksOnly(labels(html)).map((label) => label.text)).toEqual([
+      "-٤",
+      "-٣",
+      "-٢",
+      "-١",
+      "٠",
+      "١",
+      "٢",
+      "٣",
+      "٤",
+    ]);
+    expect(html).not.toContain("نقطة");
+  });
+
+  it("stands arcs' feet apart where one ends and the next starts, so an arrowhead never lands on the next arc", () => {
+    // On -4 to 4, -3 is at 58, -1 at 126, 0 at 160, 1 at 194 and 2 at 228.
+    const feet = (spec: NumberLineSpec) =>
+      arcsOf(render(spec)).map(({ from, to }) => [from, to]);
+    // Rightwards: the first arc stops 4 short of 0, the next starts 4 past it.
+    expect(
+      feet({
+        from: -4,
+        to: 4,
+        arcs: [
+          { from: -3, to: 0, arrow: true },
+          { from: 0, to: 1, arrow: true },
+        ],
+      }),
+    ).toEqual([
+      [58, 156],
+      [164, 194],
+    ]);
+    // Leftwards, the same on the other side.
+    expect(
+      feet({
+        from: -4,
+        to: 4,
+        arcs: [
+          { from: 2, to: -1, arrow: true },
+          { from: -1, to: -3, arrow: true },
+        ],
+      }),
+    ).toEqual([
+      [228, 130],
+      [122, 58],
+    ]);
+    // Two arcs that only leave a number both start there.
+    expect(
+      feet({
+        from: -4,
+        to: 4,
+        arcs: [
+          { from: 0, to: 2 },
+          { from: 0, to: -2 },
+        ],
+      }),
+    ).toEqual([
+      [160, 228],
+      [160, 92],
+    ]);
+  });
+
+  it("raises an arc with its length's row, so the higher bubble is over the higher arc", () => {
+    const html = render({
+      from: -10,
+      to: 10,
+      step: 2,
+      arcs: [
+        { from: 0, to: 2 },
+        { from: 0, to: -2 },
+      ],
+    });
+    const [lower, higher] = arcsOf(html);
+    const [lowerLength, higherLength] = bubbles(labels(html));
+    expect(higherLength?.top).toBeLessThan(lowerLength?.top ?? 0);
+    // 12 units higher: a cubic curve rises 3/4 as high as its control points.
+    expect((lower?.controlY ?? 0) - (higher?.controlY ?? 0)).toBeCloseTo(16, 1);
   });
 });
 
