@@ -231,26 +231,47 @@ type Layout = {
 const ROW_RISE = 12;
 
 /**
+ * The fewest px a unit of the drawing takes on screen: 0.75, in a drawing
+ * 240 px wide. The practice screen draws one 248 px wide on a 320 px phone,
+ * and 288 px wide on a 360 px one. Bubbles keep their size in px while the
+ * drawing shrinks with its box, so they're placed for this scale and keep
+ * apart on any phone from 320 px up; on a wider drawing they're only
+ * further apart.
+ */
+const SMALLEST_UNIT = 0.75;
+
+/** A size on screen, in px, in the drawing's units at its smallest. */
+function units(px: number): number {
+  return px / SMALLEST_UNIT;
+}
+
+/**
+ * How tall a bubble is, in px: its text's line, 8 px of padding and its
+ * border. A point's number is in the text's size (14 px), an arc's length
+ * smaller (`LENGTH_BUBBLE`, 11 px).
+ */
+const POINT_HEIGHT = 24;
+const LENGTH_HEIGHT = 21;
+
+/** The same in the drawing's units, at its smallest, as a test checks. */
+export const POINT_BUBBLE_HEIGHT = units(POINT_HEIGHT);
+export const LENGTH_BUBBLE_HEIGHT = units(LENGTH_HEIGHT);
+
+/** The room kept between two bubbles one above the other, in px. */
+const ROW_GAP = 3;
+
+/**
  * Where the arcs' lengths are shown: the top row is above everything else,
  * and each row under it is `ARC_LABEL_ROW` lower.
  */
-const ARC_LABEL_Y = 14;
-const ARC_LABEL_ROW = 26;
+const ARC_LABEL_Y = units(LENGTH_HEIGHT / 2 + 1.5);
+const ARC_LABEL_ROW = units(LENGTH_HEIGHT + ROW_GAP);
 
 /** The room kept between two lengths' bubbles in one row. */
 const ARC_LABEL_GAP = 4;
 
 /** How far each row of bubbles under the line is below the one above it. */
-const UNDER_ROW = 28;
-
-/**
- * A width on screen, in px, in the drawing's units: a unit can be as small as
- * about 0.87 px, in a hint's box on a 360 px screen, so a width is counted
- * on the wide side.
- */
-function units(px: number): number {
-  return px / 0.87;
-}
+const UNDER_ROW = units(POINT_HEIGHT + ROW_GAP);
 
 /**
  * About how wide a bubble is, in the drawing's units: a character is about
@@ -381,7 +402,9 @@ function layoutOf(line: NumberLine): Layout {
   const lineY = Math.max(
     12,
     line.arcs.length > 0 ? Math.max(lengths, 8) + highest + FEET : 0,
-    line.points.some((point) => point.label) ? lengths + BUBBLE_RISE + 16 : 0,
+    line.points.some((point) => point.label)
+      ? lengths + BUBBLE_RISE + units(POINT_HEIGHT / 2)
+      : 0,
   );
   const shown = line.points.filter((point) => point.label).map(({ at }) => at);
   const sides = sidesOf(line, shown);
@@ -394,8 +417,11 @@ function layoutOf(line: NumberLine): Layout {
     ...[...under.values()].map(({ row }) => row + 1),
   );
   const tickLabelY = lineY + 20;
+  // Room under the ticks' numbers, or under the lowest row of bubbles there.
+  const bottom =
+    under.size > 0 ? tickLabelY + units(POINT_HEIGHT / 2) : lineY + 32;
   return {
-    height: lineY + 32 + (underRowCount - 1) * UNDER_ROW,
+    height: bottom + (underRowCount - 1) * UNDER_ROW,
     lineY,
     tickLabelY,
     bubbleY: lineY - BUBBLE_RISE,
@@ -599,17 +625,46 @@ function dotsOf(line: NumberLine): number[] {
 
 /**
  * How far an arc's foot stands from a number where one arc ends and the next
- * starts, each on its own side, so an arrowhead never lands on the next
- * arc's start.
+ * starts, so an arrowhead never lands on the next arc's start (`feetOf`).
  */
 const JOINT_GAP = 4;
+
+/**
+ * Where the `i`th arc's feet stand, at its start and at its end. Where
+ * another arc ends at its start, or starts at its end, the two feet stand
+ * apart. When the two go the same way, each foot moves `JOINT_GAP` to its
+ * own arc's side of the number. When the second turns back, both arcs are on
+ * the same side, so the one that ends keeps its foot on the number, under
+ * its arrowhead, and the one that starts moves twice as far along its way.
+ * A foot moves at most a quarter of its arc's width, so a short arc still
+ * points its way.
+ */
+function feetOf(
+  line: NumberLine,
+  x: (value: number) => number,
+  i: number,
+): [number, number] {
+  const arc = line.arcs[i]!;
+  const wayOf = (other: typeof arc) => Math.sign(other.to - other.from);
+  const way = wayOf(arc);
+  const before = line.arcs.find((other, j) => j !== i && other.to === arc.from);
+  const after = line.arcs.find((other, j) => j !== i && other.from === arc.to);
+  const atStart =
+    before === undefined ? 0 : (wayOf(before) === way ? 1 : 2) * JOINT_GAP;
+  const atEnd = after !== undefined && wayOf(after) === way ? JOINT_GAP : 0;
+  const most = Math.abs(x(arc.to) - x(arc.from)) / 4;
+  return [
+    x(arc.from) + way * Math.min(atStart, most),
+    x(arc.to) - way * Math.min(atEnd, most),
+  ];
+}
 
 /**
  * The arcs, dashed, each rising from just above its points to its top
  * (`rises`): a cubic curve whose control points are almost straight above
  * its ends, so it leaves and reaches them nearly upright, beside their
  * bubbles. A move has an arrowhead at its end. Where one arc ends and
- * another starts, their feet stand apart (`JOINT_GAP`).
+ * another starts, their feet stand apart (`feetOf`).
  */
 function Arcs({
   line,
@@ -626,11 +681,6 @@ function Arcs({
   /** An arc's end stops above its point, or comes down to a bare tick. */
   const footOf = (value: number) =>
     points.has(value) ? lineY - FEET : lineY - 3;
-  /** Whether another arc than the `i`th starts, or ends, at a number. */
-  const starts = (value: number, i: number) =>
-    line.arcs.some((arc, j) => j !== i && arc.from === value);
-  const ends = (value: number, i: number) =>
-    line.arcs.some((arc, j) => j !== i && arc.to === value);
   return (
     <g
       className="fill-none"
@@ -639,9 +689,7 @@ function Arcs({
       strokeLinejoin="round"
     >
       {line.arcs.map((arc, i) => {
-        const way = Math.sign(arc.to - arc.from);
-        const x1 = x(arc.from) + (ends(arc.from, i) ? way * JOINT_GAP : 0);
-        const x2 = x(arc.to) - (starts(arc.to, i) ? way * JOINT_GAP : 0);
+        const [x1, x2] = feetOf(line, x, i);
         const [y1, y2] = [footOf(arc.from), footOf(arc.to)];
         const lean = 0.15 * (x2 - x1);
         // A cubic curve rises 3/4 as high as its control points.

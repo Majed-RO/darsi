@@ -14,8 +14,10 @@ import {
   bubbleWidth,
   crowded,
   describeNumberLine,
+  LENGTH_BUBBLE_HEIGHT,
   lengthWidth,
   NumberLineDrawing,
+  POINT_BUBBLE_HEIGHT,
   wholeNumberSpacing,
 } from "./number-line";
 
@@ -187,7 +189,7 @@ describe("NumberLineDrawing", () => {
     expect(heightOf(render({ from: -2, to: 2, points: [{ at: 1 }] }))).toBe(71);
     expect(
       heightOf(render({ from: -2, to: 2, arcs: [{ from: 0, to: 2 }] })),
-    ).toBe(99);
+    ).toBe(103);
     expect(
       heightOf(
         render({ from: -2, to: 2, arcs: [{ from: 0, to: 2, label: false }] }),
@@ -236,7 +238,7 @@ describe("NumberLineDrawing", () => {
     // The drawing grows by the second row, and by the second arc rising with
     // it.
     const one = render({ ...opposites, arcs: [{ from: 0, to: 2 }] });
-    expect(heightOf(html)).toBe(heightOf(one) + 26 + 12);
+    expect(heightOf(html)).toBe(heightOf(one) + 32 + 12);
   });
 
   it("puts an inner arc's length under the outer arc's", () => {
@@ -395,7 +397,7 @@ describe("NumberLineDrawing", () => {
     // The second row doesn't hide the tick's number above it.
     expect(ticksOnly(shown).map((label) => label.text)).toContain("٢");
     expect(heightOf(html)).toBe(
-      heightOf(render({ ...close, points: [{ at: 0 }] })) + 28,
+      heightOf(render({ ...close, points: [{ at: 0 }] })) + 36,
     );
   });
 
@@ -431,7 +433,7 @@ describe("NumberLineDrawing", () => {
     expect(length?.left).toBeGreaterThan(11);
   });
 
-  it("keeps every bubble inside the drawing, and bubbles under the line apart", () => {
+  it("keeps every bubble inside the drawing, bubbles under the line apart, and every length clear of the other bubbles, at the drawing's smallest", () => {
     const lines = fc
       .record({
         step: fc.constantFrom(1, 2, 5, 10, 20, 100, 1000),
@@ -460,8 +462,10 @@ describe("NumberLineDrawing", () => {
       });
     fc.assert(
       fc.property(lines, (spec) => {
-        const shown = labels(render(spec));
+        const html = render(spec);
+        const shown = labels(html);
         const tickTop = ticksOnly(shown)[0]?.top ?? 0;
+        const height = heightOf(html);
         const placed = bubbles(shown).map((bubble) => {
           const x = (bubble.left / 100) * 320;
           const width = isLength(bubble)
@@ -475,15 +479,35 @@ describe("NumberLineDrawing", () => {
           // Places are rounded to a hundredth of a percent.
           expect(start).toBeGreaterThanOrEqual(-0.05);
           expect(end).toBeLessThanOrEqual(320.05);
-          return { top: bubble.top, start, end };
+          // Up and down, at the drawing's smallest, where bubbles are
+          // tallest in its units.
+          const middle = (bubble.top / 100) * height;
+          const half =
+            (isLength(bubble) ? LENGTH_BUBBLE_HEIGHT : POINT_BUBBLE_HEIGHT) / 2;
+          return {
+            top: bubble.top,
+            length: isLength(bubble),
+            start,
+            end,
+            upper: middle - half,
+            lower: middle + half,
+          };
         });
-        const under = placed.filter((bubble) => bubble.top >= tickTop);
-        for (const [i, bubble] of under.entries()) {
-          for (const other of under.slice(i + 1)) {
-            if (other.top !== bubble.top) continue;
-            expect(other.end <= bubble.start || bubble.end <= other.start).toBe(
-              true,
-            );
+        const apart = (
+          p: (typeof placed)[number],
+          q: (typeof placed)[number],
+        ) =>
+          q.end <= p.start ||
+          p.end <= q.start ||
+          // Places are rounded to a hundredth of a percent.
+          q.lower <= p.upper + 0.1 ||
+          p.lower <= q.upper + 0.1;
+        for (const [i, bubble] of placed.entries()) {
+          for (const other of placed.slice(i + 1)) {
+            const under = bubble.top >= tickTop && other.top >= tickTop;
+            if (under || bubble.length || other.length) {
+              expect(apart(bubble, other)).toBe(true);
+            }
           }
         }
       }),
@@ -629,6 +653,37 @@ describe("NumberLineDrawing", () => {
     ).toEqual([
       [160, 228],
       [160, 92],
+    ]);
+    // A move that turns back lies on the same side as the one before it:
+    // that one's arrowhead stays on 0, and the next starts 8 short of it.
+    expect(
+      feet({
+        from: -4,
+        to: 4,
+        arcs: [
+          { from: -3, to: 0, arrow: true },
+          { from: 0, to: -1, arrow: true },
+        ],
+      }),
+    ).toEqual([
+      [58, 160],
+      [152, 126],
+    ]);
+    // On 0 to 100 by tens, 0, 1 and 2 are 2.72 apart: each foot moves a
+    // quarter of that at most, so both arcs still point right.
+    expect(
+      feet({
+        from: 0,
+        to: 100,
+        step: 10,
+        arcs: [
+          { from: 0, to: 1, arrow: true },
+          { from: 1, to: 2, arrow: true },
+        ],
+      }),
+    ).toEqual([
+      [24, 26.04],
+      [27.4, 29.44],
     ]);
   });
 
