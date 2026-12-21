@@ -26,10 +26,14 @@ import { NumberText } from "./number-text";
 // A point that shows its number also shows it in a bubble above it, beside
 // the feet of its arcs, so an arc never crosses it, or under the line where
 // it wouldn't fit there, in rows when two would overlap; no bubble leaves the
-// drawing. An arc is dashed, its
-// length in a bubble above its top, counted in units as the school books do.
-// A move is purple, with an arrowhead at its end, and the point it ends at is
-// purple too; everything else is blue, and the line and its numbers are navy.
+// drawing. An arc is dashed, its length in a smaller bubble above its top,
+// counted in units as the school books do; when lengths' bubbles go in rows,
+// each arc rises with its bubble's row, so the higher bubble is over the
+// higher arc. A move has an arrowhead at its end and ends on a dot. A
+// drawing's moves take turns in purple and orange, each with the point it
+// ends at, and where one arc ends and the next starts their feet stand
+// apart, so two moves that meet never look like one. Everything else is
+// blue, and the line and its numbers are navy.
 
 /** The SVG's width, in its own units; it's drawn as wide as its box. */
 const WIDTH = 320;
@@ -46,7 +50,8 @@ const BUBBLE_RISE = 23;
 /**
  * How high an arc's top is above its feet, just above its points: a long
  * arc's, and a short arc's at least. In between, it's 0.4 of its width, so a
- * short arc doesn't become a tall loop.
+ * short arc doesn't become a tall loop. An arc whose length is in a higher
+ * row rises `ROW_RISE` more for each row.
  */
 const ARC_RISE = 32;
 const MIN_ARC_RISE = 18;
@@ -87,6 +92,17 @@ const PURPLE: Colour = {
     "border-purple-400 bg-fuchsia-100 text-purple-900 dark:bg-purple-950 dark:text-purple-100",
 };
 
+/** A move after a purple one, so two moves in a drawing never look alike. */
+const ORANGE: Colour = {
+  fill: "fill-orange-600 dark:fill-orange-400",
+  stroke: "stroke-orange-600 dark:stroke-orange-400",
+  bubble:
+    "border-orange-400 bg-orange-100 text-orange-950 dark:bg-orange-950 dark:text-orange-100",
+};
+
+/** The colours a drawing's moves take in turn, in the order it lists them. */
+const MOVE_COLOURS = [PURPLE, ORANGE] as const;
+
 /** Any other point or arc. */
 const BLUE: Colour = {
   fill: "fill-blue-500 dark:fill-blue-400",
@@ -95,7 +111,28 @@ const BLUE: Colour = {
     "border-blue-400 bg-blue-100 text-indigo-900 dark:bg-blue-950 dark:text-blue-100",
 };
 
+/** An arc's colour: a move's turn in `MOVE_COLOURS`, or blue. */
+function arcColour(line: NumberLine, index: number): Colour {
+  if (!line.arcs[index]?.arrow) return BLUE;
+  const before = line.arcs.slice(0, index).filter((arc) => arc.arrow).length;
+  return MOVE_COLOURS[before % MOVE_COLOURS.length]!;
+}
+
+/**
+ * Where a move ends: each is drawn as a point in its move's colour, listed or
+ * not, so a move never ends in the air, even where the next one starts.
+ */
+function moveEnds(line: NumberLine): number[] {
+  return [...new Set(line.arcs.filter((arc) => arc.arrow).map(({ to }) => to))];
+}
+
 const BUBBLE = "rounded-lg border px-1.5 py-1 font-medium";
+
+/**
+ * An arc's length is smaller than a point's number: it says how far, while
+ * the numbers are what's read, and it leaves the arcs more room.
+ */
+const LENGTH_BUBBLE = `${BUBBLE} text-[11px]`;
 
 /**
  * Where a point's bubble goes: above it, or beside its arcs' feet on the
@@ -162,8 +199,14 @@ function fitsBeside(
   return side === "left" ? x - reach >= 0 : x + reach <= WIDTH;
 }
 
+/**
+ * A point's colour: the last move that ends at it, or blue. Where moves of
+ * both colours end at one number, as from 2 to 0 and from -2 to 0, its one
+ * dot takes the last move's colour, and each move's arrowhead keeps its own.
+ */
 function colourOf(line: NumberLine, at: number): Colour {
-  return line.arcs.some((arc) => arc.arrow && arc.to === at) ? PURPLE : BLUE;
+  const index = line.arcs.findLastIndex((arc) => arc.arrow && arc.to === at);
+  return index < 0 ? BLUE : arcColour(line, index);
 }
 
 type Layout = {
@@ -180,29 +223,61 @@ type Layout = {
     number,
     { x: number; y: number; row: number; width: number }
   >;
+  /** How high each arc's top is above its feet, by the arc's index. */
+  rises: readonly number[];
 };
+
+/**
+ * How much higher an arc rises for each row its length's bubble is above the
+ * nearest one: arcs side by side then differ in height, the higher one with
+ * the higher bubble. It's more than the most a long arc rises above a short
+ * one, so an arc whose length is in a higher row is always higher than every
+ * arc whose length is in a lower row, whatever their widths.
+ */
+const ROW_RISE = ARC_RISE - MIN_ARC_RISE + 2;
+
+/**
+ * The fewest px a unit of the drawing takes on screen: 0.75, in a drawing
+ * 240 px wide. The practice screen draws one 248 px wide on a 320 px phone,
+ * and 288 px wide on a 360 px one. Bubbles keep their size in px while the
+ * drawing shrinks with its box, so they're placed for this scale and keep
+ * apart on any phone from 320 px up; on a wider drawing they're only
+ * further apart.
+ */
+const SMALLEST_UNIT = 0.75;
+
+/** A size on screen, in px, in the drawing's units at its smallest. */
+function units(px: number): number {
+  return px / SMALLEST_UNIT;
+}
+
+/**
+ * How tall a bubble is, in px: its text's line, 8 px of padding and its
+ * border. A point's number is in the text's size (14 px), an arc's length
+ * smaller (`LENGTH_BUBBLE`, 11 px).
+ */
+const POINT_HEIGHT = 24;
+const LENGTH_HEIGHT = 21;
+
+/** The same in the drawing's units, at its smallest, as a test checks. */
+export const POINT_BUBBLE_HEIGHT = units(POINT_HEIGHT);
+export const LENGTH_BUBBLE_HEIGHT = units(LENGTH_HEIGHT);
+
+/** The room kept between two bubbles one above the other, in px. */
+const ROW_GAP = 3;
 
 /**
  * Where the arcs' lengths are shown: the top row is above everything else,
  * and each row under it is `ARC_LABEL_ROW` lower.
  */
-const ARC_LABEL_Y = 16;
-const ARC_LABEL_ROW = 28;
+const ARC_LABEL_Y = units(LENGTH_HEIGHT / 2 + 1.5);
+const ARC_LABEL_ROW = units(LENGTH_HEIGHT + ROW_GAP);
 
 /** The room kept between two lengths' bubbles in one row. */
 const ARC_LABEL_GAP = 4;
 
 /** How far each row of bubbles under the line is below the one above it. */
-const UNDER_ROW = 28;
-
-/**
- * A width on screen, in px, in the drawing's units: a unit can be as small as
- * about 0.87 px, in a hint's box on a 360 px screen, so a width is counted
- * on the wide side.
- */
-function units(px: number): number {
-  return px / 0.87;
-}
+const UNDER_ROW = units(POINT_HEIGHT + ROW_GAP);
 
 /**
  * About how wide a bubble is, in the drawing's units: a character is about
@@ -211,6 +286,11 @@ function units(px: number): number {
  */
 export function bubbleWidth(text: string): number {
   return units(text.length * 7.2 + 14);
+}
+
+/** The same for an arc's length (`LENGTH_BUBBLE`): 5.7 px, plus 14 px. */
+export function lengthWidth(text: string): number {
+  return units(text.length * 5.7 + 14);
 }
 
 /** The room between a point and a bubble beside it (`SIDE_CLASS`'s 6 px). */
@@ -251,7 +331,7 @@ function arcLabelRows(
     .filter(({ arc }) => arc.label)
     .sort((p, q) => arcLength(p.arc) - arcLength(q.arc));
   for (const { arc, index } of labelled) {
-    const width = bubbleWidth(unitsText(arcLength(arc)));
+    const width = lengthWidth(unitsText(arcLength(arc)));
     const x = centreInside(
       (xOf(line, arc.from) + xOf(line, arc.to)) / 2,
       width,
@@ -319,14 +399,18 @@ function layoutOf(line: NumberLine): Layout {
       : Math.max(...[...rows.values()].map(({ row }) => row)) + 1;
   const lengths =
     rowCount === 0 ? 0 : 2 * ARC_LABEL_Y + (rowCount - 1) * ARC_LABEL_ROW;
-  const highest = Math.max(
-    0,
-    ...line.arcs.map((arc) => riseOf(xOf(line, arc.to) - xOf(line, arc.from))),
+  const rises = line.arcs.map(
+    (arc, index) =>
+      riseOf(xOf(line, arc.to) - xOf(line, arc.from)) +
+      (rows.get(index)?.row ?? 0) * ROW_RISE,
   );
+  const highest = Math.max(0, ...rises);
   const lineY = Math.max(
     12,
     line.arcs.length > 0 ? Math.max(lengths, 8) + highest + FEET : 0,
-    line.points.some((point) => point.label) ? lengths + BUBBLE_RISE + 16 : 0,
+    line.points.some((point) => point.label)
+      ? lengths + BUBBLE_RISE + units(POINT_HEIGHT / 2)
+      : 0,
   );
   const shown = line.points.filter((point) => point.label).map(({ at }) => at);
   const sides = sidesOf(line, shown);
@@ -339,8 +423,11 @@ function layoutOf(line: NumberLine): Layout {
     ...[...under.values()].map(({ row }) => row + 1),
   );
   const tickLabelY = lineY + 20;
+  // Room under the ticks' numbers, or under the lowest row of bubbles there.
+  const bottom =
+    under.size > 0 ? tickLabelY + units(POINT_HEIGHT / 2) : lineY + 32;
   return {
-    height: lineY + 32 + (underRowCount - 1) * UNDER_ROW,
+    height: bottom + (underRowCount - 1) * UNDER_ROW,
     lineY,
     tickLabelY,
     bubbleY: lineY - BUBBLE_RISE,
@@ -357,6 +444,7 @@ function layoutOf(line: NumberLine): Layout {
         { x, y: tickLabelY + row * UNDER_ROW, row, width },
       ]),
     ),
+    rises,
   };
 }
 
@@ -461,8 +549,8 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
             />
           ))}
         </g>
-        <Arcs line={line} x={x} lineY={lineY} />
-        {line.points.map(({ at }) => (
+        <Arcs line={line} x={x} lineY={lineY} rises={layout.rises} />
+        {dotsOf(line).map((at) => (
           <circle
             key={at}
             className={colourOf(line, at).fill}
@@ -504,7 +592,7 @@ export function NumberLineDrawing({ line }: { line: NumberLine }) {
           ? place(
               `arc ${i}`,
               label,
-              `-translate-x-1/2 ${BUBBLE} ${(arc.arrow ? PURPLE : BLUE).bubble}`,
+              `-translate-x-1/2 ${LENGTH_BUBBLE} ${arcColour(line, i).bubble}`,
               <Units count={arcLength(arc)} />,
             )
           : null;
@@ -536,22 +624,59 @@ function Units({ count }: { count: number }) {
   );
 }
 
+/** The points drawn as dots: the listed ones, and where each move ends. */
+function dotsOf(line: NumberLine): number[] {
+  return [...new Set([...line.points.map(({ at }) => at), ...moveEnds(line)])];
+}
+
+/**
+ * How far an arc starts from a number where another arc ends, along its own
+ * way, so it never starts where an arrowhead ends (`feetOf`).
+ */
+const JOINT_GAP = 8;
+
+/**
+ * Where the `i`th arc's feet stand, at its start and at its end. Its end is
+ * always on its number, so a move's arrowhead points at it, as when nothing
+ * follows. Where another arc ends at its start, it starts `JOINT_GAP` away
+ * along its own way, but at most a quarter of its width, so a short arc
+ * still points its way. So no arc starts where an arrowhead ends, whichever
+ * way each goes and however many meet there.
+ */
+function feetOf(
+  line: NumberLine,
+  x: (value: number) => number,
+  i: number,
+): [number, number] {
+  const arc = line.arcs[i]!;
+  const way = Math.sign(arc.to - arc.from);
+  const joint = line.arcs.some((other, j) => j !== i && other.to === arc.from);
+  const most = Math.abs(x(arc.to) - x(arc.from)) / 4;
+  return [
+    x(arc.from) + (joint ? way * Math.min(JOINT_GAP, most) : 0),
+    x(arc.to),
+  ];
+}
+
 /**
  * The arcs, dashed, each rising from just above its points to its top
- * (`riseOf`): a cubic curve whose control points are almost straight above
+ * (`rises`): a cubic curve whose control points are almost straight above
  * its ends, so it leaves and reaches them nearly upright, beside their
- * bubbles. A move has an arrowhead at its end.
+ * bubbles. A move has an arrowhead at its end. Where one arc ends and
+ * another starts, their feet stand apart (`feetOf`).
  */
 function Arcs({
   line,
   x,
   lineY,
+  rises,
 }: {
   line: NumberLine;
   x: (value: number) => number;
   lineY: number;
+  rises: readonly number[];
 }) {
-  const points = new Set(line.points.map(({ at }) => at));
+  const points = new Set(dotsOf(line));
   /** An arc's end stops above its point, or comes down to a bare tick. */
   const footOf = (value: number) =>
     points.has(value) ? lineY - FEET : lineY - 3;
@@ -563,12 +688,12 @@ function Arcs({
       strokeLinejoin="round"
     >
       {line.arcs.map((arc, i) => {
-        const [x1, x2] = [x(arc.from), x(arc.to)];
+        const [x1, x2] = feetOf(line, x, i);
         const [y1, y2] = [footOf(arc.from), footOf(arc.to)];
         const lean = 0.15 * (x2 - x1);
         // A cubic curve rises 3/4 as high as its control points.
-        const controlY = lineY - FEET - riseOf(x2 - x1) / 0.75;
-        const colour = arc.arrow ? PURPLE : BLUE;
+        const controlY = lineY - FEET - rises[i]! / 0.75;
+        const colour = arcColour(line, i);
         const path = [
           `M${round(x1)} ${y1}`,
           `C${round(x1 + lean)} ${round(controlY)}`,
