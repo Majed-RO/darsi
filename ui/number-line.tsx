@@ -624,20 +624,18 @@ function dotsOf(line: NumberLine): number[] {
 }
 
 /**
- * How far an arc's foot stands from a number where one arc ends and the next
- * starts, so an arrowhead never lands on the next arc's start (`feetOf`).
+ * How far an arc starts from a number where another arc ends, along its own
+ * way, so it never starts where an arrowhead ends (`feetOf`).
  */
-const JOINT_GAP = 4;
+const JOINT_GAP = 8;
 
 /**
- * Where the `i`th arc's feet stand, at its start and at its end. Where
- * another arc ends at its start, or starts at its end, the two feet stand
- * apart. When the two go the same way, each foot moves `JOINT_GAP` to its
- * own arc's side of the number. When the second turns back, both arcs are on
- * the same side, so the one that ends keeps its foot on the number, under
- * its arrowhead, and the one that starts moves twice as far along its way.
- * A foot moves at most a quarter of its arc's width, so a short arc still
- * points its way.
+ * Where the `i`th arc's feet stand, at its start and at its end. Its end is
+ * always on its number, so a move's arrowhead points at it, as when nothing
+ * follows. Where another arc ends at its start, it starts `JOINT_GAP` away
+ * along its own way, but at most a quarter of its width, so a short arc
+ * still points its way. So no arc starts where an arrowhead ends, whichever
+ * way each goes and however many meet there.
  */
 function feetOf(
   line: NumberLine,
@@ -645,17 +643,12 @@ function feetOf(
   i: number,
 ): [number, number] {
   const arc = line.arcs[i]!;
-  const wayOf = (other: typeof arc) => Math.sign(other.to - other.from);
-  const way = wayOf(arc);
-  const before = line.arcs.find((other, j) => j !== i && other.to === arc.from);
-  const after = line.arcs.find((other, j) => j !== i && other.from === arc.to);
-  const atStart =
-    before === undefined ? 0 : (wayOf(before) === way ? 1 : 2) * JOINT_GAP;
-  const atEnd = after !== undefined && wayOf(after) === way ? JOINT_GAP : 0;
+  const way = Math.sign(arc.to - arc.from);
+  const joint = line.arcs.some((other, j) => j !== i && other.to === arc.from);
   const most = Math.abs(x(arc.to) - x(arc.from)) / 4;
   return [
-    x(arc.from) + way * Math.min(atStart, most),
-    x(arc.to) - way * Math.min(atEnd, most),
+    x(arc.from) + (joint ? way * Math.min(JOINT_GAP, most) : 0),
+    x(arc.to),
   ];
 }
 

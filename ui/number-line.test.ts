@@ -608,11 +608,11 @@ describe("NumberLineDrawing", () => {
     expect(html).not.toContain("نقطة");
   });
 
-  it("stands arcs' feet apart where one ends and the next starts, so an arrowhead never lands on the next arc", () => {
+  it("starts an arc away from a number where another ends, so an arrowhead never lands on the next arc", () => {
     // On -4 to 4, -3 is at 58, -1 at 126, 0 at 160, 1 at 194 and 2 at 228.
     const feet = (spec: NumberLineSpec) =>
       arcsOf(render(spec)).map(({ from, to }) => [from, to]);
-    // Rightwards: the first arc stops 4 short of 0, the next starts 4 past it.
+    // Rightwards: the first arc ends on 0, the next starts 8 past it.
     expect(
       feet({
         from: -4,
@@ -623,8 +623,8 @@ describe("NumberLineDrawing", () => {
         ],
       }),
     ).toEqual([
-      [58, 156],
-      [164, 194],
+      [58, 160],
+      [168, 194],
     ]);
     // Leftwards, the same on the other side.
     expect(
@@ -637,8 +637,8 @@ describe("NumberLineDrawing", () => {
         ],
       }),
     ).toEqual([
-      [228, 130],
-      [122, 58],
+      [228, 126],
+      [118, 58],
     ]);
     // Two arcs that only leave a number both start there.
     expect(
@@ -654,8 +654,7 @@ describe("NumberLineDrawing", () => {
       [160, 228],
       [160, 92],
     ]);
-    // A move that turns back lies on the same side as the one before it:
-    // that one's arrowhead stays on 0, and the next starts 8 short of it.
+    // A move that turns back starts 8 short of 0, on its own way.
     expect(
       feet({
         from: -4,
@@ -669,8 +668,8 @@ describe("NumberLineDrawing", () => {
       [58, 160],
       [152, 126],
     ]);
-    // On 0 to 100 by tens, 0, 1 and 2 are 2.72 apart: each foot moves a
-    // quarter of that at most, so both arcs still point right.
+    // On 0 to 100 by tens, 0, 1 and 2 are 2.72 apart: the second arc starts a
+    // quarter of that past 1, so it still points right.
     expect(
       feet({
         from: 0,
@@ -682,8 +681,28 @@ describe("NumberLineDrawing", () => {
         ],
       }),
     ).toEqual([
-      [24, 26.04],
+      [24, 26.72],
       [27.4, 29.44],
+    ]);
+    // One arc ends at 0 and two leave it, one each way, the one to 1 short:
+    // on -34 to 34 by 17, each number is 4 apart and 0 is at 160. The two
+    // start on either side of the arrowhead, the short one a quarter of its
+    // width away.
+    expect(
+      feet({
+        from: -34,
+        to: 34,
+        step: 17,
+        arcs: [
+          { from: 0, to: 1, arrow: true },
+          { from: -8, to: 0, arrow: true },
+          { from: 0, to: -4, arrow: true },
+        ],
+      }),
+    ).toEqual([
+      [161, 164],
+      [128, 160],
+      [156, 144],
     ]);
   });
 
