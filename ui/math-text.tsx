@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { Fragment } from "react";
 
 import type { MathToken, Operator } from "@/domain/content";
@@ -6,6 +7,13 @@ import { closesGroup, opensGroup } from "@/domain/math-expression";
 import { NumberText } from "./number-text";
 
 const SPACE = " ";
+
+/**
+ * The space after a sign. A line may break at the space before a sign but
+ * never after it, so a number never leaves the sign before it: no line ends
+ * with "٩ +".
+ */
+const NO_BREAK_SPACE = "\u00A0";
 
 /**
  * How subtraction is drawn: a longer dash than a negative number's minus
@@ -34,16 +42,18 @@ const BAR = "|";
  */
 export const WORD_JOINER = "\u2060";
 
-/** The signs a line may break before, inside an expression. */
+/** The signs that start a new part of an expression. */
 const RELATIONS: ReadonlySet<Operator> = new Set(["=", "<", ">"]);
 
 /**
- * Each part of an expression stays on one line, so a line can break inside
- * an expression only between parts, before a relation sign. A part too wide
- * for a whole line still wraps, at its spaces, rather than leave the screen:
- * an inline block is as wide as its line at most.
+ * How an expression of several pieces is kept on its lines: the whole
+ * expression is an inline block, and so is each of its parts. One that fits
+ * a line is never split: it moves to the next line whole. One wider than a
+ * line takes lines of its own, broken only between its parts, before a
+ * relation sign. A part still too wide wraps before one of its signs, inside
+ * the screen: an inline block is never wider than its line.
  */
-const PART = "inline-block";
+const BLOCK = "inline-block";
 
 type MathTextProps = {
   /** The expression in reading order, as the content build gives it. */
@@ -67,8 +77,9 @@ type MathTextProps = {
  * "<" ">" in right-to-left text, which keeps their meaning; an absolute
  * value's bars look the same either way.
  *
- * An expression of several pieces is drawn in parts (`partsOf`), so a line
- * never ends with "٩ +" and starts the next with "٢ = ١١".
+ * An expression of several pieces is drawn as a block of parts (`partsOf`,
+ * `BLOCK`), so a short one stays on one line, and a line never ends with
+ * "٩ +" and starts the next with "٢ = ١١".
  */
 export function MathText({ tokens, before, after, className }: MathTextProps) {
   if (tokens.length < 2) {
@@ -84,11 +95,11 @@ export function MathText({ tokens, before, after, className }: MathTextProps) {
   }
   const parts = partsOf(tokens);
   return (
-    <bdi dir="rtl" className={className}>
+    <bdi dir="rtl" className={cn(BLOCK, className)}>
       {parts.map((part, index) => (
         <Fragment key={index}>
-          {index > 0 && spaced(parts[index - 1]!.at(-1)!, part[0]!) && SPACE}
-          <span className={PART}>
+          {index > 0 && spaceBetween(parts[index - 1]!.at(-1)!, part[0]!)}
+          <span className={BLOCK}>
             {index === 0 && before}
             <Pieces tokens={part} />
             {index === parts.length - 1 && after}
@@ -118,15 +129,19 @@ export function partsOf(tokens: readonly MathToken[]): MathToken[][] {
 function Pieces({ tokens }: { tokens: readonly MathToken[] }) {
   return tokens.map((token, index) => (
     <Fragment key={index}>
-      {index > 0 && spaced(tokens[index - 1]!, token) && SPACE}
+      {index > 0 && spaceBetween(tokens[index - 1]!, token)}
       <Token token={token} />
     </Fragment>
   ));
 }
 
-/** A space between two pieces, except inside brackets and bars: "(2 + 3)". */
-function spaced(previous: MathToken, token: MathToken): boolean {
-  return !opensGroup(previous) && !closesGroup(token);
+/**
+ * The space between two pieces: none inside brackets and bars, "(2 + 3)";
+ * after a sign, one that a line can't break at; a plain one otherwise.
+ */
+function spaceBetween(previous: MathToken, token: MathToken): string {
+  if (opensGroup(previous) || closesGroup(token)) return "";
+  return previous.type === "operator" ? NO_BREAK_SPACE : SPACE;
 }
 
 function Token({ token }: { token: MathToken }) {

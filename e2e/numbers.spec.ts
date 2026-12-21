@@ -121,7 +121,7 @@ test("an absolute value's bars are drawn around its number, with a gap, and stay
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (let i = 0; i < node.textContent!.length; i++) {
         const text = node.textContent![i]!;
-        if (text === " " || text === joiner) continue;
+        if (/\s/u.test(text) || text === joiner) continue;
         const range = document.createRange();
         range.setStart(node, i);
         range.setEnd(node, i + 1);
@@ -139,9 +139,9 @@ test("an absolute value's bars are drawn around its number, with a gap, and stay
   expect(barOpen!.left - minus!.right).toBeGreaterThan(1.5);
   expect(three!.left - barClose!.right).toBeGreaterThan(1.5);
 
-  // Where there's no room at all, lines break only at the spaces: "|-3|",
-  // "=" and "|3|". (Browsers never break before a "-", so it's the bar before
-  // the 3 that would be left behind.)
+  // Where there's no room at all, the line breaks only before the equals
+  // sign: "|-3|" and "= |3|". (Browsers never break before a "-", so it's the
+  // bar before the 3 that would be left behind.)
   const lines = await example.evaluate((el, joiner) => {
     el.parentElement!.style.width = "0";
     // Each character's line, by its height on the screen; a line's
@@ -151,7 +151,7 @@ test("an absolute value's bars are drawn around its number, with a gap, and stay
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       for (let i = 0; i < node.textContent!.length; i++) {
         const text = node.textContent![i]!;
-        if (text === " " || text === joiner) continue;
+        if (/\s/u.test(text) || text === joiner) continue;
         const range = document.createRange();
         range.setStart(node, i);
         range.setEnd(node, i + 1);
@@ -164,19 +164,19 @@ test("an absolute value's bars are drawn around its number, with a gap, and stay
     }
     return rows.sort((p, q) => p.middle - q.middle).map((row) => row.text);
   }, WORD_JOINER);
-  expect(lines).toEqual(["|-٣|", "=", "|٣|"]);
+  expect(lines).toEqual(["|-٣|", "=|٣|"]);
 });
 
-test("an expression breaks a line only before a relation sign, and keeps the text written against it", async ({
+test("an expression that fits its line stays on one line, a longer one breaks only before a relation sign, and neither leaves the text written against it", async ({
   page,
 }) => {
-  // So a line never ends with "٩ +", and «و» or «:» never leaves its
-  // expression. A part too wide for its line may still wrap (next test).
+  // So «و٠ > ٧-:» moves to the next line whole, and no line ends with "٩ +".
+  // A part too wide for its line may still wrap (next test).
   const { breaks } = await layoutAtEveryWidth(page);
   expect(breaks).toEqual([]);
 });
 
-test("a part too wide for its line wraps inside its paragraph, never off the screen", async ({
+test("a part too wide for its line wraps before one of its signs, inside its paragraph", async ({
   page,
 }) => {
   const { outside, wrapped } = await layoutAtEveryWidth(page);
@@ -269,10 +269,12 @@ const NARROWEST = 100;
 /**
  * Draws each of the lesson's paragraphs and list items that has an
  * expression at every width from its own down to NARROWEST, two pixels at a
- * time, and reports in words every line break that isn't at a space, or is
- * inside an expression but not before a relation sign (unless the part it's
- * in is wider than the line), and every character drawn outside its
- * paragraph; and it counts the breaks inside parts too wide for their line.
+ * time, and reports in words every line break that isn't allowed: one not at
+ * a space; one inside an expression that fits its line; one inside a longer
+ * expression but not before a relation sign, unless the part it's in is
+ * wider than the line, where it must still come before a sign. It also
+ * reports every character drawn outside its paragraph, and counts the
+ * breaks inside parts too wide for their line.
  */
 async function layoutAtEveryWidth(
   page: Page,
@@ -280,6 +282,7 @@ async function layoutAtEveryWidth(
   return page.getByRole("main").evaluate(
     (main, { narrowest, joiner }) => {
       const relations = ["=", "<", ">"];
+      const signs = ["+", "−", "×", "÷", ...relations];
       const breaks: string[] = [];
       const outside: string[] = [];
       let wrapped = 0;
@@ -298,14 +301,15 @@ async function layoutAtEveryWidth(
         const style = getComputedStyle(block);
         const sameLine = parseFloat(style.fontSize) * 0.6;
         const said = (block.textContent ?? "").trim();
-        // Each part's width with room to spare, before any narrowing.
+        const full = Math.floor(block.getBoundingClientRect().width);
+        // Each expression's and part's width on one line, with room to spare.
+        block.style.width = "10000px";
         const natural = new Map(
-          [...block.querySelectorAll("span.inline-block")].map((part) => [
-            part,
-            part.getBoundingClientRect().width,
+          [...block.querySelectorAll(".inline-block")].map((box) => [
+            box,
+            box.getBoundingClientRect().width,
           ]),
         );
-        const full = Math.floor(block.getBoundingClientRect().width);
         for (let width = full; width >= narrowest; width -= 2) {
           block.style.width = `${width}px`;
           const box = block.getBoundingClientRect();
@@ -340,20 +344,27 @@ async function layoutAtEveryWidth(
               spaced = false;
             }
           }
+          /** Whether a box drawn on one line is no wider than a line. */
+          const fits = (box: Element | null | undefined) =>
+            !box || (natural.get(box) ?? 0) <= right - left + 0.5;
           /** What a line break before `glyph` is, if it's not allowed. */
           const breakBefore = (glyph: Glyph, before: Glyph) => {
             if (!glyph.spaced) return "not at a space";
             if (!glyph.expression || glyph.expression !== before.expression) {
               return undefined;
             }
+            if (fits(glyph.expression)) {
+              return "inside an expression that fits its line";
+            }
             if (!glyph.part || glyph.part !== before.part) {
               return relations.includes(glyph.text)
                 ? undefined
                 : "not before a relation sign";
             }
-            return natural.get(glyph.part)! > right - left + 0.5
+            if (fits(glyph.part)) return "inside a part that fits its line";
+            return signs.includes(glyph.text)
               ? "wrapped"
-              : "inside a part that fits its line";
+              : "inside a part, not before a sign";
           };
           const middle = ({ box }: Glyph) => (box.top + box.bottom) / 2;
           for (const [i, glyph] of glyphs.entries()) {

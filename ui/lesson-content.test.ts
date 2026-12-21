@@ -40,7 +40,7 @@ describe("LessonLine", () => {
     ];
     const copy = structuredClone(comparison);
     expect(line(comparison)).toBe(
-      'ثم <bdi dir="rtl"><span class="inline-block">و<bdi dir="rtl">-٤</bdi></span> <span class="inline-block">&lt; <bdi dir="rtl">٣</bdi>،</span></bdi> ثم',
+      'ثم <bdi dir="rtl" class="inline-block"><span class="inline-block">و<bdi dir="rtl">-٤</bdi></span> <span class="inline-block">&lt;\u00A0<bdi dir="rtl">٣</bdi>،</span></bdi> ثم',
     );
     // The line itself is left as it was.
     expect(comparison).toEqual(copy);
@@ -56,7 +56,7 @@ describe("LessonLine", () => {
       ],
     };
     const drawn = (after: string) =>
-      `<bdi dir="rtl"><span class="inline-block"><bdi dir="rtl">٢</bdi> + <bdi dir="rtl">٣</bdi>${after}</span></bdi>`;
+      `<bdi dir="rtl" class="inline-block"><span class="inline-block"><bdi dir="rtl">٢</bdi> +\u00A0<bdi dir="rtl">٣</bdi>${after}</span></bdi>`;
     expect(line([plus, { type: "text", text: "،" }, plus])).toBe(
       `${drawn("،")}${drawn("")}`,
     );

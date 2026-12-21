@@ -24,14 +24,22 @@ function render(
   );
 }
 
-/** The whole expression, isolated right to left. */
+/** A single number or sign, isolated right to left. */
 const expression = (html: string, className?: string) =>
   `<bdi dir="rtl"${className ? ` class="${className}"` : ""}>${html}</bdi>`;
-/** A part a line can't break inside, unless it's wider than the line. */
+/**
+ * An expression of several pieces, isolated right to left: a block a line
+ * can't break inside, unless it's wider than the line.
+ */
+const block = (html: string, className?: string) =>
+  expression(html, `inline-block${className ? ` ${className}` : ""}`);
+/** One of its parts, a block of its own. */
 const part = (html: string) => `<span class="inline-block">${html}</span>`;
 /** A number, as NumberText draws it. */
 const number = (digits: string) => `<bdi dir="rtl">${digits}</bdi>`;
 
+/** The space after a sign, which a line can't break at. */
+const KEEP = "\u00A0";
 const SUBTRACTION = `<span class="font-bold">${SUBTRACTION_SIGN}</span>`;
 const BAR_OPEN = `<span class="me-[0.15em]">|${WORD_JOINER}</span>`;
 const BAR_CLOSE = '<span class="ms-[0.15em]">|</span>';
@@ -39,44 +47,55 @@ const BAR_CLOSE = '<span class="ms-[0.15em]">|</span>';
 describe("MathText", () => {
   it("isolates the expression right to left, in reading order, every number through NumberText", () => {
     expect(render("4 + -7 = -3")).toBe(
-      expression(
-        `${part(`${number("٤")} + ${number("-٧")}`)} ${part(`= ${number("-٣")}`)}`,
+      block(
+        `${part(`${number("٤")} +${KEEP}${number("-٧")}`)} ${part(`=${KEEP}${number("-٣")}`)}`,
       ),
     );
   });
 
+  it("puts a space before each sign that a line may break at, and one after it that it can't", () => {
+    const html = render("9 + 2 = 11");
+    expect(html).toContain(` +${KEEP}`);
+    expect(html).toContain(`</span> <span class="inline-block">=${KEEP}`);
+    expect(html).not.toMatch(/[+=] /u);
+  });
+
   it("draws subtraction with its own sign, never a negative number's minus", () => {
     expect(render("-2 - 3")).toBe(
-      expression(part(`${number("-٢")} ${SUBTRACTION} ${number("٣")}`)),
+      block(part(`${number("-٢")} ${SUBTRACTION}${KEEP}${number("٣")}`)),
     );
     expect(SUBTRACTION_SIGN).not.toBe("-");
   });
 
   it("puts no space inside brackets", () => {
     expect(render("(2 + 3) × 4")).toBe(
-      expression(part(`(${number("٢")} + ${number("٣")}) × ${number("٤")}`)),
+      block(
+        part(`(${number("٢")} +${KEEP}${number("٣")}) ×${KEEP}${number("٤")}`),
+      ),
     );
   });
 
   it("draws an absolute value's bars with a small gap inside, and no space", () => {
     const minusThree = `${BAR_OPEN}${number("-٣")}${BAR_CLOSE}`;
     expect(render("|-3| + 2")).toBe(
-      expression(part(`${minusThree} + ${number("٢")}`)),
+      block(part(`${minusThree} +${KEEP}${number("٢")}`)),
     );
     expect(render("(2 + |-3|) × 4")).toBe(
-      expression(part(`(${number("٢")} + ${minusThree}) × ${number("٤")}`)),
+      block(
+        part(`(${number("٢")} +${KEEP}${minusThree}) ×${KEEP}${number("٤")}`),
+      ),
     );
   });
 
   it("shows every other sign as it is", () => {
     expect(render("6 ÷ 3 < 4")).toBe(
-      expression(
-        `${part(`${number("٦")} ÷ ${number("٣")}`)} ${part(`&lt; ${number("٤")}`)}`,
+      block(
+        `${part(`${number("٦")} ÷${KEEP}${number("٣")}`)} ${part(`&lt;${KEEP}${number("٤")}`)}`,
       ),
     );
     expect(render("4 > 6 ÷ 3")).toBe(
-      expression(
-        `${part(number("٤"))} ${part(`&gt; ${number("٦")} ÷ ${number("٣")}`)}`,
+      block(
+        `${part(number("٤"))} ${part(`&gt;${KEEP}${number("٦")} ÷${KEEP}${number("٣")}`)}`,
       ),
     );
   });
@@ -91,10 +110,12 @@ describe("MathText", () => {
 
   it("draws the text written against an expression inside its first and last parts", () => {
     expect(render("-4 < 3", { before: "و", after: "،" })).toBe(
-      expression(`${part(`و${number("-٤")}`)} ${part(`&lt; ${number("٣")}،`)}`),
+      block(
+        `${part(`و${number("-٤")}`)} ${part(`&lt;${KEEP}${number("٣")}،`)}`,
+      ),
     );
     expect(render("2 + 3", { before: "(", after: ")." })).toBe(
-      expression(part(`(${number("٢")} + ${number("٣")}).`)),
+      block(part(`(${number("٢")} +${KEEP}${number("٣")}).`)),
     );
   });
 
@@ -109,7 +130,7 @@ describe("MathText", () => {
       expression(number("٥"), "text-lg"),
     );
     expect(render("2 + 3", { className: "text-lg" })).toBe(
-      expression(part(`${number("٢")} + ${number("٣")}`), "text-lg"),
+      block(part(`${number("٢")} +${KEEP}${number("٣")}`), "text-lg"),
     );
   });
 });
