@@ -4,6 +4,8 @@ import { skillTemplates } from "@content/templates";
 
 import { useLocationHash } from "@/client/use-location-hash";
 import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
+import { useDiagnosticAnswers } from "@/client/use-diagnostic-answers";
+import type { Attempt } from "@/domain/attempt";
 import { samePlace } from "@/domain/content";
 import type { ItemTemplate } from "@/domain/item";
 import {
@@ -24,6 +26,7 @@ import { GuideScreen } from "./guide-screen";
 import { LessonScreen } from "./lesson-screen";
 import { PracticeRoundScreen } from "./practice-round-screen";
 import { ScreenTitle } from "./screen-parts";
+import { StartingPointScreen } from "./starting-point-screen";
 import { SubjectScreen } from "./subject-screen";
 import { SubjectsScreen } from "./subjects-screen";
 
@@ -41,6 +44,9 @@ export function PracticeApp({
 }) {
   const student = useCurrentStudent();
   const hash = useLocationHash();
+  const diagnosticAnswers = useDiagnosticAnswers(
+    student && student !== UNREADABLE ? student.id : undefined,
+  );
 
   // Until the phone's storage and the address are read (the built page
   // itself, too, since it's made without either).
@@ -65,6 +71,9 @@ export function PracticeApp({
     );
   }
 
+  // They say whether a subject opens on a welcome.
+  if (diagnosticAnswers === undefined) return <Loading />;
+
   // A new screen for each address, so it opens at its top (ScreenTitle), and
   // for each student, so a round started for one student (before a switch in
   // another tab) never saves answers for the next.
@@ -75,6 +84,7 @@ export function PracticeApp({
       subjects={subjectsOf(subjects, student.subjects)}
       studentId={student.id}
       studentName={student.displayName}
+      diagnosticAnswers={diagnosticAnswers}
     />
   );
 }
@@ -100,21 +110,51 @@ function Screen({
   subjects,
   studentId,
   studentName,
+  diagnosticAnswers,
 }: {
   screen: PracticeScreen;
   subjects: readonly PracticeSubject[];
   studentId: string;
   studentName: string;
+  diagnosticAnswers: readonly Attempt[];
 }) {
-  if (screen.kind === "subjects") return <SubjectsScreen subjects={subjects} />;
   if (screen.kind === "guide") return <GuideScreen />;
 
-  const subject = subjects.find((s) => samePlace(s.place, screen.place));
-  if (!subject) return <SubjectsScreen subjects={subjects} />;
-  if (screen.kind === "subject") return <SubjectScreen subject={subject} />;
+  const subject =
+    screen.kind === "subjects"
+      ? undefined
+      : subjects.find((s) => samePlace(s.place, screen.place));
+  if (screen.kind === "subjects" || !subject) {
+    return (
+      <SubjectsScreen
+        subjects={subjects}
+        diagnosticAnswers={diagnosticAnswers}
+      />
+    );
+  }
+
+  const subjectScreen = (
+    <SubjectScreen subject={subject} diagnosticAnswers={diagnosticAnswers} />
+  );
+  if (screen.kind === "subject") return subjectScreen;
+
+  if (screen.kind === "starting-point") {
+    const unit = subject.units.find((u) => u.unit === screen.unit);
+    if (!unit || unit.diagnostic.length === 0) return subjectScreen;
+    return (
+      <StartingPointScreen
+        subject={subject}
+        unit={unit}
+        templatesOf={(skill) => templatesOf(subject, unit.unit, skill)}
+        studentId={studentId}
+        studentName={studentName}
+        attempts={diagnosticAnswers}
+      />
+    );
+  }
 
   const found = findSkill(subject, screen.unit, screen.skill);
-  if (!found) return <SubjectScreen subject={subject} />;
+  if (!found) return subjectScreen;
   // A review for a skill the unit doesn't have opens as the skill itself.
   const reviewFor = found.unit.skills.find(
     (s) => s.id === screen.reviewFor && s.id !== screen.skill,

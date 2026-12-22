@@ -332,6 +332,48 @@ export const ar = {
         ],
       },
     },
+    // A unit's diagnostic, "the starting point" for a student: it's never
+    // called a test, and nothing in it says a student is missing something.
+    startingPoint: {
+      title: "نقطة البداية",
+      // Before the first question, when a student opens a subject.
+      welcome: {
+        title: "أهلًا بك يا {name}",
+        lines: [
+          "نكتشف أولًا ما تعلّمته من قبل، لنبدأ من المكان المناسب لك.",
+          "لكل مهارة درس قصير وتدريب، فيه تلميحات عند الحاجة ومحاولة ثانية بعد الخطأ.",
+          "يعمل التدريب حتى دون إنترنت، وتُحفظ إجاباتك على هذا الجهاز.",
+        ],
+        // After the title above: "نقطة البداية أسئلة قصيرة، …".
+        about:
+          "أسئلة قصيرة، وليست امتحانًا، وليس مطلوبًا معرفة كل الإجابات. يمكنك التوقف في أي وقت، والمتابعة لاحقًا من حيث توقفت.",
+        begin: "لنبدأ",
+        browse: "تصفّح الدروس أولًا",
+      },
+      // The card on the subject's screen, until the last question.
+      card: {
+        begun: "تابع نقطة البداية",
+        about: "أسئلة قصيرة، وليست امتحانًا.",
+      },
+      // "السؤال ٣": how many there are isn't known before the end.
+      question: "السؤال",
+      // Not "check": nothing says whether an answer was right.
+      next: "التالي",
+      didntKnow: "لا أعرف بعد",
+      result: {
+        thanks: "شكرًا! عرفنا الآن من أين نبدأ.",
+        // Before the skills' names: one, or several.
+        passed: {
+          one: "أصبت في كل أسئلة هذه المهارة:",
+          several: "أصبت في كل أسئلة هذه المهارات:",
+        },
+        // The skill's title goes between the two: "لنبدأ بـ«جمع عددين»".
+        start: { before: "لنبدأ بـ«", after: "»" },
+        // Every skill is known, so there's none to start with.
+        allRight: "شكرًا! أصبت في كل الأسئلة. يمكنك التدرّب على أي مهارة.",
+        lessons: "تصفّح الدروس",
+      },
+    },
     // A subject: its units, each with its skills in order.
     subject: {
       noLessons: "لا توجد دروس في هذا المقرر بعد.",

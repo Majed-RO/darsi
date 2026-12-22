@@ -33,8 +33,12 @@ test("a student opens their subject, its units and a lesson, which also opens of
   await expect(subject).toContainText(gradeName(7));
   await expectNoSeriousA11yProblems(page);
 
-  // The subject: its units in teaching order, each with its skills.
+  // The subject, past its welcome (e2e/starting-point.spec.ts): its units in
+  // teaching order, each with its skills.
   await subject.click();
+  await page
+    .getByRole("link", { name: text.startingPoint.welcome.browse })
+    .click();
   await expect(page).toHaveURL(/\/practice#palestine\/math\/grade-7$/);
   await expect(screenTitle(page)).toHaveText(
     ["الرياضيات", gradeName(7)].join(ar.common.separator),
@@ -119,6 +123,9 @@ test.describe("on a phone that knows its student", () => {
 
     // From a subject; the phone's back button returns to it.
     await page.getByRole("link", { name: /الرياضيات/ }).click();
+    await page
+      .getByRole("link", { name: text.startingPoint.welcome.browse })
+      .click();
     await guide.click();
     await expect(screenTitle(page)).toHaveText(text.guide.title);
     await page.goBack();
