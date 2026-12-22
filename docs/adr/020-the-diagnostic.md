@@ -31,7 +31,7 @@ The rules are in `domain/diagnostic.ts`, a pure module like the practice round's
 
 - **The listed skills in order, stopping early:** once a skill's answers are both wrong, the later skills that build on it, directly or not, aren't tested. A student new to the unit answers a few questions instead of failing all of them.
 - **Then the prerequisites:** for each listed skill with a wrong answer, its direct prerequisites that are neither tested nor assumed, the unit's earliest first. Their own prerequisites aren't followed.
-- **Never more than 8 skills,** so 16 questions at most.
+- **Never more than 8 skills,** so 16 questions at most. Once 8 have their result, nothing more is asked, even if another phone's answers or a change of the unit's list would open another.
 
 ### Where to start
 
@@ -41,7 +41,7 @@ The rules are in `domain/diagnostic.ts`, a pure module like the practice round's
 
 ### Nothing else is stored
 
-- Where the student is in the diagnostic, its results and the start are worked out again from the saved attempts of the kind `diagnostic`, so it goes on where it stopped after a reload, and on another phone once its answers arrive. If two phones asked the same skill's questions while offline, the first two answers count.
+- Where the student is in the diagnostic, its results and the start are worked out again from the saved attempts of the kind `diagnostic`, so it goes on where it stopped after a reload, and on another phone once its answers arrive. If two phones asked the same skill's questions while offline, the first two answers count, those given at the same moment going by their ID, so every phone gets the same result. A skill with one answer is never assumed: its second question is asked before any other skill's.
 - The server checks each answer again as any other; "I don't know" is right for no question, so it's never flagged unless the phone claimed it was right.
 - Practice levels leave the diagnostic's attempts out, as before (ADR 019).
 

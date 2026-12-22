@@ -61,6 +61,7 @@ function answer(
 ): DiagnosticAttempt {
   return {
     ...PLACE,
+    id: `${skillId}-${second}`,
     kind: "diagnostic",
     skill: skillId,
     templateId: "t",
@@ -204,6 +205,51 @@ describe("diagnosticOf", () => {
     expect(now.answered).toBe(2);
   });
 
+  it("counts the same answers in any order, when some were given at one moment", () => {
+    const attempts = [
+      answer("a", true, 0),
+      answer("a", true, 1, { id: "x" }),
+      answer("a", false, 1, { id: "y" }),
+    ];
+    for (const read of [attempts, attempts.toReversed()]) {
+      expect(diagnosticOf(UNIT, read).results.get("a")).toBe("passed");
+    }
+  });
+
+  it("asks a begun skill's second question, though a skill passed elsewhere needs it", () => {
+    // One phone saw "c" fail and began "p1"; another had passed "c" earlier.
+    const now = diagnosticOf(UNIT, [
+      ...answers(["a", 2], ["c", 2]),
+      answer("p1", false, 50),
+    ]);
+    expect(now.assumed.has("p1")).toBe(false);
+    expect(now.next).toBe("p1");
+  });
+
+  it("asks no ninth skill when another phone's answers reopen a listed one", () => {
+    const unit: DiagnosticUnit = {
+      ...PLACE,
+      skills: [
+        skill("p"),
+        skill("s0", "p"),
+        skill("s1", "s0"),
+        ...Array.from({ length: 6 }, (_, i) => skill(`s${i + 2}`)),
+      ],
+      diagnostic: Array.from({ length: 8 }, (_, i) => `s${i}`),
+    };
+    // "s0" went wrong here, so "s1" was left out and "p" tested instead.
+    const { asked } = take(unit, (id) => id !== "s0");
+    expect(asked).toEqual(["s0", "s2", "s3", "s4", "s5", "s6", "s7", "p"]);
+    // The other phone's earlier answers pass "s0", so "s1" could be tested.
+    const merged = diagnosticOf(
+      unit,
+      asked.flatMap((id, i) => [answer(id, true, i), answer(id, true, i + 20)]),
+    );
+    expect(merged.results.size).toBe(MAX_DIAGNOSTIC_SKILLS);
+    expect(merged.next).toBeUndefined();
+    expect(merged.start).toBe("s1");
+  });
+
   it.each<[string, Partial<DiagnosticAttempt>]>([
     ["practice", { kind: "practice" }],
     ["another unit", { unit: "other" }],
@@ -337,29 +383,74 @@ describe("every way a diagnostic can go", () => {
     expect(longest).toBe(MAX_DIAGNOSTIC_SKILLS * QUESTIONS_PER_SKILL);
   });
 
-  it("holds the rules for any unit whose skills follow those they need", () => {
-    const units = fc
-      .integer({ min: 1, max: 14 })
-      .chain((size) =>
-        fc.record({
-          needs: fc.tuple(
-            ...Array.from({ length: size }, (_, i) =>
-              i === 0
-                ? fc.constant<number[]>([])
-                : fc.uniqueArray(fc.nat({ max: i - 1 }), { maxLength: 3 }),
-            ),
+  /** Units of up to 14 skills, each after those it needs. */
+  const units = fc
+    .integer({ min: 1, max: 14 })
+    .chain((size) =>
+      fc.record({
+        needs: fc.tuple(
+          ...Array.from({ length: size }, (_, i) =>
+            i === 0
+              ? fc.constant<number[]>([])
+              : fc.uniqueArray(fc.nat({ max: i - 1 }), { maxLength: 3 }),
           ),
-          listed: fc.uniqueArray(fc.nat({ max: size - 1 }), {
-            minLength: 1,
-            maxLength: MAX_DIAGNOSTIC_SKILLS,
-          }),
+        ),
+        listed: fc.uniqueArray(fc.nat({ max: size - 1 }), {
+          minLength: 1,
+          maxLength: MAX_DIAGNOSTIC_SKILLS,
         }),
-      )
-      .map(({ needs, listed }): DiagnosticUnit => ({
-        ...PLACE,
-        skills: needs.map((n, i) => skill(`s${i}`, ...n.map((p) => `s${p}`))),
-        diagnostic: listed.sort((a, b) => a - b).map((i) => `s${i}`),
-      }));
+      }),
+    )
+    .map(({ needs, listed }): DiagnosticUnit => ({
+      ...PLACE,
+      skills: needs.map((n, i) => skill(`s${i}`, ...n.map((p) => `s${p}`))),
+      diagnostic: listed.sort((a, b) => a - b).map((i) => `s${i}`),
+    }));
+
+  it("ends soundly from any saved answers, such as two phones' put together", () => {
+    // Answers to any skills, many at the same moment.
+    const saved = fc.array(
+      fc.record({
+        skill: fc.nat({ max: 13 }),
+        correct: fc.boolean(),
+        second: fc.nat({ max: 5 }),
+      }),
+      { maxLength: 24 },
+    );
+    fc.assert(
+      fc.property(units, saved, fc.boolean(), (unit, history, isRight) => {
+        const attempts = history.map(({ skill: s, correct, second }, i) =>
+          answer(`s${s}`, correct, second, { id: `id-${i}` }),
+        );
+        const from = diagnosticOf(unit, attempts);
+        expect(diagnosticOf(unit, attempts.toReversed())).toEqual(from);
+
+        let now = from;
+        while (now.next !== undefined) {
+          expect(now.results.size).toBeLessThan(MAX_DIAGNOSTIC_SKILLS);
+          attempts.push(
+            answer(now.next, isRight, 10 + attempts.length, {
+              id: `id-${attempts.length}`,
+            }),
+          );
+          now = diagnosticOf(unit, attempts);
+        }
+        for (const id of now.assumed) {
+          expect(attempts.some((a) => a.skill === id)).toBe(false);
+        }
+        const known = (id: string) =>
+          now.results.get(id) === "passed" || now.assumed.has(id);
+        if (now.start === undefined) {
+          expect(unit.skills.every(({ id }) => known(id))).toBe(true);
+        } else {
+          expect(known(now.start)).toBe(false);
+        }
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  it("holds the rules for any unit whose skills follow those they need", () => {
     const rights = fc.infiniteStream(fc.nat({ max: QUESTIONS_PER_SKILL }));
 
     fc.assert(

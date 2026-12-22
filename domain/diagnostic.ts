@@ -58,6 +58,7 @@ export type DiagnosticUnit = Pick<
 /** The fields of an attempt that the diagnostic reads. */
 export type DiagnosticAttempt = Pick<
   Attempt,
+  | "id"
   | "kind"
   | "curriculum"
   | "subject"
@@ -99,12 +100,16 @@ export function diagnosticOf(
 ): Diagnostic {
   const { skills } = unit;
   const results = new Map<string, SkillResult>();
+  /** Skills with a first answer but not yet a second. */
+  const begun = new Set<string>();
   let answered = 0;
   for (const { id } of skills) {
     const answers = answersOn(unit, id, attempts);
     answered += answers.length;
     if (answers.length === QUESTIONS_PER_SKILL) {
       results.set(id, resultOf(answers));
+    } else if (answers.length > 0) {
+      begun.add(id);
     }
   }
   const assumed = new Set(
@@ -113,6 +118,7 @@ export function diagnosticOf(
       .filter(
         (id) =>
           !results.has(id) &&
+          !begun.has(id) &&
           [...results].some(
             ([tested, result]) =>
               result === "passed" && dependsOn(skills, tested, id),
@@ -120,7 +126,7 @@ export function diagnosticOf(
       ),
   );
 
-  const next = nextSkill(unit, results, assumed);
+  const next = nextSkill(unit, results, begun, assumed);
   if (next !== undefined) return { answered, next, results, assumed };
   const start = startingSkill(skills, results, assumed);
   return { answered, results, assumed, ...(start !== undefined && { start }) };
@@ -129,7 +135,8 @@ export function diagnosticOf(
 /**
  * The student's answers to a skill's questions, in the order they were given.
  * Two phones that were both offline may have asked more than the skill's
- * questions; the first ones count.
+ * questions; the first ones count. Answers given at the same moment go by ID,
+ * so every phone counts the same ones, whatever order it reads them in.
  */
 function answersOn(
   unit: DiagnosticUnit,
@@ -144,7 +151,11 @@ function answersOn(
         a.unit === unit.unit &&
         a.skill === skill,
     )
-    .sort((a, b) => Date.parse(a.answeredAt) - Date.parse(b.answeredAt))
+    .sort(
+      (a, b) =>
+        Date.parse(a.answeredAt) - Date.parse(b.answeredAt) ||
+        (a.id < b.id ? -1 : 1),
+    )
     .slice(0, QUESTIONS_PER_SKILL);
 }
 
@@ -154,22 +165,28 @@ function resultOf(answers: readonly DiagnosticAttempt[]): SkillResult {
   return right === 0 ? "start-here" : "uncertain";
 }
 
-/** The next skill to test, or undefined when there's none left. */
+/**
+ * The next skill to test, or undefined when there's none left. Answers brought
+ * from another phone, or a list changed since, can leave a history that this
+ * order alone wouldn't make, so the limit comes first, and then a skill
+ * already begun.
+ */
 function nextSkill(
   { skills, diagnostic }: DiagnosticUnit,
   results: ReadonlyMap<string, SkillResult>,
+  begun: ReadonlySet<string>,
   assumed: ReadonlySet<string>,
 ): string | undefined {
+  if (results.size >= MAX_DIAGNOSTIC_SKILLS) return undefined;
   const failed = [...results.keys()].filter(
     (id) => results.get(id) === "start-here",
   );
   const canTest = (id: string) =>
     !results.has(id) && !failed.some((f) => dependsOn(skills, id, f));
 
-  const listed = diagnostic.find(canTest);
-  if (listed !== undefined) return listed;
+  const first = [...begun].find(canTest) ?? diagnostic.find(canTest);
+  if (first !== undefined) return first;
 
-  if (results.size >= MAX_DIAGNOSTIC_SKILLS) return undefined;
   // The direct prerequisites of the listed skills with a wrong answer, the
   // unit's earliest first. Those skills' own prerequisites aren't followed.
   const due = new Set(
