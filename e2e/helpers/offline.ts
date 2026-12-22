@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * The practice app's sync line, in its header. Scoped there because a page
@@ -20,6 +20,22 @@ export async function waitForOfflineCopy(page: Page): Promise<void> {
 }
 
 /**
+ * Waits until the practice page has created the phone-side store. Opening it
+ * sooner, without a version, would create an empty one in its place. It polls
+ * from here because `page.waitForFunction` doesn't wait for an async check:
+ * it takes the promise itself as a yes.
+ */
+async function storeCreated(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(async () =>
+        (await indexedDB.databases()).map((db) => db.name),
+      ),
+    )
+    .toContain("darsi");
+}
+
+/**
  * Puts `count` waiting answers for a synthetic student in the phone-side
  * store, and makes that student the current one. It writes the store's rows
  * directly (client/store.ts), until the practice screen can create answers.
@@ -30,9 +46,7 @@ export async function seedWaitingAnswers(
   studentId: string,
   count: number,
 ): Promise<void> {
-  await page.waitForFunction(async () =>
-    (await indexedDB.databases()).some((db) => db.name === "darsi"),
-  );
+  await storeCreated(page);
   await page.evaluate(
     async ({ studentId, count }) => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -77,9 +91,7 @@ export async function storeStudent(
   subjects:
     { curriculum: string; subject: string; grade: number }[] | undefined,
 ): Promise<void> {
-  await page.waitForFunction(async () =>
-    (await indexedDB.databases()).some((db) => db.name === "darsi"),
-  );
+  await storeCreated(page);
   await page.evaluate(async (subjects) => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open("darsi");
