@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
+import { diagnosticAnswers } from "@/client/use-diagnostic-answers";
 import { DIDNT_KNOW, type Given } from "@/domain/answer";
 import type { Attempt } from "@/domain/attempt";
 import type { UnitBundle } from "@/domain/content";
@@ -129,9 +130,8 @@ type Question = {
   key: string;
 };
 
-/** Where the student is: the answers so far, and the question they lead to. */
+/** Where the student's answers so far lead. */
 type Progress = {
-  attempts: readonly Attempt[];
   diagnostic: Diagnostic;
   /** Undefined once there's nothing left to ask. */
   question?: Question;
@@ -144,9 +144,10 @@ function Questions({
   studentId,
   attempts: saved,
 }: StartingPointProps) {
-  // Follows the answers given here; those another phone gives meanwhile count
-  // the next time the screen opens. An error here is a broken template, which
-  // the build should have caught: the nearest error page shows it.
+  // Worked out again after each answer given here, not whenever the phone's
+  // answers change, so a question never changes under the student's fingers.
+  // An error here is a broken template, which the build should have caught:
+  // the nearest error page shows it.
   const [progress, setProgress] = useState(() =>
     progressFrom(unit, templatesOf, saved),
   );
@@ -161,18 +162,22 @@ function Questions({
 
   async function save(attempt: Attempt) {
     setSaving(true);
+    let attempts: Attempt[];
     try {
-      await addAnswer(await getStore(), attempt);
+      const store = await getStore();
+      await addAnswer(store, attempt);
+      // Read back with those another tab saved, or a sync brought from
+      // another phone, since the screen opened: they count too.
+      attempts = await diagnosticAnswers(store, studentId);
     } catch {
+      // Saving the same answer again is safe, if only the reading failed.
       setUnsaved(attempt);
       setSaving(false);
       return;
     }
     setSaving(false);
     setUnsaved(undefined);
-    setProgress((current) =>
-      progressFrom(unit, templatesOf, [...current.attempts, attempt]),
-    );
+    setProgress(() => progressFrom(unit, templatesOf, attempts));
   }
 
   function answer({ skill, template, item, key }: Question, given: Given) {
@@ -236,12 +241,12 @@ function progressFrom(
 ): Progress {
   const diagnostic = diagnosticOf(unit, attempts);
   const skill = diagnostic.next;
-  if (skill === undefined) return { attempts, diagnostic };
+  if (skill === undefined) return { diagnostic };
   const templates = templatesOf(skill) ?? [];
   const item = diagnosticItem(unit, skill, templates, attempts, randomSeed);
   const template = templates.find((t) => t.id === item.templateId)!;
   const key = crypto.randomUUID();
-  return { attempts, diagnostic, question: { skill, template, item, key } };
+  return { diagnostic, question: { skill, template, item, key } };
 }
 
 /**

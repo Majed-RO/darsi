@@ -28,6 +28,18 @@ function isDiagnostic(record: AttemptRecord): boolean {
 }
 
 /**
+ * A student's diagnostic answers on the phone. Only these are checked: a
+ * student has a few of them, and may have thousands of practice answers.
+ */
+export async function diagnosticAnswers(
+  store: Store,
+  studentId: string,
+): Promise<Attempt[]> {
+  const records = await studentAnswers(store, studentId);
+  return attemptsIn(records.filter(isDiagnostic));
+}
+
+/**
  * Passes a student's diagnostic answers to `show` now and after every change
  * to the store (an answer, here or in another tab, or answers a sync brought),
  * until the returned function is called. When the store can't be read, there
@@ -39,12 +51,7 @@ export function watchDiagnosticAnswers(
   openStore: () => Promise<Store> = getStore,
 ): () => void {
   const reader = latestRead(
-    async () => {
-      const records = await studentAnswers(await openStore(), studentId);
-      // Only these are checked: a student has a few of them, and may have
-      // thousands of practice answers.
-      return attemptsIn(records.filter(isDiagnostic));
-    },
+    async () => diagnosticAnswers(await openStore(), studentId),
     (attempts) => show(attempts ?? []),
   );
   reader.refresh();

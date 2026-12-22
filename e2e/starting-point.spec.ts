@@ -198,6 +198,33 @@ test("a student can go to the lessons first, and one who gets everything right m
   await expect(page.getByText(text.card.about)).toHaveCount(0);
 });
 
+test("answers given in another tab meanwhile count from the next answer on", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/practice");
+  await storeStudent(page, [MATH_7]);
+  const other = await context.newPage();
+  for (const tab of [page, other]) {
+    await tab.goto("/practice#palestine/math/grade-7/order-of-operations");
+    await tab.reload();
+    await tab.getByRole("button", { name: text.welcome.begin }).click();
+    await expectQuestion(tab, 1);
+  }
+
+  // The other tab answers the first skill's two questions.
+  await answerDidntKnow(other);
+  await expectQuestion(other, 2);
+  await answerDidntKnow(other);
+  await expectQuestion(other, 3);
+
+  // This one still shows its first question. Once it's answered, the skill
+  // stays as the other tab left it, and the next question is the third.
+  await expectQuestion(page, 1);
+  await answerRight(page);
+  await expectQuestion(page, 3);
+});
+
 test("a unit without a starting point opens its subject", async ({ page }) => {
   await page.goto("/practice");
   await storeStudent(page, [MATH_7]);
