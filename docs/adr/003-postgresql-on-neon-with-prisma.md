@@ -26,6 +26,7 @@ The production database will hold real students' data. That data must never be c
 - A preview can't reach production data by construction, and a crossed setting stops the build instead of changing the wrong database.
 - Tests, previews and production use the same database engine and version, so a constraint that works in a test works in production.
 - Two Neon projects and two sets of connection strings are more to set up than one.
+- Neon stops a database nobody uses, and starting it again can take longer than Prisma waits for a connection. So the build first waits for the database to answer, for about a minute at most (`scripts/deploy/wait-for-database.ts`).
 - A failing migration stops the new deployment, but the current deployment keeps serving, on whatever migrations were already applied. Backward-compatible migrations are what keep that safe.
 - Neon's free tier suspends idle databases, so the first request after a pause is slower.
 - The Prisma client isn't committed. It's generated on every install (`postinstall`) and again at the start of every Vercel build, because Vercel reuses cached dependencies and then skips `postinstall`.

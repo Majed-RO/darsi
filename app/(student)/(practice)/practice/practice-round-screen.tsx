@@ -5,8 +5,9 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore, studentAnswers } from "@/client/store";
 import { requestSync } from "@/client/sync";
-import { type Answer, COMPARE_SIGNS, type CompareSign } from "@/domain/answer";
-import { type Attempt, attemptSchema } from "@/domain/attempt";
+import { attemptsIn } from "@/client/use-diagnostic-answers";
+import type { Answer, CompareSign } from "@/domain/answer";
+import type { Attempt } from "@/domain/attempt";
 import type { Block, UnitBundle } from "@/domain/content";
 import {
   afterAnswer,
@@ -45,23 +46,20 @@ import {
   roundVerdict,
   type SkillPlace,
 } from "@/domain/practice-round";
-import {
-  NOTHING_TYPED,
-  type TypedNumber,
-  typedValue,
-} from "@/domain/typed-number";
 import { ar } from "@/messages/ar";
 import { inTurn } from "@/messages/in-turn";
 import { withName } from "@/messages/with-name";
-import { AnswerKeypad } from "@/ui/answer-keypad";
-import { BusyButton } from "@/ui/busy-button";
 import { Button } from "@/ui/button";
 import { ItemTextView, LessonBlocks, LessonLine } from "@/ui/lesson-content";
 import { Loading } from "@/ui/loading";
-import { MathText } from "@/ui/math-text";
-import { NumberLineDrawing } from "@/ui/number-line";
 import { NumberText } from "@/ui/number-text";
 
+import {
+  AnswerForm,
+  CompareSignText,
+  QuestionText,
+  SaveFailed,
+} from "./question-parts";
 import { BackLink, ScreenTitle } from "./screen-parts";
 
 // A round of practice on one skill (domain/practice-round.ts): 5 questions,
@@ -245,11 +243,9 @@ function Round({
     void (async () => {
       let attempts: Attempt[] = [];
       try {
-        const saved = await studentAnswers(await getStore(), studentId);
-        attempts = saved.flatMap((record) => {
-          const parsed = attemptSchema.safeParse(record);
-          return parsed.success ? [parsed.data] : [];
-        });
+        attempts = attemptsIn(
+          await studentAnswers(await getStore(), studentId),
+        );
       } catch {
         // The phone's storage can't be read now: practice still works,
         // from level 1, and saving each answer tells the student if it
@@ -386,13 +382,9 @@ function Round({
           // to the screen's first question, where it stays on the title.
           focus={again || number > 1 || question.state.tryNumber > 1}
           id="question"
+          item={question.item}
           focusKey={`${question.key}-${question.state.tryNumber}`}
-        >
-          <LessonLine line={question.item.question.line} />
-        </QuestionText>
-        {question.item.question.numberLine && (
-          <NumberLineDrawing line={question.item.question.numberLine} />
-        )}
+        />
         <Hints
           hints={shownHints(template, question.item.numbers, question.state)}
         />
@@ -416,14 +408,7 @@ function Round({
         <ReviewSuggestion key={review.href} review={review} />
       ))}
       {unsaved ? (
-        <div className="flex flex-col gap-3">
-          <p role="alert" className="text-destructive">
-            {text.saveFailed}
-          </p>
-          <BusyButton busy={saving} onClick={() => void save(unsaved)}>
-            {text.retrySave}
-          </BusyButton>
-        </div>
+        <SaveFailed saving={saving} onRetry={() => void save(unsaved)} />
       ) : ended ? (
         <NextButton onClick={next}>
           {state.outcomes.length >= ROUND_LENGTH ? text.finish : text.next}
@@ -434,6 +419,7 @@ function Round({
           key={`${question.key}-${question.state.tryNumber}`}
           item={question.item}
           saving={saving}
+          submit={text.check}
           onAnswer={answer}
         />
       )}
@@ -482,34 +468,6 @@ function afterSaved(
     attempts,
     suggested: [...state.suggested, ...(suggestion?.misconceptions ?? [])],
   };
-}
-
-function QuestionText({
-  id,
-  focus,
-  focusKey,
-  children,
-}: {
-  id: string;
-  focus: boolean;
-  /** Changes for each question and try. */
-  focusKey: string;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLHeadingElement>(null);
-  useEffect(() => {
-    if (focus) ref.current?.focus();
-  }, [focus, focusKey]);
-  return (
-    <h2
-      id={id}
-      ref={ref}
-      tabIndex={-1}
-      className="text-xl leading-loose font-bold outline-none"
-    >
-      {children}
-    </h2>
-  );
 }
 
 /**
@@ -702,10 +660,6 @@ function RightAnswer({
   }
 }
 
-function CompareSignText({ sign }: { sign: CompareSign }) {
-  return <MathText tokens={[{ type: "operator", operator: sign }]} />;
-}
-
 /** The way on after a question ends; the focus moves to it. */
 function NextButton({
   onClick,
@@ -721,94 +675,6 @@ function NextButton({
       {children}
     </Button>
   );
-}
-
-/**
- * The student's answer: a number on the keypad, or one of the buttons, then
- * "check".
- */
-function AnswerForm({
-  item,
-  saving,
-  onAnswer,
-}: {
-  item: Item;
-  saving: boolean;
-  onAnswer: (answer: Answer) => void;
-}) {
-  const [typed, setTyped] = useState<TypedNumber>(NOTHING_TYPED);
-  const [chosen, setChosen] = useState<Answer>();
-  const given = item.kind === "number" ? typedValue(typed) : chosen;
-
-  return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (given !== undefined && !saving) onAnswer(given);
-      }}
-    >
-      {item.kind === "number" ? (
-        <AnswerKeypad
-          id="answer"
-          value={typed}
-          onChange={setTyped}
-          disabled={saving}
-        />
-      ) : (
-        <div
-          role="group"
-          aria-label={text.options}
-          className="flex flex-col gap-3"
-        >
-          {choicesOf(item).map(({ value, label }) => (
-            <button
-              key={String(value)}
-              type="button"
-              aria-pressed={chosen === value}
-              disabled={saving}
-              onClick={() => setChosen(value)}
-              className="flex min-h-12 items-center justify-center rounded-lg border-2 bg-background px-4 py-2 text-xl font-medium transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      <BusyButton
-        type="submit"
-        size="lg"
-        className="h-12 text-base"
-        busy={saving}
-        disabled={given === undefined}
-      >
-        {text.check}
-      </BusyButton>
-    </form>
-  );
-}
-
-/** The buttons of a question answered by choosing, in the order shown. */
-function choicesOf(item: Item): { value: Answer; label: ReactNode }[] {
-  switch (item.kind) {
-    case "choice":
-      return (item.options ?? []).map((option) => ({
-        value: option.index,
-        label: <LessonLine line={option.text} />,
-      }));
-    case "compare":
-      return COMPARE_SIGNS.map((sign) => ({
-        value: sign,
-        label: <CompareSignText sign={sign} />,
-      }));
-    case "true-false":
-      return [
-        { value: true, label: text.true },
-        { value: false, label: text.false },
-      ];
-    case "number":
-      return [];
-  }
 }
 
 /**

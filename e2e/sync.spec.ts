@@ -42,15 +42,23 @@ function watchSent(page: Page): string[] {
   return sent;
 }
 
-/** The IDs the server says it has, from every sync's answer. */
-function watchStored(page: Page): Set<string> {
-  const stored = new Set<string>();
-  page.on("response", async (response) => {
+/**
+ * The IDs the server says it has, from every sync's answer so far. Each
+ * answer is read as it arrives, since a reload drops it, and one that can't
+ * be read, such as one still arriving when the test ends, counts as empty.
+ */
+function watchStored(page: Page): () => Promise<string[]> {
+  const answers: Promise<string[]>[] = [];
+  page.on("response", (response) => {
     if (!response.url().endsWith(SYNC) || !response.ok()) return;
-    const answer = (await response.json()) as { stored: string[] };
-    for (const id of answer.stored) stored.add(id);
+    answers.push(
+      response.json().then(
+        (answer: { stored: string[] }) => answer.stored,
+        () => [],
+      ),
+    );
   });
-  return stored;
+  return async () => [...new Set((await Promise.all(answers)).flat())];
 }
 
 /** The IDs of the answers saved on the phone. */
@@ -167,10 +175,12 @@ test("answers given offline wait on the phone, and are sent once when the connec
   const saved = await savedIds(page);
   expect(saved).toHaveLength(ROUND_LENGTH);
   expect([...sent].sort()).toEqual([...saved].sort());
-  expect([...stored].sort()).toEqual([...saved].sort());
+  expect((await stored()).sort()).toEqual([...saved].sort());
 
-  // Opening the app again sends nothing more.
+  // Opening the app again syncs once more, and sends nothing.
+  const openingSync = page.waitForResponse((r) => r.url().endsWith(SYNC));
   await page.reload();
+  await openingSync;
   await expect(syncLine(page)).toHaveText(ar.sync.allSent);
   expect(sent).toHaveLength(ROUND_LENGTH);
 });

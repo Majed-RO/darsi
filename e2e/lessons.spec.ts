@@ -33,8 +33,12 @@ test("a student opens their subject, its units and a lesson, which also opens of
   await expect(subject).toContainText(gradeName(7));
   await expectNoSeriousA11yProblems(page);
 
-  // The subject: its units in teaching order, each with its skills.
+  // The subject, past its welcome (e2e/starting-point.spec.ts): its units in
+  // teaching order, each with its skills.
   await subject.click();
+  await page
+    .getByRole("link", { name: text.startingPoint.welcome.browse })
+    .click();
   await expect(page).toHaveURL(/\/practice#palestine\/math\/grade-7$/);
   await expect(screenTitle(page)).toHaveText(
     ["الرياضيات", gradeName(7)].join(ar.common.separator),
@@ -86,6 +90,54 @@ test.describe("on a phone that knows its student", () => {
 
     await expect(screenTitle(page)).toHaveText(text.subjects.title);
     await expect(page.getByText(text.subjects.none)).toBeVisible();
+  });
+
+  test("the guide opens from the first screen, from a subject, and offline", async ({
+    page,
+    context,
+  }) => {
+    await storeStudent(page, [MATH_7]);
+    await page.reload();
+    const guide = page.getByRole("link", { name: text.guide.title });
+
+    // From the first screen, and back to it.
+    await guide.click();
+    await expect(page).toHaveURL(/\/practice#guide$/);
+    await expect(screenTitle(page)).toHaveText(text.guide.title);
+    await expect(screenTitle(page)).toBeFocused();
+    const { ideas, use, more } = text.guide;
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(
+      [ideas, use, more].map((part) => part.title),
+    );
+    // The ideas are open; the other two parts open on a tap.
+    await expect(page.getByText(ideas.items[0]!.text)).toBeVisible();
+    for (const part of [use, more]) {
+      const first = page.getByText(part.items[0]!.text);
+      await expect(first).toBeHidden();
+      await page.getByRole("heading", { name: part.title }).click();
+      await expect(first).toBeVisible();
+    }
+    await expectNoSeriousA11yProblems(page);
+    await page.getByRole("link", { name: text.subjects.title }).click();
+    await expect(screenTitle(page)).toHaveText(text.subjects.title);
+
+    // From a subject; the phone's back button returns to it.
+    await page.getByRole("link", { name: /الرياضيات/ }).click();
+    await page
+      .getByRole("link", { name: text.startingPoint.welcome.browse })
+      .click();
+    await guide.click();
+    await expect(screenTitle(page)).toHaveText(text.guide.title);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/practice#palestine\/math\/grade-7$/);
+
+    // Offline, from the phone.
+    await waitForOfflineCopy(page);
+    await context.setOffline(true);
+    await page.goto("/practice#guide");
+    await page.reload();
+    await expect(screenTitle(page)).toHaveText(text.guide.title);
+    await context.setOffline(false);
   });
 
   test("another class's subject, or an unknown address, opens the student's subjects", async ({

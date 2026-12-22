@@ -11,6 +11,7 @@ import {
   MULTIPLY,
   multiply,
   questionNumbers,
+  savedAttempts,
   SKILL,
   signedInStudent,
   toArabicIndic,
@@ -35,31 +36,6 @@ const text = ar.practice.round;
  */
 function shown(page: Page) {
   return page.getByRole("main").locator('[role="status"]');
-}
-
-/** The attempts saved on the phone, oldest first. */
-async function savedAttempts(page: Page) {
-  return page.evaluate(async () => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("darsi");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const rows = await new Promise<{ attempt: Record<string, unknown> }[]>(
-      (resolve, reject) => {
-        const request = db
-          .transaction("attempts")
-          .objectStore("attempts")
-          .getAll();
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      },
-    );
-    db.close();
-    return rows
-      .map((row) => row.attempt)
-      .sort((a, b) => String(a.answeredAt).localeCompare(String(b.answeredAt)));
-  });
 }
 
 test("a student practises a round, with a second try, and the answers go to the server", async ({
