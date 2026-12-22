@@ -13,6 +13,7 @@ import {
   greeting,
   newStudents,
   ownPin,
+  practiceOpened,
   readSlip,
   type ShownSlip,
   tap,
@@ -96,7 +97,7 @@ async function signInWithCode(
   ).toBeVisible();
   await tap(page, ownPin(slip));
   await tap(page, ownPin(slip));
-  await expect(page).toHaveURL(/\/practice$/);
+  await practiceOpened(page);
 }
 
 /** The phone's current student's ID, as the store keeps it. */

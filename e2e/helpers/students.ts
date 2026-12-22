@@ -92,7 +92,23 @@ export function greeting(page: Page, name: string) {
   });
 }
 
-/** Opens the slip's link and signs in for the first time, choosing a PIN. */
+/**
+ * Waits until the practice app has opened after a sign-in, on its first
+ * screen. The address alone isn't enough: it changes while the page is still
+ * loading, and Next.js, as it starts, writes back the address the page
+ * opened with, which undoes a jump to a "#…" address made meanwhile.
+ */
+export async function practiceOpened(page: Page): Promise<void> {
+  await expect(page).toHaveURL(/\/practice$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    ar.practice.subjects.title,
+  );
+}
+
+/**
+ * Opens the slip's link and signs in for the first time, choosing a PIN;
+ * the practice app is open when it returns.
+ */
 export async function firstSignIn(page: Page, slip: ShownSlip, name: string) {
   await page.goto(`/sign-in#${digitsOf(slip)}`);
   await expect(greeting(page, name)).toBeVisible();
@@ -102,7 +118,7 @@ export async function firstSignIn(page: Page, slip: ShownSlip, name: string) {
   ).toBeVisible();
   await tap(page, ownPin(slip));
   await tap(page, ownPin(slip));
-  await expect(page).toHaveURL(/\/practice$/);
+  await practiceOpened(page);
 }
 
 /** On a class page: adds the class's math, grade 7, the sample's subject. */

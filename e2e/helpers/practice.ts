@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
 import { toWesternDigits } from "@/domain/digits";
 import { ar } from "@/messages/ar";
@@ -9,18 +9,11 @@ import { addMath7, firstSignIn, newStudents } from "./students";
 export const SKILL = "/practice#palestine/math/grade-7/order-of-operations";
 export const MULTIPLY = `${SKILL}/multiply`;
 
-/**
- * Signs a new student in, with the class's math added, and waits until the
- * practice app has opened: a jump to another address before then would be
- * undone by the sign-in's own page load still arriving.
- */
+/** Signs a new student in, with the class's math added. */
 export async function signedInStudent(page: Page, name: string): Promise<void> {
   const [slip] = await newStudents(page, name);
   await addMath7(page);
   await firstSignIn(page, slip!, name);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    ar.practice.subjects.title,
-  );
 }
 
 /** The question's numbers, in reading order, as Western numbers. */
