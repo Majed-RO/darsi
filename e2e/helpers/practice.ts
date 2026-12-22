@@ -23,8 +23,15 @@ export async function questionNumbers(page: Page): Promise<number[]> {
   return [...shown.matchAll(/-?[0-9]+/g)].map((match) => Number(match[0]));
 }
 
-/** Types a number on the answer keypad, minus key and all, and checks it. */
-export async function answerNumber(page: Page, value: number): Promise<void> {
+/**
+ * Types a number on the answer keypad, minus key and all, and sends it with
+ * the button named `send`.
+ */
+export async function answerNumber(
+  page: Page,
+  value: number,
+  send: string = ar.practice.round.check,
+): Promise<void> {
   const keypad = page.getByRole("group", { name: ar.practice.keypad.label });
   for (const digit of String(Math.abs(value))) {
     const shown = toArabicIndic(digit);
@@ -35,7 +42,34 @@ export async function answerNumber(page: Page, value: number): Promise<void> {
       .getByRole("button", { name: ar.practice.keypad.minus })
       .click();
   }
-  await page.getByRole("button", { name: ar.practice.round.check }).click();
+  await page.getByRole("button", { name: send, exact: true }).click();
+}
+
+/** The attempts saved on the phone, oldest first. */
+export async function savedAttempts(
+  page: Page,
+): Promise<Record<string, unknown>[]> {
+  return page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("darsi");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const rows = await new Promise<{ attempt: Record<string, unknown> }[]>(
+      (resolve, reject) => {
+        const request = db
+          .transaction("attempts")
+          .objectStore("attempts")
+          .getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      },
+    );
+    db.close();
+    return rows
+      .map((row) => row.attempt)
+      .sort((a, b) => String(a.answeredAt).localeCompare(String(b.answeredAt)));
+  });
 }
 
 export function toArabicIndic(digit: string): string {

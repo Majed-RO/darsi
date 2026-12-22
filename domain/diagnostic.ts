@@ -133,6 +133,37 @@ export function diagnosticOf(
 }
 
 /**
+ * How far a student is in a unit's diagnostic: `none` when the unit lists no
+ * skills, so it has no diagnostic.
+ */
+export type DiagnosticStage = "none" | "new" | "begun" | "finished";
+
+export function diagnosticStage(
+  unit: DiagnosticUnit,
+  attempts: readonly DiagnosticAttempt[],
+): DiagnosticStage {
+  if (unit.diagnostic.length === 0) return "none";
+  const { answered, next } = diagnosticOf(unit, attempts);
+  if (next === undefined) return "finished";
+  return answered === 0 ? "new" : "begun";
+}
+
+/**
+ * The unit whose diagnostic welcomes a student who opens a subject: the first
+ * one that has a diagnostic, until the student has answered a question of any
+ * of the subject's units.
+ */
+export function unitToWelcome<Unit extends DiagnosticUnit>(
+  units: readonly Unit[],
+  attempts: readonly DiagnosticAttempt[],
+): Unit | undefined {
+  const stages = units.map((unit) => diagnosticStage(unit, attempts));
+  return stages.some((stage) => stage === "begun" || stage === "finished")
+    ? undefined
+    : units[stages.indexOf("new")];
+}
+
+/**
  * The student's answers to a skill's questions, in the order they were given.
  * Two phones that were both offline may have asked more than the skill's
  * questions; the first ones count. Answers given at the same moment go by ID,

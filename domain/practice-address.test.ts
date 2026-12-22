@@ -27,6 +27,16 @@ describe("screenFromHash", () => {
     });
   });
 
+  it("opens a unit's starting point", () => {
+    expect(
+      screenFromHash("#palestine/math/grade-7/order-of-operations"),
+    ).toEqual({
+      kind: "starting-point",
+      place: MATH_7,
+      unit: "order-of-operations",
+    });
+  });
+
   it("opens a skill's lesson", () => {
     expect(
       screenFromHash("#palestine/math/grade-7/order-of-operations/multiply"),
@@ -89,13 +99,13 @@ describe("screenFromHash", () => {
     "#palestine/math/grade-7/unit/skill/review-for/other/more",
     "#palestine/math/grade-7/unit/skill/review-for/other/practice/more",
     "#palestine/math/grade-7/unit/skill/practice/review-for/other",
-    "#palestine/math/grade-7/practice",
     "#palestine/math/grade-7/unit/practice/practice/practice",
     "#palestine/math/grade-7/unit/skill/practice/",
     "#palestine/math/grade-7/unit/skill/Practice",
     "#palestine/math/grade-7/unit/Skill/practice",
     "#palestine/math",
-    "#palestine/math/grade-7/order-of-operations",
+    "#palestine/math/grade-7/Order",
+    "#palestine/math/grade-7/order-of-operations/",
     "#palestine/math/grade-7/order-of-operations/multiply/more",
     "#palestine/math/7",
     "#palestine/math/grade-13",
@@ -117,6 +127,9 @@ describe("hashOf", () => {
     expect(hashOf({ kind: "guide" })).toBe("#guide");
     expect(hashOf({ kind: "subject", place: MATH_7 })).toBe(
       "#palestine/math/grade-7",
+    );
+    expect(hashOf({ kind: "starting-point", place: MATH_7, unit: "u" })).toBe(
+      "#palestine/math/grade-7/u",
     );
     expect(
       hashOf({ kind: "lesson", place: MATH_7, unit: "u", skill: "s" }),
@@ -145,6 +158,11 @@ describe("hashOf", () => {
     fc.constant({ kind: "subjects" as const }),
     fc.constant({ kind: "guide" as const }),
     fc.record({ kind: fc.constant("subject" as const), place }),
+    fc.record({
+      kind: fc.constant("starting-point" as const),
+      place,
+      unit: id,
+    }),
     fc.record(
       {
         kind: fc.constantFrom("lesson" as const, "practice" as const),
