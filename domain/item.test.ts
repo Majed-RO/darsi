@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import { DIDNT_KNOW } from "./answer";
 import {
   checkAnswer,
   collidingMisconceptions,
@@ -286,6 +287,12 @@ describe("checkAnswer", () => {
 
   it("matches no misconception to another wrong answer", () => {
     expect(checkAnswer(addThenMultiply, numbers, 15)).toEqual({
+      correct: false,
+    });
+  });
+
+  it("takes a student not knowing as not right, with no misconception", () => {
+    expect(checkAnswer(addThenMultiply, numbers, DIDNT_KNOW)).toEqual({
       correct: false,
     });
   });

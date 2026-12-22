@@ -1,7 +1,7 @@
 # ADR 007: Content as files, checked and compiled at build time
 
 - **Status:** Accepted
-- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates and their review page added on 2026-12-11; the misconception library and skill IDs unique within a subject added on 2026-12-14; the second explanation, ambiguous answers in attempts and number lines in templates' texts added on 2026-12-15; the exercise pattern library, an absolute value's bars and the review page's table of contents added on 2026-12-20
+- **Date:** 2026-12-08; the grade's unit order and `units.json` added on 2026-12-10; item templates and their review page added on 2026-12-11; the misconception library and skill IDs unique within a subject added on 2026-12-14; the second explanation, ambiguous answers in attempts and number lines in templates' texts added on 2026-12-15; the exercise pattern library, an absolute value's bars and the review page's table of contents added on 2026-12-20; the skills a unit's diagnostic tests added on 2026-12-22
 
 ## Context
 
@@ -30,7 +30,7 @@ LICENSE.md
     grade-<n>/                   1 to 12
       grade.ts                   the grade's units, in teaching order
       <unit>/                    for example order-of-operations
-        unit.ts                  title, published, the skills in order
+        unit.ts                  title, published, the skills in order, the diagnostic's list
         skills/<skill>/lesson.md one lesson per skill
         skills/<skill>/another-way.md     optional: a second explanation
         skills/<skill>/templates.ts       the skill's item templates
@@ -42,6 +42,7 @@ LICENSE.md
 - **`subject.ts`, `grade.ts` and `unit.ts` are TypeScript modules** whose default export `satisfies` a type from `domain/content.ts`, so the editor checks them while they're written. The build validates them again with Zod. Like `domain/`, the content root is pure: it may import only types, from `domain/`. Template tests also import the test helper, `test/item-templates.ts`.
 - **The order of units** is the list in `grade.ts`, which the catalog and the app follow. Every unit folder must be listed once, and every listed unit must have its folder. A grade with no unit folders yet may leave `grade.ts` out, so a new grade's empty folder builds.
 - **The skill map** is the list of skills in `unit.ts`, each with a kind (`prerequisite` or `core`) and the skills it needs. Every skill listed must have its folder and lesson, and every skill folder must be listed. `domain/skill-map.ts` refuses duplicates, unknown or repeated prerequisites, and cycles.
+- **The diagnostic's list** (`diagnostic` in `unit.ts`, optional) names the core skills the unit's diagnostic tests first, in the unit's order, at most 8; the build refuses any other list, and the unit's bundle carries it to the phone ([ADR 020](020-the-diagnostic.md)).
 - **A skill's ID is unique within its subject,** across all its units and grades, not only within its unit, so it names one skill wherever it's used: a student's progress in it, or a suggestion to review it. It describes the skill (`compare-integers`), never its position, and doesn't change once answers point to it. A prerequisite must be a skill of the same unit, so a skill serves as a prerequisite in one unit only. Naming a skill of another unit or grade as a prerequisite isn't supported yet.
 - **A lesson** is Markdown with front matter: `reviewed`, the `objective` and a `check` question with its answer. The body allows paragraphs, `##` headings, lists (not nested; a numbered one starts at 1), bold text, inline math and SVG pictures from the unit's `assets/` folder with alt text. Anything else (HTML, links, tables, other headings) fails the build with its line number.
 - **A second explanation,** `another-way.md`, is optional: the skill explained another way (with a picture instead of the rule, say), offered to a student who gets the skill's easiest questions wrong ([ADR 019](019-practice-rounds.md)). It's written and checked like a lesson's body, pictures included, and its front matter is `reviewed` only, since the objective and the quick check are the lesson's. A skill's folder holds only `lesson.md`, `another-way.md`, `templates.ts` and `templates.test.ts`; anything else, such as a misspelled name, fails the build rather than being left out.

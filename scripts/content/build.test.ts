@@ -170,6 +170,22 @@ describe("buildContent", () => {
     );
   });
 
+  it("gives the bundle the skills its diagnostic tests first, or none", async () => {
+    const listOf = async (files: Record<string, string>) => {
+      const result = await build(files);
+      return result.ok ? result.bundles[0]?.diagnostic : result.problems;
+    };
+    expect(await listOf(SOUND)).toEqual([]);
+    expect(
+      await listOf({
+        ...SOUND,
+        [`${UNIT}/unit.ts`]: unitFile(
+          `title: "وحدة", published: true, ${SKILLS}, diagnostic: ["order"]`,
+        ),
+      }),
+    ).toEqual(["order"]);
+  });
+
   it("gives the same content version twice, and a new one after a change", async () => {
     const versionOf = async (files: Record<string, string>) => {
       const result = await build(files);
@@ -993,6 +1009,18 @@ describe("buildContent", () => {
           file: `${UNIT}/unit.ts`,
           message:
             "these skills depend on each other in a circle: add → order → add",
+        },
+      ],
+      [
+        "a diagnostic listing a skill the unit doesn't have",
+        {
+          [`${UNIT}/unit.ts`]: unitFile(
+            `title: "وحدة", published: true, ${SKILLS}, diagnostic: ["other"]`,
+          ),
+        },
+        {
+          file: `${UNIT}/unit.ts`,
+          message: `the diagnostic lists "other", which isn't in this unit`,
         },
       ],
       [

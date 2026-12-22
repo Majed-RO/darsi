@@ -339,7 +339,8 @@ describe("sameItem", () => {
   const item = chooseItem([template("t", 1)], 1, [], counting());
 
   it("matches the same template with the same numbers", () => {
-    expect(sameItem(item, { ...item, seed: item.seed + 1 })).toBe(true);
+    const again: Item = { ...item, seed: item.seed + 1 };
+    expect(sameItem(item, again)).toBe(true);
   });
 
   it("tells apart other numbers or another template", () => {

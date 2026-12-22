@@ -33,6 +33,7 @@ function bundle(place: typeof MATH_7, unit: string): UnitBundle {
         },
       },
     ],
+    diagnostic: [],
   };
 }
 

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
+import { DIDNT_KNOW } from "@/domain/answer";
 import type { Attempt } from "@/domain/attempt";
 import { MAX_ITEM_NUMBERS } from "@/domain/item";
 import { MAX_SEED } from "@/domain/rng";
@@ -138,6 +139,32 @@ describe("receiveAttempts", () => {
       serverCorrect: false,
       flagged: true,
     });
+  });
+
+  it("stores that a student didn't know, as wrong and not flagged", async () => {
+    const { student } = await signedInStudent();
+    const attempt: Attempt = {
+      ...makeAttempt(student.studentId),
+      kind: "diagnostic",
+      answer: DIDNT_KNOW,
+      correct: false,
+    };
+
+    expect(await receiveAttempts(student, [attempt])).toEqual({
+      ok: true,
+      stored: [attempt.id],
+    });
+    expect(await storedRow(attempt.id)).toMatchObject({
+      kind: "diagnostic",
+      answer: DIDNT_KNOW,
+      deviceCorrect: false,
+      serverCorrect: false,
+      misconceptionId: null,
+      flagged: false,
+    });
+    // It comes back to the student's phones like any answer.
+    const { pulled } = await pullAttempts(student, null);
+    expect(pulled.map((answer) => answer.attempt)).toEqual([attempt]);
   });
 
   it("stores an answer it can't check, flagged, with no verdict of its own", async () => {

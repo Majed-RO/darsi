@@ -33,6 +33,8 @@ import {
   type Answer,
   type AnswerKind,
   type AnswerOf,
+  DIDNT_KNOW,
+  type Given,
   isAnswerOf,
 } from "./answer.ts";
 import { idSchema, type Line } from "./content.ts";
@@ -310,13 +312,15 @@ export type Checked = {
  * Whether an answer to an item is right, and which misconception it shows.
  * A wrong answer that two or more misconceptions give is attributed to none:
  * nothing tells which belief the student holds, and the wrong one would
- * suggest reviewing the wrong skill.
+ * suggest reviewing the wrong skill. A student who doesn't know isn't right,
+ * and shows no misconception.
  */
 export function checkAnswer(
   template: ItemTemplate,
   numbers: Numbers,
-  given: Answer,
+  given: Given,
 ): Checked {
+  if (given === DIDNT_KNOW) return { correct: false };
   const expected: Answer = template.answerOf(numbers);
   if (given === expected) return { correct: true };
   const misconceptions: readonly Misconception<string, Answer>[] =

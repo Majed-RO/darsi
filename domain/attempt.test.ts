@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { DIDNT_KNOW } from "./answer";
 import {
   type Attempt,
   attemptSchema,
@@ -140,6 +141,28 @@ describe("attemptSchema", () => {
       attemptSchema.safeParse({ ...attempt, misconceptionId: null }).success,
     ).toBe(true);
   });
+
+  const didntKnow: Attempt = {
+    ...attempt,
+    kind: "diagnostic",
+    answer: DIDNT_KNOW,
+    misconceptionId: null,
+  };
+
+  it("accepts a student who didn't know, in the diagnostic", () => {
+    expect(attemptSchema.parse(didntKnow)).toEqual(didntKnow);
+  });
+
+  it.each<[string, Partial<Attempt>]>([
+    ["in practice", { kind: "practice" }],
+    ["as a right answer", { correct: true }],
+    ["with a misconception", { misconceptionId: "left-to-right" }],
+    ["with an ambiguous list", { ambiguousMisconceptionIds: both }],
+  ])("refuses a student who didn't know %s", (_, change) => {
+    expect(attemptSchema.safeParse({ ...didntKnow, ...change }).success).toBe(
+      false,
+    );
+  });
 });
 
 describe("countsTowardMastery", () => {
@@ -152,6 +175,7 @@ describe("countsTowardMastery", () => {
 
 describe("isUnmatchedWrong", () => {
   const unmatched = {
+    answer: "15",
     correct: false,
     misconceptionId: null,
     ambiguousMisconceptionIds: [],
@@ -172,6 +196,10 @@ describe("isUnmatchedWrong", () => {
         ambiguousMisconceptionIds: ["left-to-right", "added-instead"],
       }),
     ).toBe(false);
+  });
+
+  it("doesn't count a student who didn't know, who gave no answer to match", () => {
+    expect(isUnmatchedWrong({ ...unmatched, answer: DIDNT_KNOW })).toBe(false);
   });
 });
 
