@@ -105,6 +105,14 @@ test.describe("on a phone that knows its student", () => {
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(
       [ideas, use, more].map((part) => part.title),
     );
+    // The ideas are open; the other two parts open on a tap.
+    await expect(page.getByText(ideas.items[0]!.text)).toBeVisible();
+    for (const part of [use, more]) {
+      const first = page.getByText(part.items[0]!.text);
+      await expect(first).toBeHidden();
+      await page.getByRole("heading", { name: part.title }).click();
+      await expect(first).toBeVisible();
+    }
     await expectNoSeriousA11yProblems(page);
     await page.getByRole("link", { name: text.subjects.title }).click();
     await expect(screenTitle(page)).toHaveText(text.subjects.title);
