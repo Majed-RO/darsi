@@ -6,6 +6,7 @@
 //   /practice                                                  the student's subjects
 //   /practice#guide                                            how learning in Darsi works
 //   /practice#palestine/math/grade-7                           a subject: its units and skills
+//   /practice#palestine/math/grade-7/<unit>                    a unit's starting point: its diagnostic
 //   /practice#palestine/math/grade-7/<unit>/<skill>            a skill's lesson
 //   /practice#palestine/math/grade-7/<unit>/<skill>/practice   a round of practice on the skill
 //
@@ -33,6 +34,7 @@ export type PracticeScreen =
   | { kind: "subjects" }
   | { kind: "guide" }
   | { kind: "subject"; place: ContentPlace }
+  | { kind: "starting-point"; place: ContentPlace; unit: string }
   | ({ kind: "lesson" } & OnSkill)
   | ({ kind: "practice" } & OnSkill);
 
@@ -61,7 +63,9 @@ export function screenFromHash(hash: string): PracticeScreen {
 
   const place = { curriculum: curriculum!, subject: subject!, grade };
   if (unit === undefined) return { kind: "subject", place };
-  if (!isId(unit) || !isId(skill)) return SUBJECTS;
+  if (!isId(unit)) return SUBJECTS;
+  if (skill === undefined) return { kind: "starting-point", place, unit };
+  if (!isId(skill)) return SUBJECTS;
 
   const end = skillAddressEnd(rest);
   if (end === undefined) return SUBJECTS;
@@ -69,7 +73,7 @@ export function screenFromHash(hash: string): PracticeScreen {
     kind: end.practice ? "practice" : "lesson",
     place,
     unit,
-    skill: skill!,
+    skill,
     ...(end.reviewFor !== undefined && { reviewFor: end.reviewFor }),
   };
 }
@@ -97,6 +101,8 @@ export function hashOf(screen: PracticeScreen): string {
       return GUIDE;
     case "subject":
       return `#${placePath(screen.place)}`;
+    case "starting-point":
+      return `#${placePath(screen.place)}/${screen.unit}`;
     case "lesson":
       return skillPath(screen);
     case "practice":

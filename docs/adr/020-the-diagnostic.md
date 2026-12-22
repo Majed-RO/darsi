@@ -14,7 +14,7 @@ A student who opens a unit may know half of it, or may be missing something from
 
 ## Decision
 
-The rules are in `domain/diagnostic.ts`, a pure module like the practice round's. The screens that will use them aren't part of this decision.
+The rules are in `domain/diagnostic.ts`, a pure module like the practice round's. The screen that follows them is `starting-point-screen.tsx`, in the practice app ([ADR 018](018-the-practice-app.md)).
 
 ### What it asks
 
@@ -38,6 +38,14 @@ The rules are in `domain/diagnostic.ts`, a pure module like the practice round's
 - **The earliest skill with a wrong answer,** uncertain ones included.
 - **With no wrong answer,** the first skill after the last one passed that the student is ready for (every prerequisite passed or assumed), or, with none after it, the unit's first such skill. Taking the unit's first such skill at once would send a student who got everything right back to an early skill merely because it wasn't tested.
 - **Nowhere,** when every skill is passed or assumed.
+
+### What the student sees
+
+- **It's called "the starting point"** («نقطة البداية»), never a test, and it's never forced. Until its first answer, opening the subject from the first screen shows a welcome that says what's coming, with a way to the lessons instead. Coming back from a lesson doesn't show it again.
+- **A card in the unit** leads to it, or back to it once it's begun, and goes away when it's finished.
+- **One question after another,** each with its number but no total, since how many there are depends on the answers. Nothing says whether an answer was right.
+- **The end names the skills passed,** if any, and leads to the lesson to start with. It shows no score and doesn't mention what went wrong.
+- **Each answer is saved on the phone before the next question shows,** so leaving at any moment loses nothing.
 
 ### Nothing else is stored
 
