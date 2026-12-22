@@ -27,6 +27,7 @@ The practice app is where students read lessons and, later, practise. Several ea
   | Address | Screen |
   |---|---|
   | `/practice` | The student's subjects, always first, even with one subject |
+  | `/practice#guide` | How learning in Darsi works: one guide for every subject, opened from the first screen and from each subject |
   | `/practice#palestine/math/grade-7` | A subject: its units as headings, each with its skills in order |
   | `/practice#palestine/math/grade-7/<unit>/<skill>` | A skill's lesson, with its quick check |
 

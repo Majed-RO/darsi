@@ -19,6 +19,12 @@ export function SubjectScreen({ subject }: { subject: PracticeSubject }) {
         {ar.common.separator}
         {gradeName(place.grade)}
       </ScreenTitle>
+      <a
+        href={hashOf({ kind: "guide" })}
+        className="w-fit text-sm underline underline-offset-4"
+      >
+        {ar.practice.guide.title}
+      </a>
       {units.length === 0 && (
         <p className="text-muted-foreground">{text.noLessons}</p>
       )}

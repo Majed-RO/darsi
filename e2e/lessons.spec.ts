@@ -88,6 +88,51 @@ test.describe("on a phone that knows its student", () => {
     await expect(page.getByText(text.subjects.none)).toBeVisible();
   });
 
+  test("the guide opens from the first screen, from a subject, and offline", async ({
+    page,
+    context,
+  }) => {
+    await storeStudent(page, [MATH_7]);
+    await page.reload();
+    const guide = page.getByRole("link", { name: text.guide.title });
+
+    // From the first screen, and back to it.
+    await guide.click();
+    await expect(page).toHaveURL(/\/practice#guide$/);
+    await expect(screenTitle(page)).toHaveText(text.guide.title);
+    await expect(screenTitle(page)).toBeFocused();
+    const { ideas, use, more } = text.guide;
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(
+      [ideas, use, more].map((part) => part.title),
+    );
+    // The ideas are open; the other two parts open on a tap.
+    await expect(page.getByText(ideas.items[0]!.text)).toBeVisible();
+    for (const part of [use, more]) {
+      const first = page.getByText(part.items[0]!.text);
+      await expect(first).toBeHidden();
+      await page.getByRole("heading", { name: part.title }).click();
+      await expect(first).toBeVisible();
+    }
+    await expectNoSeriousA11yProblems(page);
+    await page.getByRole("link", { name: text.subjects.title }).click();
+    await expect(screenTitle(page)).toHaveText(text.subjects.title);
+
+    // From a subject; the phone's back button returns to it.
+    await page.getByRole("link", { name: /الرياضيات/ }).click();
+    await guide.click();
+    await expect(screenTitle(page)).toHaveText(text.guide.title);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/practice#palestine\/math\/grade-7$/);
+
+    // Offline, from the phone.
+    await waitForOfflineCopy(page);
+    await context.setOffline(true);
+    await page.goto("/practice#guide");
+    await page.reload();
+    await expect(screenTitle(page)).toHaveText(text.guide.title);
+    await context.setOffline(false);
+  });
+
   test("another class's subject, or an unknown address, opens the student's subjects", async ({
     page,
   }) => {
