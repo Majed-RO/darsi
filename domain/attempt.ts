@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 
+import { DIDNT_KNOW } from "./answer.ts";
 import { idSchema, gradeSchema } from "./content.ts";
 import {
   LEVELS,
@@ -125,6 +126,19 @@ export const attemptSchema = z
       message:
         "only a wrong answer attributed to no misconception lists the two or more it matched",
     },
+  )
+  .refine(
+    (attempt) =>
+      attempt.answer !== DIDNT_KNOW ||
+      (attempt.kind === "diagnostic" &&
+        !attempt.correct &&
+        attempt.misconceptionId === null &&
+        attempt.ambiguousMisconceptionIds.length === 0),
+    {
+      path: ["answer"],
+      message:
+        "only the diagnostic takes a student not knowing, as a wrong answer that shows no misconception",
+    },
   );
 
 export type Attempt = z.infer<typeof attemptSchema>;
@@ -143,16 +157,18 @@ export function countsTowardMastery(
 /**
  * Whether a wrong answer matched no known misconception: the evidence for
  * which misconception messages the content is missing. An answer that two or
- * more misconceptions give matched them, though it's attributed to none.
+ * more misconceptions give matched them, though it's attributed to none. A
+ * student who said they don't know gave no answer to match.
  */
 export function isUnmatchedWrong(
   attempt: Pick<
     Attempt,
-    "correct" | "misconceptionId" | "ambiguousMisconceptionIds"
+    "answer" | "correct" | "misconceptionId" | "ambiguousMisconceptionIds"
   >,
 ): boolean {
   return (
     !attempt.correct &&
+    attempt.answer !== DIDNT_KNOW &&
     attempt.misconceptionId === null &&
     attempt.ambiguousMisconceptionIds.length === 0
   );

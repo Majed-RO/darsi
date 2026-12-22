@@ -35,6 +35,16 @@ export type AnswerOf = {
 
 export type Answer = AnswerOf[AnswerKind];
 
+/**
+ * What an attempt stores when the student said they don't know: not an answer
+ * of any kind, so it's never read as a number, a sign or an option. Only the
+ * diagnostic offers it (ADR 020).
+ */
+export const DIDNT_KNOW = "didnt-know";
+
+/** What a student gives a question: an answer, or that they don't know. */
+export type Given = Answer | typeof DIDNT_KNOW;
+
 export type TypedNumber =
   | { ok: true; value: number }
   /** "empty": nothing typed, which isn't a wrong answer but no answer. */
@@ -87,17 +97,19 @@ export function isAnswerOf<K extends AnswerKind>(
   return false;
 }
 
-/** An answer as an attempt stores it. */
-export function encodeAnswer(kind: AnswerKind, answer: Answer): string {
-  if (!isAnswerOf(kind, answer)) {
-    throw new TypeError(`Not a ${kind} answer: ${String(answer)}`);
+/** What a student gave a question, as an attempt stores it. */
+export function encodeAnswer(kind: AnswerKind, given: Given): string {
+  if (given === DIDNT_KNOW) return given;
+  if (!isAnswerOf(kind, given)) {
+    throw new TypeError(`Not a ${kind} answer: ${String(given)}`);
   }
-  return String(answer);
+  return String(given);
 }
 
 /**
  * Reads back an answer that `encodeAnswer` wrote, or `undefined` for any
- * other text: the server only accepts answers written that way.
+ * other text (`DIDNT_KNOW` included, which is no answer): the server only
+ * accepts answers written that way.
  */
 export function decodeAnswer<K extends AnswerKind>(
   kind: K,

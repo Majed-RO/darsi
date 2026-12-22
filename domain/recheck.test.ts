@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { encodeAnswer } from "./answer.ts";
+import { DIDNT_KNOW, encodeAnswer } from "./answer.ts";
 import type { Attempt } from "./attempt.ts";
 import {
   checkAnswer,
@@ -124,6 +124,19 @@ describe("recheckAttempt", () => {
         SKILLS,
       ),
     ).toEqual({ serverCorrect: false, problem: "different-verdict" });
+  });
+
+  it("agrees that a student who didn't know isn't right, and flags any other verdict", () => {
+    const didntKnow: Attempt = {
+      ...answered(SEED, right + 1),
+      kind: "diagnostic",
+      answer: DIDNT_KNOW,
+    };
+    expect(recheckAttempt(didntKnow, SKILLS)).toEqual({ serverCorrect: false });
+    expect(recheckAttempt({ ...didntKnow, correct: true }, SKILLS)).toEqual({
+      serverCorrect: false,
+      problem: "different-verdict",
+    });
   });
 
   it("can't check a template it doesn't have, or another version of it", () => {

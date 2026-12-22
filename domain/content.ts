@@ -78,6 +78,9 @@ export const skillEntrySchema = z.strictObject({
   prerequisites: z.array(idSchema).default([]),
 });
 
+/** The most skills a diagnostic tests, those a wrong answer adds included. */
+export const MAX_DIAGNOSTIC_SKILLS = 8;
+
 /** `unit.ts`: the unit and its skills, in the order they're learned. */
 export const unitFileSchema = z.strictObject({
   title: textSchema,
@@ -87,6 +90,11 @@ export const unitFileSchema = z.strictObject({
    */
   published: z.boolean(),
   skills: z.array(skillEntrySchema).min(1),
+  /**
+   * The core skills the unit's diagnostic tests first, in the skills' order
+   * (ADR 020). A unit without them has no diagnostic.
+   */
+  diagnostic: z.array(idSchema).max(MAX_DIAGNOSTIC_SKILLS).default([]),
 });
 
 export type UnitFile = z.input<typeof unitFileSchema>;
@@ -241,6 +249,8 @@ export const unitBundleSchema = z.strictObject({
       }),
     )
     .min(1),
+  /** The skills the unit's diagnostic tests first; none for no diagnostic. */
+  diagnostic: z.array(idSchema),
 });
 
 export type UnitBundle = z.infer<typeof unitBundleSchema>;

@@ -18,4 +18,5 @@ export default {
       prerequisites: ["without-brackets"],
     },
   ],
+  diagnostic: ["without-brackets", "with-brackets"],
 } satisfies UnitFile;

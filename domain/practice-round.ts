@@ -19,7 +19,7 @@
 // right, right (up to 2), wrong twice (down to 1), right. Her next round starts
 // at level 1, one right answer into the run, so one more moves her up to 2.
 
-import { type Answer, encodeAnswer } from "./answer.ts";
+import { encodeAnswer, type Given } from "./answer.ts";
 import {
   type Attempt,
   countsTowardMastery,
@@ -81,6 +81,9 @@ export type RoundKind = Extract<
   Attempt["kind"],
   "practice" | "suggested-review"
 >;
+
+/** What tells one question from another: its template and its numbers. */
+export type AskedItem = Pick<Item, "templateId" | "numbers">;
 
 /** A skill's place in the content. */
 export type SkillPlace = ContentPlace & { unit: string; skill: string };
@@ -179,7 +182,7 @@ function onSkill(attempt: PastAttempt, skill: SkillPlace): boolean {
 export function chooseItem(
   templates: readonly ItemTemplate[],
   level: Level,
-  had: readonly Item[],
+  had: readonly AskedItem[],
   nextSeed: () => number,
 ): Item {
   const atOrBelow = templates.filter((t) => t.level <= level);
@@ -210,7 +213,7 @@ export function chooseItem(
 }
 
 /** Whether two items ask the same question: one template, the same numbers. */
-export function sameItem(a: Item, b: Item): boolean {
+export function sameItem(a: AskedItem, b: AskedItem): boolean {
   if (a.templateId !== b.templateId) return false;
   const names = Object.keys(a.numbers);
   return (
@@ -240,7 +243,7 @@ export function attemptFor({
   /** A new UUID for this answer. */
   id: string;
   studentId: string;
-  kind: RoundKind;
+  kind: Attempt["kind"];
   skill: SkillPlace;
   contentVersion: string;
   item: Item;
@@ -248,7 +251,7 @@ export function attemptFor({
   itemKey: string;
   tryNumber: number;
   hintsBefore: number;
-  answer: Answer;
+  answer: Given;
   checked: Checked;
   /** When the student answered (ISO 8601, UTC). */
   answeredAt: string;

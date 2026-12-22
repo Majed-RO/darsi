@@ -5,6 +5,7 @@ import {
   ANSWER_KINDS,
   COMPARE_SIGNS,
   decodeAnswer,
+  DIDNT_KNOW,
   encodeAnswer,
   isAnswerOf,
   readTypedNumber,
@@ -136,6 +137,13 @@ describe("encodeAnswer and decodeAnswer", () => {
       expect(decodeAnswer(kind, text)).toBe(answer);
     },
   );
+
+  it("writes that a student didn't know, and never reads it as an answer", () => {
+    for (const kind of ANSWER_KINDS) {
+      expect(encodeAnswer(kind, DIDNT_KNOW)).toBe(DIDNT_KNOW);
+      expect(decodeAnswer(kind, DIDNT_KNOW)).toBeUndefined();
+    }
+  });
 
   it("refuses to write an answer of another kind", () => {
     expect(() => encodeAnswer("number", true)).toThrow(TypeError);

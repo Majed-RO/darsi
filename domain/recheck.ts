@@ -4,7 +4,7 @@
 // When the two disagree, or the server can't check, the answer is still
 // stored, and flagged (never dropped: it's evidence of what the student did).
 
-import { decodeAnswer } from "./answer.ts";
+import { decodeAnswer, DIDNT_KNOW } from "./answer.ts";
 import type { Attempt } from "./attempt.ts";
 import {
   checkAnswer,
@@ -76,7 +76,10 @@ export function recheckAttempt(
     return { serverCorrect: null, problem: "different-item" };
   }
 
-  const given = decodeAnswer(template.kind, attempt.answer);
+  const given =
+    attempt.answer === DIDNT_KNOW
+      ? DIDNT_KNOW
+      : decodeAnswer(template.kind, attempt.answer);
   if (given === undefined) {
     return { serverCorrect: null, problem: "unreadable-answer" };
   }

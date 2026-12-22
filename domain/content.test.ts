@@ -9,6 +9,7 @@ import {
   lessonFrontMatterSchema,
   lessonSchema,
   mathTokenSchema,
+  MAX_DIAGNOSTIC_SKILLS,
   subjectFileSchema,
   type UnitBundle,
   unitBundleSchema,
@@ -91,6 +92,24 @@ describe("unitFileSchema", () => {
         skills: [{ ...unit.skills[0], prerequisite: [] }],
       }),
     ).toBe(false);
+  });
+
+  it("lists the skills its diagnostic tests first, none meaning no diagnostic", () => {
+    expect(unitFileSchema.parse(unit).diagnostic).toEqual([]);
+    expect(
+      unitFileSchema.parse({ ...unit, diagnostic: ["order"] }).diagnostic,
+    ).toEqual(["order"]);
+  });
+
+  it("refuses more skills than a diagnostic tests", () => {
+    const listing = (length: number) => ({
+      ...unit,
+      diagnostic: Array.from({ length }, (_, i) => `skill-${i}`),
+    });
+    expect(valid(unitFileSchema)(listing(MAX_DIAGNOSTIC_SKILLS))).toBe(true);
+    expect(valid(unitFileSchema)(listing(MAX_DIAGNOSTIC_SKILLS + 1))).toBe(
+      false,
+    );
   });
 
   it("needs at least one skill", () => {
@@ -228,6 +247,7 @@ describe("what the build writes", () => {
         },
       },
     ],
+    diagnostic: ["add"],
   };
 
   it("accepts a unit's bundle", () => {

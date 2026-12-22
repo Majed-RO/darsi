@@ -48,6 +48,7 @@ import {
   type UnitData,
   unitFileSchema,
 } from "../../domain/content.ts";
+import { diagnosticListProblems } from "../../domain/diagnostic.ts";
 import {
   type ExercisePattern,
   type PatternLibrary,
@@ -433,6 +434,9 @@ export async function buildContent(
     for (const problem of skillMapProblems(unit.skills)) {
       report(unitFile, describeSkillMapProblem(problem));
     }
+    for (const problem of diagnosticListProblems(unit)) {
+      report(unitFile, problem);
+    }
     for (const folder of skillFolders) {
       if (!unit.skills.some((skill) => skill.id === folder)) {
         report(
@@ -483,6 +487,7 @@ export async function buildContent(
       published: unit.published,
       contentVersion: contentVersion(await filesOf(path)),
       skills,
+      diagnostic: unit.diagnostic,
     };
     return { bundle, templateFiles };
   }

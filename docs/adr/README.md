@@ -20,6 +20,7 @@ Each significant technical decision is recorded here, in the pull request that f
 | [017](017-students-codes-pins-and-deletion.md) | Students: personal sign-in codes, temporary PINs and complete deletion | Accepted |
 | [018](018-the-practice-app.md) | The practice app: the student's subjects, screens in one page, and lessons inside it | Accepted |
 | [019](019-practice-rounds.md) | Practice rounds: levels worked out from attempts, a second try, and Darsi's answer keypad | Accepted |
+| [020](020-the-diagnostic.md) | The diagnostic: a few questions that find where a student starts in a unit | Accepted |
 
 Numbers are reserved in advance for decisions that are already known, so the list has gaps until the pull requests that implement them are merged.
 
