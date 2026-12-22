@@ -4,6 +4,7 @@
 // server. The addresses follow the content's folders:
 //
 //   /practice                                                  the student's subjects
+//   /practice#guide                                            how learning in Darsi works
 //   /practice#palestine/math/grade-7                           a subject: its units and skills
 //   /practice#palestine/math/grade-7/<unit>/<skill>            a skill's lesson
 //   /practice#palestine/math/grade-7/<unit>/<skill>/practice   a round of practice on the skill
@@ -30,11 +31,15 @@ type OnSkill = {
 
 export type PracticeScreen =
   | { kind: "subjects" }
+  | { kind: "guide" }
   | { kind: "subject"; place: ContentPlace }
   | ({ kind: "lesson" } & OnSkill)
   | ({ kind: "practice" } & OnSkill);
 
 const SUBJECTS: PracticeScreen = { kind: "subjects" };
+
+/** The guide's whole address: no subject's has fewer than three parts. */
+const GUIDE = "#guide";
 
 /** The last part of a practice round's address. */
 const PRACTICE = "practice";
@@ -44,6 +49,8 @@ const REVIEW_FOR = "review-for";
 
 /** The screen an address's hash ("#…", or "" for none) names. */
 export function screenFromHash(hash: string): PracticeScreen {
+  if (hash === GUIDE) return { kind: "guide" };
+
   const [curriculum, subject, gradeFolder, unit, skill, ...rest] = hash
     .replace(/^#/, "")
     .split("/");
@@ -86,6 +93,8 @@ export function hashOf(screen: PracticeScreen): string {
   switch (screen.kind) {
     case "subjects":
       return "#";
+    case "guide":
+      return GUIDE;
     case "subject":
       return `#${placePath(screen.place)}`;
     case "lesson":

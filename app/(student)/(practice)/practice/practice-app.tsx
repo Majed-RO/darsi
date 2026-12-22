@@ -20,6 +20,7 @@ import { ar } from "@/messages/ar";
 import { Loading } from "@/ui/loading";
 
 import { SWITCH_STUDENT } from "../current-student";
+import { GuideScreen } from "./guide-screen";
 import { LessonScreen } from "./lesson-screen";
 import { PracticeRoundScreen } from "./practice-round-screen";
 import { ScreenTitle } from "./screen-parts";
@@ -106,6 +107,7 @@ function Screen({
   studentName: string;
 }) {
   if (screen.kind === "subjects") return <SubjectsScreen subjects={subjects} />;
+  if (screen.kind === "guide") return <GuideScreen />;
 
   const subject = subjects.find((s) => samePlace(s.place, screen.place));
   if (!subject) return <SubjectsScreen subjects={subjects} />;
