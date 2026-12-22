@@ -1,7 +1,8 @@
 // Runs in every Vercel build, before `next build` (see vercel.json):
 // 1. stops the build unless it uses its environment's database,
-// 2. applies the migrations,
-// 3. on previews only, fills the preview's own database with synthetic data.
+// 2. waits for the database to answer, since Neon stops an unused one,
+// 3. applies the migrations,
+// 4. on previews only, fills the preview's own database with synthetic data.
 // The check comes first, so a crossed setting never changes a database.
 import { spawnSync } from "node:child_process";
 
@@ -9,6 +10,7 @@ import {
   DEPLOYED_DATABASES,
   deploymentDatabaseProblems,
 } from "./database-target.ts";
+import { connectOnce, waitForDatabase } from "./wait-for-database.ts";
 
 const vercelEnv = process.env.VERCEL_ENV;
 // Both URLs are required in a deployed build. On Neon, migrations must use the
@@ -30,6 +32,16 @@ const environment = vercelEnv as keyof typeof DEPLOYED_DATABASES;
 console.log(
   `Database check passed: ${environment} build on ${DEPLOYED_DATABASES[environment]}.`,
 );
+
+// The database the migrations use; the check above made sure it's set.
+const migrationUrl = process.env.DATABASE_URL_UNPOOLED!;
+try {
+  await waitForDatabase({ connect: () => connectOnce(migrationUrl) });
+} catch (error) {
+  console.error("Stopping the build: the database never answered.");
+  console.error(`  - ${error instanceof Error ? error.message : error}`);
+  process.exit(1);
+}
 
 function prisma(...args: string[]) {
   const result = spawnSync("pnpm", ["exec", "prisma", ...args], {
