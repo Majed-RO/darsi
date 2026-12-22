@@ -1,0 +1,176 @@
+"use client";
+
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+import { type Answer, COMPARE_SIGNS, type CompareSign } from "@/domain/answer";
+import type { Item } from "@/domain/item";
+import {
+  NOTHING_TYPED,
+  type TypedNumber,
+  typedValue,
+} from "@/domain/typed-number";
+import { ar } from "@/messages/ar";
+import { AnswerKeypad } from "@/ui/answer-keypad";
+import { BusyButton } from "@/ui/busy-button";
+import { LessonLine } from "@/ui/lesson-content";
+import { MathText } from "@/ui/math-text";
+import { NumberLineDrawing } from "@/ui/number-line";
+
+// A question and its answer, as practice rounds and the starting point show
+// them.
+
+const text = ar.practice.round;
+
+/** The question, with its number line if it has one. */
+export function QuestionText({
+  id,
+  item,
+  focus,
+  focusKey,
+}: {
+  id: string;
+  item: Item;
+  focus: boolean;
+  /** Changes for each question and try. */
+  focusKey: string;
+}) {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (focus) ref.current?.focus();
+  }, [focus, focusKey]);
+  const { line, numberLine } = item.question;
+  return (
+    <>
+      <h2
+        id={id}
+        ref={ref}
+        tabIndex={-1}
+        className="text-xl leading-loose font-bold outline-none"
+      >
+        <LessonLine line={line} />
+      </h2>
+      {numberLine && <NumberLineDrawing line={numberLine} />}
+    </>
+  );
+}
+
+/**
+ * The student's answer: a number on the keypad, or one of the buttons, then
+ * the button that sends it.
+ */
+export function AnswerForm({
+  item,
+  saving,
+  submit,
+  other,
+  onAnswer,
+}: {
+  item: Item;
+  saving: boolean;
+  /** The text of the button that sends the answer. */
+  submit: string;
+  /** Another button beside it. */
+  other?: ReactNode;
+  onAnswer: (answer: Answer) => void;
+}) {
+  const [typed, setTyped] = useState<TypedNumber>(NOTHING_TYPED);
+  const [chosen, setChosen] = useState<Answer>();
+  const given = item.kind === "number" ? typedValue(typed) : chosen;
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (given !== undefined && !saving) onAnswer(given);
+      }}
+    >
+      {item.kind === "number" ? (
+        <AnswerKeypad
+          id="answer"
+          value={typed}
+          onChange={setTyped}
+          disabled={saving}
+        />
+      ) : (
+        <div
+          role="group"
+          aria-label={text.options}
+          className="flex flex-col gap-3"
+        >
+          {choicesOf(item).map(({ value, label }) => (
+            <button
+              key={String(value)}
+              type="button"
+              aria-pressed={chosen === value}
+              disabled={saving}
+              onClick={() => setChosen(value)}
+              className="flex min-h-12 items-center justify-center rounded-lg border-2 bg-background px-4 py-2 text-xl font-medium transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-3">
+        <BusyButton
+          type="submit"
+          size="lg"
+          className="h-12 flex-1 text-base"
+          busy={saving}
+          disabled={given === undefined}
+        >
+          {submit}
+        </BusyButton>
+        {other}
+      </div>
+    </form>
+  );
+}
+
+/** The buttons of a question answered by choosing, in the order shown. */
+function choicesOf(item: Item): { value: Answer; label: ReactNode }[] {
+  switch (item.kind) {
+    case "choice":
+      return (item.options ?? []).map((option) => ({
+        value: option.index,
+        label: <LessonLine line={option.text} />,
+      }));
+    case "compare":
+      return COMPARE_SIGNS.map((sign) => ({
+        value: sign,
+        label: <CompareSignText sign={sign} />,
+      }));
+    case "true-false":
+      return [
+        { value: true, label: text.true },
+        { value: false, label: text.false },
+      ];
+    case "number":
+      return [];
+  }
+}
+
+export function CompareSignText({ sign }: { sign: CompareSign }) {
+  return <MathText tokens={[{ type: "operator", operator: sign }]} />;
+}
+
+/** Shown when the phone couldn't save an answer, with a way to try again. */
+export function SaveFailed({
+  saving,
+  onRetry,
+}: {
+  saving: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-3">
+      <p role="alert" className="text-destructive">
+        {text.saveFailed}
+      </p>
+      <BusyButton busy={saving} onClick={onRetry}>
+        {text.retrySave}
+      </BusyButton>
+    </div>
+  );
+}

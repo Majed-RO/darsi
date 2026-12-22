@@ -11,8 +11,10 @@ import {
   diagnosticItem,
   diagnosticListProblems,
   diagnosticOf,
+  diagnosticStage,
   type DiagnosticUnit,
   QUESTIONS_PER_SKILL,
+  unitToWelcome,
 } from "./diagnostic";
 import type { ItemTemplate, Level } from "./item";
 import { sameItem } from "./practice-round";
@@ -259,6 +261,50 @@ describe("diagnosticOf", () => {
   ])("ignores the answers of %s", (_, change) => {
     const others = [answer("a", true, 0, change), answer("a", true, 1, change)];
     expect(diagnosticOf(UNIT, others)).toEqual(diagnosticOf(UNIT, []));
+  });
+});
+
+describe("diagnosticStage", () => {
+  it("follows the student from the first question to the last", () => {
+    expect(diagnosticStage(UNIT, [])).toBe("new");
+    expect(diagnosticStage(UNIT, [answer("a", false, 0)])).toBe("begun");
+    // Every other listed skill builds on a, so only what a needs is left.
+    expect(diagnosticStage(UNIT, answers(["a", 0]))).toBe("begun");
+    expect(diagnosticStage(UNIT, answers(["a", 0], ["p3", 2]))).toBe(
+      "finished",
+    );
+  });
+
+  it("is none for a unit that lists no skills", () => {
+    expect(diagnosticStage({ ...UNIT, diagnostic: [] }, [])).toBe("none");
+  });
+});
+
+describe("unitToWelcome", () => {
+  const plain = { ...UNIT, unit: "plain", diagnostic: [] };
+  const later = { ...UNIT, unit: "later" };
+
+  it("is the first unit with a diagnostic", () => {
+    expect(unitToWelcome([plain, UNIT, later], [])).toBe(UNIT);
+    expect(unitToWelcome([plain], [])).toBeUndefined();
+    expect(unitToWelcome([], [])).toBeUndefined();
+  });
+
+  it("is none once a question of any of the units is answered", () => {
+    expect(
+      unitToWelcome([UNIT, later], [answer("a", true, 0)]),
+    ).toBeUndefined();
+    expect(
+      unitToWelcome([UNIT, later], [answer("a", true, 0, { unit: "later" })]),
+    ).toBeUndefined();
+  });
+
+  it("isn't changed by practice or by another subject's answers", () => {
+    const others = [
+      answer("a", true, 0, { kind: "practice" }),
+      answer("a", true, 1, { subject: "science" }),
+    ];
+    expect(unitToWelcome([UNIT, later], others)).toBe(UNIT);
   });
 });
 
