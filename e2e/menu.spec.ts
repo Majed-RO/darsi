@@ -87,6 +87,9 @@ test("the install page has steps until the browser offers to install", async ({
   await expectNoSeriousA11yProblems(page);
   await page.getByRole("button", { name: install.button }).click();
   await expect(page.getByText(install.accepted)).toBeVisible();
+  // Some phones add a new app only to their list of apps.
+  await expect(page.getByText(install.toHomeScreen)).toBeVisible();
+  await expect(page.getByText(install.about)).toHaveCount(0);
 });
 
 test("before signing in, the sign-in page has the menu too", async ({

@@ -388,11 +388,15 @@ export const ar = {
     // starting point.
     install: {
       title: "تثبيت التطبيق",
-      about: "بعد التثبيت، تظهر أيقونة دَرْسي على شاشة جهازك.",
+      // The phone decides whether a new app's icon goes on the home screen or
+      // only in its list of apps, so no text promises the home screen.
+      about: "بعد التثبيت، تجد أيقونة دَرْسي بين تطبيقات جهازك.",
       // Where the browser offers to install it.
       button: "تثبيت دَرْسي",
       // The student agreed: the phone is adding the icon, or has added it.
-      accepted: "ستجد أيقونة دَرْسي على شاشة جهازك بعد لحظات.",
+      accepted: "ستجد أيقونة دَرْسي بين تطبيقات جهازك بعد لحظات.",
+      toHomeScreen:
+        "إذا لم تظهر على الشاشة الرئيسية، فافتح قائمة التطبيقات، واضغط مطوّلًا على أيقونة دَرْسي، ثم اسحبها إلى الشاشة الرئيسية.",
       installed: "دَرْسي مثبّت على هذا الجهاز.",
       onComputer: "افتح دَرْسي على هاتفك لتثبيته عليه.",
       // Where it doesn't: the steps, by the kind of phone. The names between

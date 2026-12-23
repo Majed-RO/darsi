@@ -18,7 +18,14 @@ const text = ar.practice.install;
 export function useWayToInstall() {
   const offer = useInstallOffer();
   const system = mobileSystem();
-  if (offer === "accepted") return <p role="status">{text.accepted}</p>;
+  if (offer === "accepted") {
+    return (
+      <>
+        <p role="status">{text.accepted}</p>
+        {system && <p>{text.toHomeScreen}</p>}
+      </>
+    );
+  }
   if (offer === "none" && system === undefined) return undefined;
   return (
     <>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useInstallOffer } from "@/client/install-offer";
 import { isInstalledApp } from "@/client/installed-app";
 import { hashOf, type InfoPage } from "@/domain/practice-address";
 import { ar } from "@/messages/ar";
@@ -38,6 +39,7 @@ export function InfoScreen({
 
 function InstallScreen() {
   const text = ar.practice.install;
+  const offer = useInstallOffer();
   const way = useWayToInstall();
   return (
     <>
@@ -46,7 +48,8 @@ function InstallScreen() {
         <p>{text.installed}</p>
       ) : (
         <div className="flex flex-col gap-4 leading-relaxed">
-          <p>{text.about}</p>
+          {/* Once the student agreed, `way` says it. */}
+          {offer !== "accepted" && <p>{text.about}</p>}
           {way ?? <p>{text.onComputer}</p>}
         </div>
       )}
