@@ -44,6 +44,14 @@ describe("AnswerKeypad", () => {
     expect(html).toMatch(/aria-label="سالب" aria-pressed="true"/);
   });
 
+  it("asks for an answer until something is typed, a minus included", () => {
+    expect(render(NOTHING_TYPED)).toContain("اكتب إجابتك");
+    expect(render({ digits: "", negative: true })).not.toContain("اكتب إجابتك");
+    expect(render({ digits: "0", negative: false })).not.toContain(
+      "اكتب إجابتك",
+    );
+  });
+
   it("marks the minus key unpressed for a positive number", () => {
     expect(render({ digits: "7", negative: false })).toMatch(
       /aria-label="سالب" aria-pressed="false"/,

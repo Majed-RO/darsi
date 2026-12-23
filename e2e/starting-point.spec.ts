@@ -99,6 +99,10 @@ test("a new student is welcomed, answers a few questions, stops and goes on, and
   await answerRight(page);
   await expectQuestion(page, 2);
   await expect(page.getByRole("heading", { level: 2 })).toBeFocused();
+  // It takes the last one's place, and its empty field says what it waits
+  // for, so it doesn't look stuck.
+  await expect(page.getByText(text.question)).toHaveCount(1);
+  await expect(page.getByText(ar.practice.keypad.empty)).toBeVisible();
 
   // The student stops: the unit's card leads back to the same question.
   await page.getByRole("link", { name: "الرياضيات" }).click();
