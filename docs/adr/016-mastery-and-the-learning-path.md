@@ -44,8 +44,14 @@ The rules are two pure modules: `domain/mastery.ts` says where a student is in e
 The first of these that applies, with its reason:
 
 1. **The unit's starting point,** until it's finished.
-2. **Going on with the skill the student last chose to practise,** unless they know it, or a skill it builds on, directly or not, is weak. A review that Darsi suggested isn't a choice, so the student goes back to the skill it was for.
-3. **The next skill, counted from the one they last mastered** (`goOnAfter` in `domain/skill-map.ts`): a weak skill behind it, the earliest first; then the first skill ahead of it, in the unit's order, that's weak or that the student is ready for (every prerequisite known); then the first one behind it that they're ready for. A weak skill that builds on another weak one waits for it.
+2. **Going on with the skill the student last chose to practise,** until they know it. If a weak skill is among those missing for it, what's missing comes first. A review that Darsi suggested isn't a choice, so the student goes back to the skill it was for.
+3. **The next skill, counted from the furthest one they mastered** (`goOnAfter` in `domain/skill-map.ts`): the first skill ahead of it, in the unit's order, that they don't know. With none left ahead, the first weak skill behind it, then the first one behind it that wasn't tried.
+
+**What's missing for a skill comes just before it** (`missingFor` and `stepTowards`): its prerequisites that the student doesn't know, and theirs, each once its own prerequisites are known. It makes no difference whether the student got one wrong or was never tested in it, since both leave the later skill without its base. The suggestion names the skill it's needed for, so the student sees why they're going back. What a known skill builds on isn't looked at: the student has shown they can do without it.
+
+**A skill that nothing ahead needs waits,** weak or not, until nothing is left ahead.
+
+For example, a student masters comparing, and ordering comes next, which needs comparing and subtracting. They got subtracting wrong in the diagnostic, so it comes first, "needed for ordering", and then ordering. A weak skill on shapes, which ordering doesn't need, doesn't hold them back.
 
 If nothing was mastered since the diagnostic, the third rule gives the diagnostic's own starting point instead (`startIn`, which both use): the earliest weak skill, wherever it is, since the student is being placed in the unit, not going through it. A test checks that they agree on random units.
 
@@ -62,6 +68,7 @@ If nothing was mastered since the diagnostic, the third rule gives the diagnosti
 - Nothing new is stored or synced, and a change of the rules applies to every student's past at once. The server can work out the same states for a teacher's page from the same modules.
 - A student who answers well needs at least 8 questions to master a skill with 3 levels: 2 at each lower level to move up, then 4.
 - **A student who always asks for a hint never masters a skill, and never loses one either,** even when the answers after the hints are wrong. A passed or an assumed skill is different: any wrong answer ends it, with a hint or not, since two questions were weak evidence to begin with.
-- Two simpler rules for the next skill were tried on simulated students. Going on from the furthest skill known jumps over the skill that the one just mastered opened, and leaves it for the end of the unit. Taking every weak skill before any new one can teach multiplying and dividing before subtracting, only because the diagnostic tested multiplying. Keeping the unit's order ahead avoids both.
-- A skill that nothing tested builds on may never be tested or assumed. It's suggested once nothing after it is left, so every skill is reached in the end.
+- Other rules for the next skill were tried on simulated students. Counting from the furthest skill known, the ones the diagnostic passed included, jumps over the skill that the one just mastered opened. Taking every weak skill before any new one can teach multiplying before subtracting, only because the diagnostic tested multiplying. Going back for every weak skill behind sends students to skills that nothing ahead needs yet, about once for every two students. Going back only for a weak skill, not an untested one, suggests some skills before their base or passes over them.
+- A student who chooses to master a skill far ahead is taken on from there, and the skills between are suggested when one ahead needs them, or at the end.
+- A skill that nothing tested builds on may never be tested or assumed. It's suggested when a skill ahead needs it, or once nothing is left ahead, so every skill is reached in the end.
 - A phone whose clock is wrong gets its reviews early or late. Nothing else depends on the time of day, only on the order of the answers.

@@ -127,13 +127,44 @@ describe("suggestionIn", () => {
     });
   });
 
-  it("goes back for a weak skill left behind", () => {
+  it("goes back for a skill the next one needs, then goes on to that one", () => {
+    // "mixed" needs "order", never tried, which needs the weak "subtract".
     const history = missingSubtract().practise(
       "divide",
       TOP,
       times("right", 4),
     );
-    expect(suggested(history)).toMatchObject({ skill: "subtract" });
+    for (const id of ["subtract", "order"]) {
+      expect(suggested(history)).toEqual({
+        kind: "next",
+        skill: id,
+        reason: "needed",
+        neededFor: "mixed",
+      });
+      history.practise(id, TOP, times("right", 4));
+    }
+    expect(suggested(history)).toEqual({
+      kind: "next",
+      skill: "mixed",
+      reason: "new",
+    });
+  });
+
+  it("leaves a weak skill that nothing ahead needs for the end", () => {
+    const unit = { ...UNIT, diagnostic: ["add", "shapes"] };
+    const history = student()
+      .diagnose("shapes", 1)
+      .diagnose("add", 2)
+      .practise("subtract", TOP, times("right", 4));
+    for (const id of ["order", "multiply", "divide", "mixed"]) {
+      expect(suggested(history, unit)).toMatchObject({ skill: id });
+      history.practise(id, TOP, times("right", 4));
+    }
+    expect(suggested(history, unit)).toEqual({
+      kind: "next",
+      skill: "shapes",
+      reason: "starting-point",
+    });
   });
 
   it("starts where a diagnostic says, when it came after some mastery", () => {
@@ -161,16 +192,35 @@ describe("suggestionIn", () => {
 
   it("goes back to a weak skill that the one practised builds on", () => {
     // "mixed" builds on "subtract", through "order".
+    const needed = {
+      kind: "next",
+      skill: "subtract",
+      reason: "needed",
+      neededFor: "mixed",
+    };
     const history = missingSubtract().practise("mixed", 1, ["wrong"]);
-    expect(suggested(history)).toEqual({
-      kind: "next",
-      skill: "subtract",
-      reason: "starting-point",
-    });
+    expect(suggested(history)).toEqual(needed);
     history.practise("subtract", 1, ["right"]).practise("mixed", 1, ["wrong"]);
+    expect(suggested(history)).toEqual(needed);
+  });
+
+  it("goes on with a skill whose weak foundation nothing needs any more", () => {
+    // "order" builds on "add", but through "subtract", which is known.
+    const history = strong()
+      .practise("subtract", TOP, times("right", 4))
+      .practise("add", 1, ["wrong"])
+      .practise("order", 1, ["wrong"]);
+    expect(suggested(history)).toEqual({ kind: "continue", skill: "order" });
+  });
+
+  it("says a skill is to be practised again when it's no longer known", () => {
+    const history = missingSubtract()
+      .practise("subtract", TOP, times("right", 4))
+      .practise("order", TOP, times("right", 4))
+      .practise("multiply", 1, ["wrong"], "suggested-review");
     expect(suggested(history)).toEqual({
       kind: "next",
-      skill: "subtract",
+      skill: "multiply",
       reason: "again",
     });
   });
@@ -322,7 +372,7 @@ describe("a student who follows every suggestion", () => {
           if (now?.kind !== "next") return;
           const { skills } = progress(history, unit);
           expect(isKnown(skills.get(now.skill))).toBe(false);
-          if (now.reason !== "new") return;
+          if (now.reason !== "new" && now.reason !== "needed") return;
           const { prerequisites } = unit.skills.find(
             ({ id }) => id === now.skill,
           )!;

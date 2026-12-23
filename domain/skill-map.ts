@@ -165,55 +165,96 @@ export type Knowledge = {
   isWeak: (skill: string) => boolean;
 };
 
+/** A skill to take on, and the later one it's needed for, if that's why. */
+export type Step = { skill: string; neededFor?: string };
+
 /**
- * The skill to go on to after `after`, one the student has just learned (or
- * the start of the map, if it's not given):
+ * What to take on after `after`, the furthest skill the student has learned
+ * (or from the start of the map, if it's not given). It heads for:
  *
- *   1. a weak skill behind it, the earliest;
- *   2. the first skill ahead of it that's weak, or that the student is ready
- *      for: every prerequisite known;
- *   3. the first skill behind it that the student is ready for. It comes last
- *      because it merely wasn't tried, and shouldn't send a student back.
+ *   1. the first skill ahead of it that isn't known;
+ *   2. with none left ahead, the first weak skill behind it;
+ *   3. then the first one behind it that merely wasn't tried.
  *
- * A weak skill that builds on another weak one always waits for it.
- * `undefined` when every skill is known. In a sound map there's always one
- * otherwise: of the skills not known, one that builds on no other of them
- * qualifies.
+ * If that skill builds on others the student doesn't know, they come first
+ * (`stepTowards`). So a skill left behind waits until a skill ahead needs it,
+ * or until nothing is left ahead. `undefined` when every skill is known.
  */
 export function goOnAfter(
   skills: readonly SkillNode[],
   { isKnown, isWeak }: Knowledge,
   after?: string,
-): string | undefined {
-  const weak = weakToTakeOn(skills, isWeak);
-  const canTakeOn = ({ id, prerequisites }: SkillNode) =>
-    isWeak(id)
-      ? weak.includes(id)
-      : !isKnown(id) && prerequisites.every(isKnown);
+): Step | undefined {
   const position = skills.findIndex(({ id }) => id === after);
   const behind = skills.slice(0, position + 1);
   const ahead = skills.slice(position + 1);
 
-  const next =
-    behind.find(({ id }) => weak.includes(id)) ??
-    ahead.find(canTakeOn) ??
-    behind.find(canTakeOn);
-  return next?.id;
+  const target =
+    ahead.find(({ id }) => !isKnown(id)) ??
+    behind.find(({ id }) => isWeak(id)) ??
+    behind.find(({ id }) => !isKnown(id));
+  return target && stepTowards(skills, isKnown, target.id);
+}
+
+/**
+ * The first step to `target`, a skill the student doesn't know: the earliest
+ * of the skills missing for it whose own prerequisites are all known, or the
+ * target itself when none is missing.
+ */
+export function stepTowards(
+  skills: readonly SkillNode[],
+  isKnown: Knowledge["isKnown"],
+  target: string,
+): Step {
+  const missing = missingFor(skills, isKnown, target);
+  const first = skills.find(
+    ({ id, prerequisites }) =>
+      missing.includes(id) && prerequisites.every(isKnown),
+  );
+  return first ? { skill: first.id, neededFor: target } : { skill: target };
+}
+
+/**
+ * The skills a student should know before `skill` and doesn't: its unknown
+ * prerequisites, and theirs. What a known skill builds on isn't looked at:
+ * the student has shown they can do without it.
+ */
+export function missingFor(
+  skills: readonly SkillNode[],
+  isKnown: Knowledge["isKnown"],
+  skill: string,
+): string[] {
+  const byId = new Map(skills.map((s) => [s.id, s]));
+  const missing = new Set<string>();
+  const waiting = [skill];
+  for (let id = waiting.pop(); id !== undefined; id = waiting.pop()) {
+    for (const prerequisite of byId.get(id)?.prerequisites ?? []) {
+      if (isKnown(prerequisite) || missing.has(prerequisite)) continue;
+      missing.add(prerequisite);
+      waiting.push(prerequisite);
+    }
+  }
+  return [...missing];
 }
 
 /**
  * The skill to start with, for a student placed in the map rather than going
- * through it: the earliest weak one, wherever it is, or, with none, the one
- * to go on to after `lastPassed`, the furthest they passed.
+ * through it: the earliest weak one, wherever it is. With none, the first one
+ * after `lastPassed`, the furthest they passed, that they're ready for (every
+ * prerequisite known), or else the first one before it.
  */
 export function startIn(
   skills: readonly SkillNode[],
-  knowledge: Knowledge,
+  { isKnown, isWeak }: Knowledge,
   lastPassed?: string,
 ): string | undefined {
+  const isReady = ({ id, prerequisites }: SkillNode) =>
+    !isKnown(id) && prerequisites.every(isKnown);
+  const position = skills.findIndex(({ id }) => id === lastPassed);
   return (
-    weakToTakeOn(skills, knowledge.isWeak)[0] ??
-    goOnAfter(skills, knowledge, lastPassed)
+    weakToTakeOn(skills, isWeak)[0] ??
+    skills.slice(position + 1).find(isReady)?.id ??
+    skills.find(isReady)?.id
   );
 }
 

@@ -6,15 +6,15 @@
 //
 //   1. the unit's starting point (its diagnostic), until it's finished;
 //   2. going on with the skill the student last practised, if they don't know
-//      it yet and nothing it builds on is weak;
-//   3. the next skill: a weak one left behind, then the unit's order from the
-//      skill they last mastered.
+//      it yet. If it builds on a weak skill, what's missing for it comes first;
+//   3. the next skill in the unit's order, or first a skill missing for it.
+//      One left behind that nothing ahead needs waits for the end.
 //
-// Example: a unit teaches add → subtract → order → multiply, where multiply
-// needs only add. Sara got add right in the diagnostic, and subtract and
-// multiply wrong. She's sent to subtract; while she practises it, she's told
-// to go on with it; once she masters it, order is next, which it opened, and
-// multiply waits for its turn.
+// Example: a unit teaches count → shapes → add → solve, where solve needs
+// shapes and add. Sara got count right in the diagnostic, and shapes and add
+// wrong. She's sent to shapes, but opens add instead, and masters it. Solve is
+// next, and it needs shapes, so she's sent there first, and told why; then to
+// solve. If solve didn't need shapes, it would come first, and shapes last.
 
 import {
   diagnosticStage,
@@ -27,10 +27,17 @@ import {
   type ProgressAttempt,
   type UnitProgress,
 } from "./mastery.ts";
-import { dependsOn, goOnAfter, type Knowledge, startIn } from "./skill-map.ts";
+import {
+  goOnAfter,
+  type Knowledge,
+  missingFor,
+  startIn,
+  type Step,
+  stepTowards,
+} from "./skill-map.ts";
 
 /**
- * Why a skill comes next:
+ * Why a skill comes next, when it isn't for another one:
  * - `starting-point`: the diagnostic showed a wrong answer in it, and it
  *   hasn't been practised;
  * - `again`: practised before, and not known yet, or no longer;
@@ -43,7 +50,9 @@ export type Suggestion =
   | { kind: "starting-point"; begun: boolean }
   /** The skill the student was practising. */
   | { kind: "continue"; skill: string }
-  | { kind: "next"; skill: string; reason: NextReason };
+  | { kind: "next"; skill: string; reason: NextReason }
+  /** `neededFor` is the skill they're heading for, which builds on this one. */
+  | { kind: "next"; skill: string; reason: "needed"; neededFor: string };
 
 /**
  * What to do next in a unit, or undefined when every skill of it is known.
@@ -65,19 +74,23 @@ export function suggestionIn(
   const weak = (id: string) => isWeak(progress, id);
 
   const last = lastPractised(unit, attempts);
+  const unfinished = last !== undefined && !known(last) ? last : undefined;
   if (
-    last !== undefined &&
-    !known(last) &&
-    !skills.some(({ id }) => weak(id) && dependsOn(skills, last, id))
+    unfinished !== undefined &&
+    !missingFor(skills, known, unfinished).some(weak)
   ) {
-    return { kind: "continue", skill: last };
+    return { kind: "continue", skill: unfinished };
   }
 
-  const skill = nextSkill(unit, progress, attempts, {
-    isKnown: known,
-    isWeak: weak,
-  });
-  if (skill === undefined) return undefined;
+  const step =
+    unfinished !== undefined
+      ? stepTowards(skills, known, unfinished)
+      : nextStep(unit, progress, attempts, { isKnown: known, isWeak: weak });
+  if (step === undefined) return undefined;
+  const { skill, neededFor } = step;
+  if (neededFor !== undefined) {
+    return { kind: "next", skill, reason: "needed", neededFor };
+  }
   const reason = !weak(skill)
     ? "new"
     : progress.skills.get(skill)?.state === "practising"
@@ -138,35 +151,32 @@ function isAfter(a: ProgressAttempt, b: ProgressAttempt): boolean {
 }
 
 /**
- * The next skill: the one to go on to after the skill last mastered by
- * practice, or, if none was since the diagnostic, where that says to start.
+ * The next skill: the one to go on to after the furthest skill mastered by
+ * practice since the diagnostic, or, if none was, where that says to start.
+ * The furthest, not the latest: a student who went back for a skill goes on
+ * from where they had reached.
  */
-function nextSkill(
+function nextStep(
   unit: DiagnosticUnit,
   progress: UnitProgress,
   attempts: readonly ProgressAttempt[],
   knowledge: Knowledge,
-): string | undefined {
+): Step | undefined {
   const { skills } = unit;
-  let mastered: { id: string; since: number } | undefined;
-  let lastPassed: string | undefined;
-  for (const { id } of skills) {
-    const skill = progress.skills.get(id);
-    if (skill?.state === "passed") lastPassed = id;
-    if (
-      skill?.state === "mastered" &&
-      (!mastered || skill.since >= mastered.since)
-    ) {
-      mastered = { id, since: skill.since };
-    }
-  }
   const placedAt = Math.max(
     -Infinity,
     ...[...progress.diagnostic.results.keys()].map(
       (id) => testedAt(unit, id, attempts) ?? -Infinity,
     ),
   );
-  return mastered && mastered.since > placedAt
-    ? goOnAfter(skills, knowledge, mastered.id)
-    : startIn(skills, knowledge, lastPassed);
+  let furthest: string | undefined;
+  let lastPassed: string | undefined;
+  for (const { id } of skills) {
+    const skill = progress.skills.get(id);
+    if (skill?.state === "passed") lastPassed = id;
+    if (skill?.state === "mastered" && skill.since > placedAt) furthest = id;
+  }
+  if (furthest !== undefined) return goOnAfter(skills, knowledge, furthest);
+  const skill = startIn(skills, knowledge, lastPassed);
+  return skill === undefined ? undefined : { skill };
 }
