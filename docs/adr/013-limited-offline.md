@@ -1,7 +1,7 @@
 # ADR 013: Limited offline: the service worker and the phone-side store
 
 - **Status:** Accepted; for changes made in another tab, superseded by [ADR 005](005-student-sign-in.md)
-- **Date:** 2026-12-04; only the practice page's static files kept from 2026-12-13
+- **Date:** 2026-12-04; only the practice page's static files kept from 2026-12-13; the home page's address offline and the home-screen tip added on 2026-12-23
 
 ## Context
 
@@ -20,7 +20,7 @@ Several constraints shape how:
   - `pnpm build` runs `next build`, then `serwist build serwist.config.ts`, which bundles `client/service-worker/sw.ts` into `public/sw.js` (git-ignored) with the list of files to precache, read from the finished build.
   - The worker is type-checked with its own `tsconfig.json`, because a worker has different globals from a page.
 - **Only the practice app is cached.**
-  - The worker is registered with the scope `/practice`, so it never controls the sign-in or teacher pages.
+  - This worker is registered with the scope `/practice`, so it never controls the sign-in or teacher pages.
   - It precaches only the `/practice` page, the static files the page loads (JavaScript, CSS and fonts), the web app manifest and the icons, and serves those from the phone.
   - The static files and icons are found by file patterns. The page and the manifest are listed by URL, with the build ID as their version, because where Next.js writes generated pages depends on the build: on Vercel, its build adapter uses another folder layout, where a file pattern would quietly find nothing.
   - Of the static files, only the page's are kept (`scripts/offline/practice-files.ts`). They're read from the lists Next.js writes for each page, which stay in place with Vercel's adapter: the runtime shared by every page (`page/build-manifest.json`), the page's own JavaScript and CSS, with its layouts and its error and not-found screens (`page_client-reference-manifest.js`), and the fonts its CSS names. The polyfills are left out, because every browser Next.js supports skips them (`noModule`). The build fails if a list is missing or empty, if a listed file isn't found, or if a file kept holds Clerk's code, so the teacher pages' code stays off a student's phone.
@@ -28,6 +28,13 @@ Several constraints shape how:
   - Every other request goes to the network as if there were no worker. There is no runtime caching.
   - `client/cache-rules.ts` holds the allowlist and what's required. The build fails if the precache list holds anything else or misses the page, the manifest or the static files, and an end-to-end test checks what the browser actually keeps.
   - Query parameters are ignored when matching, except Next.js's `_rsc`, which marks a request for server data.
+- **Without internet, Darsi's plain address opens the practice app.** Someone who types the address, instead of opening `/practice` or the icon, would otherwise get the browser's "no internet" page and think Darsi doesn't work offline.
+  - A second worker, `public/home-worker.js`, is registered for `/`. It answers for the home page's address only, and only when the request fails: it then redirects to `/practice`, which the first worker serves from the phone.
+  - A worker for `/` covers the whole site, so for every other address, the sign-in and teacher pages included, it does nothing and the browser asks the server. It keeps nothing on the phone.
+  - The practice app registers it once its own files are on the phone, so a phone that never opened the practice app, such as a teacher's, doesn't have it.
+  - Widening the first worker's scope to `/` was the alternative. It would have controlled the sign-in and teacher pages with a list of files, held back its own updates while any of them was open, and left the old registration to remove from every phone.
+  - It waits for the request to fail, with no time limit of its own: on a slow connection, the home page still comes, and nobody is moved to the practice app by mistake.
+- **A tip at the end of the starting point** says how to add Darsi to the home screen, whose icon opens the practice app directly. The steps differ between Android and an iPhone or iPad, so it shows the ones for the phone it's on, and nothing on a computer or in the app opened from the home screen (`client/installed-app.ts`).
 - **The practice app is one page.** Its screens (lessons, diagnostic, practice, progress) switch inside `/practice`. The address changes with `history.pushState` (for example `/practice?skill=…`), which Next.js supports without a server request, so every screen works offline and the Android back button still works.
 - **Updates wait for the next opening.** The worker doesn't skip waiting: after a deployment, the new version downloads in the background and takes over once every practice page is closed, never under an open page. The old version's files are removed then.
 - **No worker in development.** `pnpm dev` doesn't register one, and it removes any worker left from a production run on the same address.
@@ -48,7 +55,9 @@ Several constraints shape how:
 ## Consequences
 
 - The offline copy works with Turbopack and `cacheComponents`, and Next.js's rendering is untouched.
-- A sign-in or teacher page can't be served from the phone. The scope and the allowlist each guarantee it, and both the build and the tests check it.
+- A sign-in or teacher page can't be served from the phone. The first worker's scope and the allowlist each guarantee it, the second worker holds no files, and both the build and the tests check it.
+- On a student's phone, the browser starts the second worker before asking the server for a sign-in or teacher page, which can add a short delay. Removing that worker one day means shipping a version that unregisters itself, since phones keep it otherwise.
+- On Wi-Fi without internet, where a request can wait long before failing, the plain address takes as long to open the practice app. `/practice` and the icon open at once.
 - The phone keeps only what the practice page loads: 31 URLs, about 920 kB uncompressed (fonts included) when this was set, instead of every static file of the app. Before, it kept the teacher pages' code too, Clerk's included, because the build's file patterns can't tell which file belongs to which page.
 - The page's lists are Next.js's internal files, not a public API. If a Next.js update moves or reshapes them, the build stops with a message naming the list, rather than leaving the phone without the practice app; reading them is then updated, with a short trial on a build with Vercel's adapter.
 - A deployment reaches a phone at its second opening: the first downloads the new version, the next one uses it. The page (about 3 KB) is downloaded again with every deployment, and the static files only when they change.

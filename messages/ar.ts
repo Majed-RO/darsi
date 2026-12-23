@@ -372,6 +372,18 @@ export const ar = {
         // Every skill is known, so there's none to start with.
         allRight: "شكرًا! أصبت في كل الأسئلة. يمكنك التدرّب على أي مهارة.",
         lessons: "تصفّح الدروس",
+        // How to add Darsi's icon to the phone's home screen; not shown in
+        // the app opened from it, nor on a computer. The names between « » are
+        // the ones browsers give it in their menus, with the English one for a
+        // phone set to English.
+        addToHome: {
+          android:
+            "لفتح دَرْسي بلمسة واحدة، افتح قائمة المتصفح ⋮ واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». قد يظهر الخيار باسم «التثبيت وإنشاء اختصار» (Install and create shortcut).",
+          ios: "لفتح دَرْسي بلمسة واحدة، افتح الصفحة في سفاري، واضغط زر المشاركة، ثم اختر «إضافة إلى الشاشة الرئيسية».",
+          // Under either.
+          online:
+            "افتح دَرْسي وأنت متصل بالإنترنت أول مرة، حتى يتمكن من حفظ محتوى التدريب على جهازك.",
+        },
       },
     },
     // A subject: its units, each with its skills in order.
