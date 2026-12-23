@@ -372,6 +372,11 @@ export const ar = {
         // Every skill is known, so there's none to start with.
         allRight: "شكرًا! أصبت في كل الأسئلة. يمكنك التدرّب على أي مهارة.",
         lessons: "تصفّح الدروس",
+        // How to add Darsi's icon to the phone's home screen; not shown in
+        // the app opened from it. The name between « » is the one browsers
+        // give it in their menu.
+        addToHome:
+          "لفتح دَرْسي بلمسة واحدة، حتى دون إنترنت، افتح قائمة المتصفح واختر «إضافة إلى الشاشة الرئيسية».",
       },
     },
     // A subject: its units, each with its skills in order.

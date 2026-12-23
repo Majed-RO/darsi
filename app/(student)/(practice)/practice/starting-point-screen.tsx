@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { isInstalledApp } from "@/client/installed-app";
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
@@ -352,6 +353,12 @@ function Result({
           <a href={hashOf({ kind: "subject", place })}>{text.result.lessons}</a>
         )}
       </Button>
+      {/* The student now has a reason to come back. */}
+      {!isInstalledApp() && (
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {text.result.addToHome}
+        </p>
+      )}
     </section>
   );
 }

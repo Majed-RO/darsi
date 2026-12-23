@@ -8,6 +8,7 @@ import {
   cachedScripts,
   seedWaitingAnswers,
   syncLine,
+  waitForHomeWorker,
   waitForOfflineCopy,
 } from "./helpers/offline";
 
@@ -38,6 +39,40 @@ test("after one visit, the practice app opens offline from the phone's copy", as
 
   await context.setOffline(false);
   await expect(syncLine(page)).not.toContainText(ar.sync.offline);
+});
+
+test("offline, Darsi's plain address opens the practice app, and only that address does", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/practice");
+  await waitForHomeWorker(page);
+
+  // Online, it's the home page, from the server.
+  await page.goto("/");
+  await expect(
+    page.getByRole("link", { name: ar.home.studentEntrance }),
+  ).toBeVisible();
+
+  await context.setOffline(true);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/practice$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    ar.practice.title,
+  );
+  await expect(syncLine(page)).toContainText(ar.sync.offline);
+
+  // The worker covers these addresses too, and leaves them to the network.
+  for (const path of ["/sign-in", "/teacher", "/teacher/sign-in"]) {
+    await expect(page.goto(path)).rejects.toThrow("ERR_INTERNET_DISCONNECTED");
+  }
+
+  await context.setOffline(false);
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page.getByRole("link", { name: ar.home.studentEntrance }),
+  ).toBeVisible();
 });
 
 test("the waiting answers' count is shown, and survives reopening offline", async ({
@@ -82,7 +117,7 @@ test("offline, a page that was never saved doesn't open", async ({
 
 test("the phone keeps the practice app and nothing else", async ({ page }) => {
   await page.goto("/practice");
-  await waitForOfflineCopy(page);
+  await waitForHomeWorker(page);
   // Visit the other pages online, then come back to the practice app.
   await page.goto("/sign-in");
   await page.goto("/teacher");

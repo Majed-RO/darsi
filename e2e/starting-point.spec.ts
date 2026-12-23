@@ -169,6 +169,7 @@ test("a student can go to the lessons first, and one who gets everything right m
   await storeStudent(page, [MATH_7]);
   await page.reload();
   await expect(subjectLink(page)).toBeVisible();
+  await waitForOfflineCopy(page);
   // This student is only on the phone: sending their answers at the end would
   // open the sign-in page.
   await context.setOffline(true);
@@ -193,6 +194,20 @@ test("a student can go to the lessons first, and one who gets everything right m
   ).toBeVisible();
   // The list of passed skills is left out: it would name them all.
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(0);
+
+  // How to add Darsi to the home screen: not in the app opened from there.
+  await expect(page.getByText(text.result.addToHome)).toBeVisible();
+  await page.addInitScript(() => {
+    const matchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (query) =>
+      matchMedia(query === "(display-mode: standalone)" ? "all" : query);
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: text.result.allRight }),
+  ).toBeVisible();
+  await expect(page.getByText(text.result.addToHome)).toHaveCount(0);
+
   await page.getByRole("link", { name: text.result.lessons }).click();
   await expect(page).toHaveURL(SUBJECT_URL);
   await expect(page.getByText(text.card.about)).toHaveCount(0);
