@@ -1,18 +1,14 @@
 import { ChevronDown } from "lucide-react";
 
-import { hashOf } from "@/domain/practice-address";
 import { ar } from "@/messages/ar";
 
-import { BackLink, ScreenTitle } from "./screen-parts";
+import { ScreenTitle } from "./screen-parts";
 
 /** How learning in Darsi works: one page for every subject, and for any time. */
 export function GuideScreen() {
   const text = ar.practice.guide;
   return (
     <>
-      <BackLink href={hashOf({ kind: "subjects" })}>
-        {ar.practice.subjects.title}
-      </BackLink>
       <ScreenTitle>{text.title}</ScreenTitle>
       <section aria-labelledby="guide-ideas" className="flex flex-col gap-2">
         <h2 id="guide-ideas" className="text-xl font-bold">

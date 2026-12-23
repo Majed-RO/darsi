@@ -4,6 +4,7 @@ import { ar } from "@/messages/ar";
 import { withName } from "@/messages/with-name";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
+import { offerInstall } from "./helpers/install";
 import { storeStudent, syncLine, waitForOfflineCopy } from "./helpers/offline";
 import {
   answerNumber,
@@ -195,10 +196,21 @@ test("a student can go to the lessons first, and one who gets everything right m
   // The list of passed skills is left out: it would name them all.
   await expect(page.getByRole("main").getByRole("listitem")).toHaveCount(0);
 
-  // How to add Darsi to the home screen: not in the app opened from there.
-  const { addToHome } = text.result;
-  await expect(page.getByText(addToHome.android)).toBeVisible();
-  await expect(page.getByText(addToHome.online)).toBeVisible();
+  // How to install Darsi: written steps, until the browser offers to do it.
+  // Neither is in the app opened from the home screen.
+  const { install } = ar.practice;
+  const installButton = page.getByRole("button", { name: install.button });
+  await expect(page.getByText(install.steps.android)).toBeVisible();
+  await expect(page.getByText(install.online)).toBeVisible();
+  await offerInstall(page, "dismissed");
+  await expect(page.getByText(install.steps.android)).toHaveCount(0);
+  await installButton.click();
+  // The student closed the phone's window: the steps come back.
+  await expect(page.getByText(install.steps.android)).toBeVisible();
+  await offerInstall(page, "accepted");
+  await installButton.click();
+  await expect(page.getByText(install.accepted)).toBeVisible();
+  await expect(installButton).toHaveCount(0);
   await page.addInitScript(() => {
     const matchMedia = window.matchMedia.bind(window);
     window.matchMedia = (query) =>
@@ -208,8 +220,8 @@ test("a student can go to the lessons first, and one who gets everything right m
   await expect(
     page.getByRole("heading", { name: text.result.allRight }),
   ).toBeVisible();
-  await expect(page.getByText(addToHome.android)).toHaveCount(0);
-  await expect(page.getByText(addToHome.online)).toHaveCount(0);
+  await expect(page.getByText(install.steps.android)).toHaveCount(0);
+  await expect(page.getByText(install.online)).toHaveCount(0);
 
   await page.getByRole("link", { name: text.result.lessons }).click();
   await expect(page).toHaveURL(SUBJECT_URL);

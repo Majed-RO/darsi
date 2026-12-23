@@ -1,7 +1,7 @@
 # ADR 013: Limited offline: the service worker and the phone-side store
 
 - **Status:** Accepted; for changes made in another tab, superseded by [ADR 005](005-student-sign-in.md)
-- **Date:** 2026-12-04; only the practice page's static files kept from 2026-12-13; the home page's address offline and the home-screen tip added on 2026-12-23
+- **Date:** 2026-12-04; only the practice page's static files kept from 2026-12-13; the home page's address offline and installing Darsi added on 2026-12-23
 
 ## Context
 
@@ -34,7 +34,9 @@ Several constraints shape how:
   - The practice app registers it once its own files are on the phone, so a phone that never opened the practice app, such as a teacher's, doesn't have it.
   - Widening the first worker's scope to `/` was the alternative. It would have controlled the sign-in and teacher pages with a list of files, held back its own updates while any of them was open, and left the old registration to remove from every phone.
   - It waits for the request to fail, with no time limit of its own: on a slow connection, the home page still comes, and nobody is moved to the practice app by mistake.
-- **A tip at the end of the starting point** says how to add Darsi to the home screen, whose icon opens the practice app directly. The steps differ between Android and an iPhone or iPad, so it shows the ones for the phone it's on, and nothing on a computer or in the app opened from the home screen (`client/installed-app.ts`).
+- **Installing Darsi:** its icon on the home screen opens the practice app directly. The end of the starting point and a page in the menu ([ADR 018](018-the-practice-app.md)) both say how, and neither is there in the installed app (`client/installed-app.ts`).
+  - Where the browser offers to install the app (`beforeinstallprompt`, in Chrome and browsers built on it), a button opens the phone's install window (`client/install-offer.ts`). The offer works once: if the student closes the window, the written steps come back until the browser makes another.
+  - Everywhere else the steps are written, for Android or for an iPhone or iPad, whose browsers have no such offer. A computer without an offer shows no steps.
 - **The practice app is one page.** Its screens (lessons, diagnostic, practice, progress) switch inside `/practice`. The address changes with `history.pushState` (for example `/practice?skill=…`), which Next.js supports without a server request, so every screen works offline and the Android back button still works.
 - **Updates wait for the next opening.** The worker doesn't skip waiting: after a deployment, the new version downloads in the background and takes over once every practice page is closed, never under an open page. The old version's files are removed then.
 - **No worker in development.** `pnpm dev` doesn't register one, and it removes any worker left from a production run on the same address.

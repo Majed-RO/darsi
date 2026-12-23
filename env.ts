@@ -36,6 +36,12 @@ const schema = z.object({
         .filter((email) => email !== ""),
     )
     .pipe(z.array(z.email()).min(1, "must list at least one email")),
+  // The address the "contact us" page shows, to everyone. Read when the pages
+  // are built. Without it, the page and its link are left out.
+  CONTACT_EMAIL: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.email().optional(),
+  ),
 });
 
 export type Env = z.infer<typeof schema>;

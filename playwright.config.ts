@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { TEST_CONTACT_EMAIL } from "./e2e/helpers/contact.ts";
 import { TEST_ALLOWLIST } from "./e2e/helpers/teachers.ts";
 
 // Locally, Clerk's keys are in .env.local, which Next.js reads for the server
@@ -43,7 +44,11 @@ export default defineConfig({
     // build. If the port is taken, the run fails and says so.
     reuseExistingServer: false,
     timeout: 180_000,
-    // The test teachers replace whatever allowlist .env.local holds.
-    env: { TEACHER_EMAILS: TEST_ALLOWLIST },
+    // The test teachers replace whatever allowlist .env.local holds, and a
+    // placeholder whatever contact address.
+    env: {
+      TEACHER_EMAILS: TEST_ALLOWLIST,
+      CONTACT_EMAIL: TEST_CONTACT_EMAIL,
+    },
   },
 });

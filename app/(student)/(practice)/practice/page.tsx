@@ -7,6 +7,7 @@ import { z } from "zod";
 import { catalogSchema, unitBundleSchema } from "@/domain/content";
 import { misconceptionLibrariesSchema } from "@/domain/misconception-library";
 import { practiceSubjects } from "@/domain/practice-content";
+import { env } from "@/env";
 import { ar } from "@/messages/ar";
 
 import { PracticeApp } from "./practice-app";
@@ -26,8 +27,8 @@ const subjects = practiceSubjects(
 // offline.
 export default function Practice() {
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 p-6">
-      <PracticeApp subjects={subjects} />
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-6 pt-4 pb-6">
+      <PracticeApp subjects={subjects} contactEmail={env.CONTACT_EMAIL} />
     </main>
   );
 }

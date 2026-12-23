@@ -16,9 +16,12 @@ describe("screenFromHash", () => {
     expect(screenFromHash("#")).toEqual({ kind: "subjects" });
   });
 
-  it("opens the guide", () => {
-    expect(screenFromHash("#guide")).toEqual({ kind: "guide" });
-  });
+  it.each(["guide", "install", "about", "contact"])(
+    "opens the page about Darsi at #%s",
+    (kind) => {
+      expect(screenFromHash(`#${kind}`)).toEqual({ kind });
+    },
+  );
 
   it("opens a subject", () => {
     expect(screenFromHash("#palestine/math/grade-7")).toEqual({
@@ -156,7 +159,14 @@ describe("hashOf", () => {
   });
   const screen: fc.Arbitrary<PracticeScreen> = fc.oneof(
     fc.constant({ kind: "subjects" as const }),
-    fc.constant({ kind: "guide" as const }),
+    fc.record({
+      kind: fc.constantFrom(
+        "guide" as const,
+        "install" as const,
+        "about" as const,
+        "contact" as const,
+      ),
+    }),
     fc.record({ kind: fc.constant("subject" as const), place }),
     fc.record({
       kind: fc.constant("starting-point" as const),
