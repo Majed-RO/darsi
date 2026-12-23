@@ -157,18 +157,75 @@ export function dependsOn(
   return false;
 }
 
+/** What the student has shown of a map's skills. No skill is both. */
+export type Knowledge = {
+  /** The student needs no more of it for now. */
+  isKnown: (skill: string) => boolean;
+  /** The student got something in it wrong, or hasn't finished it. */
+  isWeak: (skill: string) => boolean;
+};
+
 /**
- * The skill to suggest next: the first one, in the map's order, that isn't
- * mastered and whose prerequisites all are. `undefined` when every skill is
- * mastered. In a sound map there is always one otherwise: of the skills not
- * mastered, one that doesn't depend on any other of them qualifies.
+ * The skill to go on to after `after`, one the student has just learned (or
+ * the start of the map, if it's not given):
+ *
+ *   1. a weak skill behind it, the earliest;
+ *   2. the first skill ahead of it that's weak, or that the student is ready
+ *      for: every prerequisite known;
+ *   3. the first skill behind it that the student is ready for. It comes last
+ *      because it merely wasn't tried, and shouldn't send a student back.
+ *
+ * A weak skill that builds on another weak one always waits for it.
+ * `undefined` when every skill is known. In a sound map there's always one
+ * otherwise: of the skills not known, one that builds on no other of them
+ * qualifies.
  */
-export function recommendedNextSkill(
+export function goOnAfter(
   skills: readonly SkillNode[],
-  isMastered: (skill: string) => boolean,
+  { isKnown, isWeak }: Knowledge,
+  after?: string,
 ): string | undefined {
-  return skills.find(
-    (skill) =>
-      !isMastered(skill.id) && skill.prerequisites.every((p) => isMastered(p)),
-  )?.id;
+  const weak = weakToTakeOn(skills, isWeak);
+  const canTakeOn = ({ id, prerequisites }: SkillNode) =>
+    isWeak(id)
+      ? weak.includes(id)
+      : !isKnown(id) && prerequisites.every(isKnown);
+  const position = skills.findIndex(({ id }) => id === after);
+  const behind = skills.slice(0, position + 1);
+  const ahead = skills.slice(position + 1);
+
+  const next =
+    behind.find(({ id }) => weak.includes(id)) ??
+    ahead.find(canTakeOn) ??
+    behind.find(canTakeOn);
+  return next?.id;
+}
+
+/**
+ * The skill to start with, for a student placed in the map rather than going
+ * through it: the earliest weak one, wherever it is, or, with none, the one
+ * to go on to after `lastPassed`, the furthest they passed.
+ */
+export function startIn(
+  skills: readonly SkillNode[],
+  knowledge: Knowledge,
+  lastPassed?: string,
+): string | undefined {
+  return (
+    weakToTakeOn(skills, knowledge.isWeak)[0] ??
+    goOnAfter(skills, knowledge, lastPassed)
+  );
+}
+
+/**
+ * The weak skills that build on no other weak one, in the map's order. That
+ * order normally puts a skill after those it needs; if it doesn't, the one
+ * needed still comes first.
+ */
+function weakToTakeOn(
+  skills: readonly SkillNode[],
+  isWeak: Knowledge["isWeak"],
+): string[] {
+  const weak = skills.map(({ id }) => id).filter(isWeak);
+  return weak.filter((id) => !weak.some((w) => dependsOn(skills, id, w)));
 }

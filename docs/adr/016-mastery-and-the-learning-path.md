@@ -1,0 +1,67 @@
+# ADR 016: Mastery and the learning path: worked out from attempts, one suggestion at a time
+
+- **Status:** Accepted
+- **Date:** 2026-12-23
+
+## Context
+
+A unit's skills build on each other ([ADR 007](007-content-as-files.md)). The diagnostic finds where a student starts ([ADR 020](020-the-diagnostic.md)), and practice rounds adapt to them within a skill ([ADR 019](019-practice-rounds.md)). Between the two, the app must know which skills a student has mastered, and what they should do next. Several constraints apply:
+
+- **It works offline, and on another phone,** and stores nothing but attempts ([ADR 015](015-immutable-attempts-and-the-sync.md)).
+- **It can be explained** to a child, a parent or a teacher in a sentence, so it's made of rules, not a statistical model.
+- **It says how sure it is.** Two questions in a diagnostic and weeks of practice aren't the same evidence.
+- **It suggests, and never locks a skill.**
+
+## Decision
+
+The rules are two pure modules: `domain/mastery.ts` says where a student is in each skill, and `domain/learning-path.ts` says what to do next. Both take the unit, the student's attempts and, where it matters, the time.
+
+### When a skill is mastered
+
+- **4 of the student's last 5 answers at the skill's top level are right.** Four right answers in a row are enough: the rule doesn't wait for a fifth. A lower level's answers don't count, either way, so "mastered" never means the easy version.
+- **Only a first try without a hint counts,** right or wrong. A second try, or an answer given after a hint, is left out: it neither helps nor hurts, so asking for a hint never costs a student anything.
+- **It can be lost:** when newer answers no longer meet the rule, the student is practising the skill again.
+- **Each attempt records its question's level,** so a change of the templates doesn't change the past. A skill that gains a harder level must be shown at that level; one that loses its hardest keeps the answers given there.
+- **A skill's answers count wherever in its subject they were given,** since its ID is unique there.
+
+### The states of a skill
+
+| State | Means | Ends |
+|---|---|---|
+| `not-started` | Never practised | |
+| `practising` | Practised, and none of the states below | |
+| `mastered` | By practice, by the rule above | When the rule is no longer met |
+| `passed` | Both of the diagnostic's questions right | At the first wrong answer in practice after it |
+| `assumed` | Never tested, but a passed skill builds on it | At the first wrong answer in practice after that |
+
+- **A passed or an assumed skill is known,** like a mastered one, so the student isn't sent through it again, but it's never called mastered.
+- **Practice always prevails over the diagnostic:** a skill mastered by practice stays so whatever the diagnostic shows.
+- **Right answers don't end an assumption.** Otherwise a single right answer in an assumed skill would make it "practising", and the student would be sent back to it for doing well.
+- **A skill is weak** when the student is practising it, or when the diagnostic showed a wrong answer in it and it hasn't been practised.
+
+### One suggestion at a time
+
+The first of these that applies, with its reason:
+
+1. **The unit's starting point,** until it's finished.
+2. **Going on with the skill the student last chose to practise,** unless they know it, or a skill it builds on, directly or not, is weak. A review that Darsi suggested isn't a choice, so the student goes back to the skill it was for.
+3. **The next skill, counted from the one they last mastered** (`goOnAfter` in `domain/skill-map.ts`): a weak skill behind it, the earliest first; then the first skill ahead of it, in the unit's order, that's weak or that the student is ready for (every prerequisite known); then the first one behind it that they're ready for. A weak skill that builds on another weak one waits for it.
+
+If nothing was mastered since the diagnostic, the third rule gives the diagnostic's own starting point instead (`startIn`, which both use): the earliest weak skill, wherever it is, since the student is being placed in the unit, not going through it. A test checks that they agree on random units.
+
+**A student who opens a skill whose direct prerequisites aren't all known** can be told which to start with (`startWith`), except on the skill Darsi itself suggests. It's advice; the skill opens.
+
+### A review a week later
+
+- **7 days after a skill was mastered or passed,** if it still is, a review of 2 questions at its top level is due (`reviewDue`), once each time it's mastered. Its answers are ordinary practice attempts of the kind `review`, so the rules above decide what they change.
+- **One is due at a time,** the oldest first: a student who passed six skills in one diagnostic isn't given six reviews on the same day.
+- **Days are counted by the phone's clock,** from the times of the attempts.
+
+## Consequences
+
+- Nothing new is stored or synced, and a change of the rules applies to every student's past at once. The server can work out the same states for a teacher's page from the same modules.
+- A student who answers well needs at least 8 questions to master a skill with 3 levels: 2 at each lower level to move up, then 4.
+- **A student who always asks for a hint never masters a skill, and never loses one either,** even when the answers after the hints are wrong. A passed or an assumed skill is different: any wrong answer ends it, with a hint or not, since two questions were weak evidence to begin with.
+- Two simpler rules for the next skill were tried on simulated students. Going on from the furthest skill known jumps over the skill that the one just mastered opened, and leaves it for the end of the unit. Taking every weak skill before any new one can teach multiplying and dividing before subtracting, only because the diagnostic tested multiplying. Keeping the unit's order ahead avoids both.
+- A skill that nothing tested builds on may never be tested or assumed. It's suggested once nothing after it is left, so every skill is reached in the end.
+- A phone whose clock is wrong gets its reviews early or late. Nothing else depends on the time of day, only on the order of the answers.

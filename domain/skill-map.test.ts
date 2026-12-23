@@ -3,10 +3,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   dependsOn,
-  recommendedNextSkill,
+  goOnAfter,
   repeatedSkills,
   type SkillNode,
   skillMapProblems,
+  startIn,
 } from "./skill-map";
 
 /** A skill with its prerequisites, shorter to write. */
@@ -14,7 +15,8 @@ function skill(id: string, ...prerequisites: string[]): SkillNode {
   return { id, prerequisites };
 }
 
-function masteredOnly(...ids: string[]): (skill: string) => boolean {
+/** Says yes to these skills only. */
+function only(...ids: string[]): (skill: string) => boolean {
   return (skill) => ids.includes(skill);
 }
 
@@ -227,56 +229,118 @@ describe("repeatedSkills", () => {
   });
 });
 
-describe("recommendedNextSkill", () => {
+describe("startIn", () => {
+  const map = [skill("add"), skill("compare"), skill("order", "compare")];
+  const start = (known: string[], weak: string[], lastPassed?: string) =>
+    startIn(
+      map,
+      { isKnown: only(...known), isWeak: only(...weak) },
+      lastPassed,
+    );
+
+  it("is the earliest weak skill, before a new one on the way to it", () => {
+    expect(start(["add"], ["order"], "add")).toBe("order");
+    expect(start(["order"], ["compare", "add"], "order")).toBe("add");
+  });
+
+  it("goes on after the last skill passed when none is weak", () => {
+    expect(start(["compare"], [], "compare")).toBe("order");
+    expect(start([], [])).toBe("add");
+    expect(start(["add", "compare", "order"], [], "order")).toBeUndefined();
+  });
+});
+
+describe("goOnAfter", () => {
   const map = [
     skill("add"),
     skill("subtract", "add"),
     skill("compare"),
     skill("order", "compare", "subtract"),
   ];
+  const next = (known: string[], weak: string[] = [], after?: string) =>
+    goOnAfter(map, { isKnown: only(...known), isWeak: only(...weak) }, after);
 
-  it("suggests the first skill when nothing is mastered", () => {
-    expect(recommendedNextSkill(map, masteredOnly())).toBe("add");
+  it("is the first skill when nothing is known", () => {
+    expect(next([])).toBe("add");
   });
 
-  it("suggests the first skill not mastered", () => {
-    expect(recommendedNextSkill(map, masteredOnly("add"))).toBe("subtract");
+  it("is the first skill not known whose prerequisites all are", () => {
+    expect(next(["add"])).toBe("subtract");
+    // Learned out of order: "subtract" was chosen freely, without "add".
+    expect(next(["subtract"])).toBe("add");
+    expect(next(["add", "subtract", "compare"])).toBe("order");
   });
 
-  it("skips a skill whose prerequisites aren't all mastered", () => {
-    // Mastered out of order: "subtract" was chosen freely, without "add".
-    expect(recommendedNextSkill(map, masteredOnly("subtract"))).toBe("add");
+  it("goes on after a given skill, and back only when nothing is left there", () => {
+    expect(next(["add"], [], "subtract")).toBe("compare");
+    expect(next(["add", "compare"], [], "compare")).toBe("subtract");
+  });
+
+  it("goes back first for a weak skill, though not for a new one", () => {
+    expect(next(["compare"], ["subtract"], "compare")).toBe("subtract");
+    expect(next(["add", "compare"], ["order"], "compare")).toBe("order");
+  });
+
+  it("keeps the map's order ahead, weak or new", () => {
+    expect(next(["add"], ["compare"], "add")).toBe("subtract");
+    expect(next(["add"], ["subtract"], "add")).toBe("subtract");
+  });
+
+  it("never puts a weak skill before a weak one it builds on", () => {
+    const reversed = map.toReversed();
     expect(
-      recommendedNextSkill(map, masteredOnly("add", "subtract", "compare")),
-    ).toBe("order");
+      goOnAfter(reversed, {
+        isKnown: only(),
+        isWeak: only("order", "subtract", "add"),
+      }),
+      // "compare", new and ready, comes before "add" in this order.
+    ).toBe("compare");
+    expect(
+      goOnAfter(reversed, {
+        isKnown: only("compare"),
+        isWeak: only("order", "subtract", "add"),
+      }),
+    ).toBe("add");
   });
 
-  it("suggests nothing when every skill is mastered", () => {
+  it("is nothing when every skill is known", () => {
     expect(
-      recommendedNextSkill(
-        map,
-        masteredOnly("add", "subtract", "compare", "order"),
-      ),
+      next(["add", "subtract", "compare", "order"], [], "add"),
     ).toBeUndefined();
   });
 
-  it("always suggests the first skill not mastered whose prerequisites are", () => {
+  it("is always a skill the student can take on, while one is left", () => {
     fc.assert(
-      fc.property(soundMap, ({ skills, isMastered }) => {
-        const ready = (s: SkillNode) =>
-          !isMastered(s.id) && s.prerequisites.every(isMastered);
-        const suggested = recommendedNextSkill(skills, isMastered);
-
-        if (skills.every((s) => isMastered(s.id))) {
-          expect(suggested).toBeUndefined();
-          return;
-        }
-        // In a sound map, something is always ready while a skill is left.
-        expect(suggested).toBeDefined();
-        const index = skills.findIndex((s) => s.id === suggested);
-        expect(ready(skills[index]!)).toBe(true);
-        expect(skills.slice(0, index).some(ready)).toBe(false);
-      }),
+      fc.property(
+        soundMap,
+        fc.func(fc.boolean()),
+        fc.nat(),
+        ({ skills, isMastered: isKnown }, maybeWeak, position) => {
+          const isWeak = (id: string) => !isKnown(id) && maybeWeak(id);
+          const after = skills[position % skills.length]!.id;
+          const knowledge = { isKnown, isWeak };
+          for (const id of [
+            goOnAfter(skills, knowledge, after),
+            startIn(skills, knowledge, after),
+          ]) {
+            if (skills.every((s) => isKnown(s.id))) {
+              expect(id).toBeUndefined();
+              continue;
+            }
+            const chosen = skills.find((s) => s.id === id)!;
+            expect(isKnown(chosen.id)).toBe(false);
+            if (isWeak(chosen.id)) {
+              expect(
+                skills.some(
+                  (s) => isWeak(s.id) && dependsOn(skills, chosen.id, s.id),
+                ),
+              ).toBe(false);
+            } else {
+              expect(chosen.prerequisites.every(isKnown)).toBe(true);
+            }
+          }
+        },
+      ),
     );
   });
 });

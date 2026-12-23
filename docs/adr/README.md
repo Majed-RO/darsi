@@ -17,6 +17,7 @@ Each significant technical decision is recorded here, in the pull request that f
 | [013](013-limited-offline.md) | Limited offline: the service worker and the phone-side store | Accepted; for changes made in another tab, superseded by 005 |
 | [014](014-classes-and-subjects.md) | A class is a group of children; subjects point to content | Accepted |
 | [015](015-immutable-attempts-and-the-sync.md) | Immutable attempts, the sync and the server's re-check | Accepted |
+| [016](016-mastery-and-the-learning-path.md) | Mastery and the learning path: worked out from attempts, one suggestion at a time | Accepted |
 | [017](017-students-codes-pins-and-deletion.md) | Students: personal sign-in codes, temporary PINs and complete deletion | Accepted |
 | [018](018-the-practice-app.md) | The practice app: the student's subjects, screens in one page, and lessons inside it | Accepted |
 | [019](019-practice-rounds.md) | Practice rounds: levels worked out from attempts, a second try, and Darsi's answer keypad | Accepted |

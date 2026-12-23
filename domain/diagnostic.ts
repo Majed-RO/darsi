@@ -37,7 +37,7 @@ import {
   topLevel,
 } from "./item.ts";
 import { attemptFor, chooseItem } from "./practice-round.ts";
-import { dependsOn, type SkillNode } from "./skill-map.ts";
+import { dependsOn, type SkillNode, startIn } from "./skill-map.ts";
 
 /** The questions each tested skill gets. */
 export const QUESTIONS_PER_SKILL = 2;
@@ -190,6 +190,19 @@ function answersOn(
     .slice(0, QUESTIONS_PER_SKILL);
 }
 
+/**
+ * When a skill got its result: the time of its last question's answer, in
+ * milliseconds; undefined while it has none.
+ */
+export function testedAt(
+  unit: DiagnosticUnit,
+  skill: string,
+  attempts: readonly DiagnosticAttempt[],
+): number | undefined {
+  const last = answersOn(unit, skill, attempts)[QUESTIONS_PER_SKILL - 1];
+  return last && Date.parse(last.answeredAt);
+}
+
 function resultOf(answers: readonly DiagnosticAttempt[]): SkillResult {
   const right = answers.filter((a) => a.correct).length;
   if (right === answers.length) return "passed";
@@ -235,34 +248,24 @@ function isWeak(result: SkillResult | undefined): boolean {
 }
 
 /**
- * Where to start: the earliest skill with a wrong answer. With none, the first
- * skill after the last one passed that the student is ready for (every
- * prerequisite passed or assumed), so an earlier skill that merely wasn't
- * tested never sends a strong student back; if there's none after it, the
- * first such skill of the unit.
+ * Where to start: the earliest skill with a wrong answer, or, with none, the
+ * first one after the last skill passed that the student is ready for (see
+ * `startIn`).
  */
 function startingSkill(
   skills: readonly SkillNode[],
   results: ReadonlyMap<string, SkillResult>,
   assumed: ReadonlySet<string>,
 ): string | undefined {
-  const weak = skills
-    .map(({ id }) => id)
-    .filter((id) => isWeak(results.get(id)));
-  // The unit's order normally puts a skill after those it needs; if it
-  // doesn't, the one needed still comes first.
-  const first = weak.find((id) => !weak.some((w) => dependsOn(skills, id, w)));
-  if (first !== undefined) return first;
-
-  const known = (id: string) => results.get(id) === "passed" || assumed.has(id);
-  const ready = skills.filter(
-    ({ id, prerequisites }) => !known(id) && prerequisites.every(known),
+  const isPassed = (id: string) => results.get(id) === "passed";
+  return startIn(
+    skills,
+    {
+      isKnown: (id) => isPassed(id) || assumed.has(id),
+      isWeak: (id) => isWeak(results.get(id)),
+    },
+    skills.findLast(({ id }) => isPassed(id))?.id,
   );
-  const lastPassed = skills.findLastIndex(
-    ({ id }) => results.get(id) === "passed",
-  );
-  const after = ready.find((skill) => skills.indexOf(skill) > lastPassed);
-  return (after ?? ready[0])?.id;
 }
 
 /**
