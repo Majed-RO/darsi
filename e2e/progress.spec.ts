@@ -153,6 +153,7 @@ test("a student follows the next step from the starting point to a mastered skil
   await expect(row(page, MULTIPLICATION)).toContainText(
     skillState["not-started"].text,
   );
+  await expect(row(page, MULTIPLICATION)).toContainText(ar.practice.openLesson);
   await unit(page).getByText(ar.practice.icons.title).click();
   await expect(unit(page).getByText(skillState.assumed.text)).toBeVisible();
   await expectNoSeriousA11yProblems(page);

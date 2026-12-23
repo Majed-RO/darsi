@@ -103,6 +103,9 @@ function SkillRow({
       {open && (
         <div id={id} className="border-t p-3 text-sm leading-relaxed">
           <StateText state={state} />
+          <p className="mt-2 text-xs text-muted-foreground">
+            {ar.practice.openLesson}
+          </p>
         </div>
       )}
     </li>

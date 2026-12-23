@@ -409,6 +409,9 @@ export const ar = {
         text: "يبدو أنك تعلّمت هذه المهارة من قبل، لأنك أصبت في أسئلة مهارة تُبنى عليها. ويمكنك التدرّب عليها في أي وقت.",
       },
     },
+    // Under a state's explanation in a skill's row: the icon only explains,
+    // and without this a student may think it's all the skill has.
+    openLesson: "لفتح الدرس والتدرّب، اضغط على عنوان المهارة.",
     // What the icons mean, and the mastery rule in full: "… عن ٤ من آخر ٥
     // من أصعب أسئلتها، …".
     icons: {
