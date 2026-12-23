@@ -484,6 +484,8 @@ export const ar = {
     // Darsi's keypad for a number answer.
     keypad: {
       answer: "إجابتك",
+      // In the field, until something is typed.
+      empty: "اكتب إجابتك",
       label: "لوحة الأرقام",
       // The key that makes the number negative, and back.
       minus: "سالب",

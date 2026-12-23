@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
 import { randomSeed } from "@/client/random-seed";
@@ -199,8 +200,20 @@ function Questions({
   return (
     // As compact as a practice round, to fit a small phone's screen.
     <section aria-labelledby="question" className="flex flex-col gap-4">
-      <div className="flex flex-col gap-1">
-        <p className="flex min-h-8 items-center gap-1 text-sm text-muted-foreground">
+      {/* Two questions in a row can have the same words, with only the point
+          on their number line moved, and nothing says that the last answer
+          was received. So each new question slides in, under a number that
+          stands out: otherwise it looks as if "next" did nothing. */}
+      <div
+        // Not the form's key: two siblings with one key confuse React.
+        key={`question-${question.key}`}
+        className={cn(
+          "flex flex-col gap-1",
+          question.key !== openedOn &&
+            "motion-safe:animate-in motion-safe:duration-300 motion-safe:slide-in-from-bottom-8",
+        )}
+      >
+        <p className="flex min-h-8 items-center gap-1 self-start rounded-full bg-muted px-3 text-sm font-medium">
           {text.question}
           <NumberText value={diagnostic.answered + 1} />
         </p>
