@@ -10,3 +10,17 @@ export function isInstalledApp(): boolean {
     ("standalone" in navigator && navigator.standalone === true)
   );
 }
+
+/**
+ * The kind of phone or tablet Darsi is open on, for how to add it to the home
+ * screen, which differs between the two. Undefined on a computer, and on
+ * anything else.
+ */
+export function mobileSystem(): "android" | "ios" | undefined {
+  const { userAgent, maxTouchPoints } = navigator;
+  if (/Android/.test(userAgent)) return "android";
+  if (/iPhone|iPad|iPod/.test(userAgent)) return "ios";
+  // An iPad calls itself a Mac, but no Mac has a touch screen.
+  if (/Macintosh/.test(userAgent) && maxTouchPoints > 1) return "ios";
+  return undefined;
+}
