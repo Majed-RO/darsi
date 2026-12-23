@@ -3,6 +3,7 @@
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
+import { isInstalledApp, mobileSystem } from "@/client/installed-app";
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
@@ -365,6 +366,21 @@ function Result({
           <a href={hashOf({ kind: "subject", place })}>{text.result.lessons}</a>
         )}
       </Button>
+      {/* The student now has a reason to come back. */}
+      <AddToHomeTip />
     </section>
+  );
+}
+
+/** How to add Darsi to this phone's home screen, unless it's open from there. */
+function AddToHomeTip() {
+  const system = mobileSystem();
+  if (system === undefined || isInstalledApp()) return null;
+  const { addToHome } = text.result;
+  return (
+    <div className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
+      <p>{addToHome[system]}</p>
+      <p>{addToHome.online}</p>
+    </div>
   );
 }

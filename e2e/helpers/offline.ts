@@ -20,6 +20,22 @@ export async function waitForOfflineCopy(page: Page): Promise<void> {
 }
 
 /**
+ * Waits until Darsi's plain address leads to the practice app offline: its
+ * worker (public/home-worker.js) is active. Call it on a practice page.
+ */
+export async function waitForHomeWorker(page: Page): Promise<void> {
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const all = await navigator.serviceWorker.getRegistrations();
+        const home = all.find((r) => new URL(r.scope).pathname === "/");
+        return home?.active?.state;
+      }),
+    )
+    .toBe("activated");
+}
+
+/**
  * Waits until the practice page has created the phone-side store. Opening it
  * sooner, without a version, would create an empty one in its place. It polls
  * from here because `page.waitForFunction` doesn't wait for an async check:
