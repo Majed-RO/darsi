@@ -46,6 +46,27 @@ function card(within: Page | Locator, label: string) {
   return within.getByRole("link", { name: label });
 }
 
+/**
+ * Waits for a round's question. Until it shows, the screen before it is still
+ * there, whose headings aren't the question.
+ */
+async function expectQuestion(page: Page, number: number): Promise<void> {
+  const shown = toArabicIndic(String(number));
+  await expect(
+    page.getByText(`${round.question}${shown}${round.of}٥`),
+  ).toBeVisible();
+}
+
+/** Plays a multiplication round with every answer right. */
+async function playRightRound(page: Page): Promise<void> {
+  for (let number = 1; number <= 5; number++) {
+    await expectQuestion(page, number);
+    await multiply(page, true);
+    const next = number < 5 ? round.next : round.finish;
+    await page.getByRole("button", { name: next }).click();
+  }
+}
+
 test("a student follows the next step from the starting point to a mastered skill, offline", async ({
   page,
   context,
@@ -117,11 +138,7 @@ test("a student follows the next step from the starting point to a mastered skil
 
   // A round of right answers makes the skill mastered, and says so by name.
   await page.goto(`${MULTIPLY}/practice`);
-  for (let number = 1; number <= 5; number++) {
-    await multiply(page, true);
-    const next = number < 5 ? round.next : round.finish;
-    await page.getByRole("button", { name: next }).click();
-  }
+  await playRightRound(page);
   const { before, after } = round.summary.mastered;
   await expect(
     page.getByText(`${withName(before, NAME)}${MULTIPLICATION}${after}`),
@@ -134,11 +151,7 @@ test("a student follows the next step from the starting point to a mastered skil
 
   // Another round doesn't say it again.
   await page.getByRole("button", { name: round.summary.again }).click();
-  for (let number = 1; number <= 5; number++) {
-    await multiply(page, true);
-    const next = number < 5 ? round.next : round.finish;
-    await page.getByRole("button", { name: next }).click();
-  }
+  await playRightRound(page);
   await expect(
     page.getByText(withName(round.summary.verdict.all, NAME)),
   ).toBeVisible();
@@ -156,6 +169,7 @@ test("a student follows the next step from the starting point to a mastered skil
   await card(unit(page), nextStep.next).click();
   await expect(screenTitle(page)).toHaveText(WITHOUT_BRACKETS);
   await page.getByRole("link", { name: round.start }).click();
+  await expectQuestion(page, 1);
   await multiply(page, false);
   await expect(page.getByRole("main").locator('[role="status"]')).toBeVisible();
   await page.goto(SUBJECT);
