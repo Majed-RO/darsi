@@ -119,6 +119,30 @@ export function progressIn(
   }
 }
 
+/**
+ * Whether a round of practice made a skill mastered: it's mastered now, and
+ * wouldn't be without the round's own answers. So of two rounds open at once,
+ * in two tabs, only the one that completed the rule did.
+ *
+ * @param attempts all the student's attempts, the round's among them.
+ * @param round the keys of the round's questions (`itemKey`).
+ */
+export function masteredByRound(
+  unit: DiagnosticUnit,
+  attempts: readonly ProgressAttempt[],
+  topLevelOf: (skill: string) => Level,
+  skill: string,
+  round: ReadonlySet<string>,
+): boolean {
+  const isMastered = (counted: readonly ProgressAttempt[]) =>
+    progressIn(unit, counted, topLevelOf).skills.get(skill)?.state ===
+    "mastered";
+  return (
+    isMastered(attempts) &&
+    !isMastered(attempts.filter((a) => !round.has(a.itemKey)))
+  );
+}
+
 /** Whether a student needs no more of a skill for now, on any evidence. */
 export function isKnown(progress: SkillProgress | undefined): boolean {
   return (

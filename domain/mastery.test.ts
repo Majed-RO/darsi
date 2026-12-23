@@ -10,6 +10,7 @@ import {
   isWeak,
   MASTERY_RIGHT,
   MASTERY_WINDOW,
+  masteredByRound,
   type ProgressAttempt,
   progressIn,
   REVIEW_AFTER_DAYS,
@@ -163,6 +164,53 @@ describe("mastered by practice", () => {
     expect(moved({ unit: "other", grade: 6 })).toBe("mastered");
     expect(moved({ subject: "science" })).toBe("not-started");
     expect(moved({ curriculum: "other" })).toBe("not-started");
+  });
+});
+
+describe("masteredByRound", () => {
+  /** Whether a round of these attempts, by position, mastered "add". */
+  const byRound = (
+    { attempts }: StudentHistory,
+    isOfRound: (position: number) => boolean,
+  ) =>
+    masteredByRound(
+      UNIT,
+      attempts,
+      () => TOP,
+      "add",
+      new Set(attempts.filter((_, i) => isOfRound(i)).map((a) => a.itemKey)),
+    );
+
+  it("is the round whose answers completed the rule", () => {
+    const history = student()
+      .practise("add", TOP, times("right", 2))
+      .practise("add", TOP, times("right", 5));
+    expect(byRound(history, (i) => i >= 2)).toBe(true);
+  });
+
+  it("isn't a round that leaves the skill unmastered", () => {
+    const history = student().practise("add", TOP, times("right", 3));
+    expect(byRound(history, () => true)).toBe(false);
+  });
+
+  it("isn't a round on a skill mastered already", () => {
+    const history = student()
+      .practise("add", TOP, times("right", 5))
+      .practise("add", TOP, times("right", 5));
+    expect(byRound(history, (i) => i >= 5)).toBe(false);
+  });
+
+  it("isn't a round that ends after another tab's mastered the skill", () => {
+    // The two tabs' answers in turn: this round's are the odd ones.
+    const history = student().practise("add", TOP, times("right", 10));
+    expect(byRound(history, (i) => i % 2 === 1)).toBe(false);
+  });
+
+  it("is a round that wins back a skill lost before it", () => {
+    const history = student()
+      .practise("add", TOP, [...times("right", 4), ...times("wrong", 2)])
+      .practise("add", TOP, times("right", 4));
+    expect(byRound(history, (i) => i >= 6)).toBe(true);
   });
 });
 

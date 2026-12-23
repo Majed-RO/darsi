@@ -67,6 +67,32 @@ async function playRightRound(page: Page): Promise<void> {
   }
 }
 
+test("a skill another tab mastered meanwhile isn't announced again", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/practice");
+  await storeStudent(page, [MATH_7]);
+  const other = await context.newPage();
+  for (const tab of [page, other]) {
+    await tab.goto(`${MULTIPLY}/practice`);
+    await tab.reload();
+    await expectQuestion(tab, 1);
+  }
+  // This student is only on the phone: sending their answers would open the
+  // sign-in page.
+  await context.setOffline(true);
+
+  const announced = withName(round.summary.mastered.before, NAME);
+  await playRightRound(other);
+  await expect(other.getByText(announced)).toBeVisible();
+  await playRightRound(page);
+  await expect(
+    page.getByText(withName(round.summary.verdict.all, NAME)),
+  ).toBeVisible();
+  await expect(page.getByText(announced)).toHaveCount(0);
+});
+
 test("a student follows the next step from the starting point to a mastered skill, offline", async ({
   page,
   context,

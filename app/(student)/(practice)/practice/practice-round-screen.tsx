@@ -32,6 +32,7 @@ import {
   topLevel,
 } from "@/domain/item";
 import { pathIn, type Suggestion } from "@/domain/learning-path";
+import { masteredByRound } from "@/domain/mastery";
 import { hashOf } from "@/domain/practice-address";
 import type { PracticeSubject } from "@/domain/practice-content";
 import {
@@ -178,7 +179,11 @@ type RoundState = {
   /** The questions so far: the last one is the current one. */
   questions: Question[];
   outcomes: Outcome[];
-  finished: boolean;
+  /** Set once the round is over. */
+  finished?: {
+    /** What comes next in the unit, if the round made the skill mastered. */
+    mastered?: { suggestion: Suggestion | undefined };
+  };
   /**
    * The student's attempts: those saved before the round, then the round's
    * own, which a repeated misconception is looked for in.
@@ -186,8 +191,6 @@ type RoundState = {
   attempts: Attempt[];
   /** The misconceptions whose review the round has already suggested. */
   suggested: string[];
-  /** Whether the skill was mastered when the round started. */
-  wasMastered: boolean;
 };
 
 /** What the round needs to know of the content, when a question ends. */
@@ -253,13 +256,6 @@ function Round({
     state: NEW_QUESTION,
   });
 
-  /** Whether these answers master the skill, and what they lead to next. */
-  const pathFrom = (attempts: readonly Attempt[]) => {
-    const { progress, suggestion } = pathIn(unit, attempts, topLevelOf);
-    const mastered = progress.skills.get(skill.skill)?.state === "mastered";
-    return { mastered, suggestion };
-  };
-
   // The level the student reached in the skill, from the attempts saved.
   useEffect(() => {
     let cancelled = false;
@@ -279,10 +275,8 @@ function Round({
           level,
           questions: [newQuestion(level.level, [])],
           outcomes: [],
-          finished: false,
           attempts,
           suggested: [],
-          wasMastered: pathFrom(attempts).mastered,
         });
       } catch (error) {
         setFailure({ error });
@@ -299,15 +293,11 @@ function Round({
   if (state === undefined) return <Loading />;
 
   if (state.finished) {
-    const { mastered, suggestion } = pathFrom(state.attempts);
+    const { mastered } = state.finished;
     return (
       <Summary
         clean={cleanCount(state.outcomes)}
-        mastered={
-          mastered && !state.wasMastered
-            ? { title, unit, suggestion }
-            : undefined
-        }
+        mastered={mastered && { title, unit, ...mastered }}
         studentName={studentName}
         lesson={lesson}
         backTo={backTo}
@@ -366,10 +356,31 @@ function Round({
     );
   }
 
+  /**
+   * Ends the round. Whether it made the skill mastered, and what comes next,
+   * are worked out from the answers saved by now, not from those the round
+   * started with: another tab, or a sync, may have added some since.
+   */
+  async function finish(questions: readonly Question[]) {
+    let finished: RoundState["finished"] = {};
+    try {
+      const saved = await savedAnswers(await getStore(), studentId, "all");
+      const round = new Set(questions.map(({ key }) => key));
+      if (masteredByRound(unit, saved, topLevelOf, skill.skill, round)) {
+        const { suggestion } = pathIn(unit, saved, topLevelOf);
+        finished = { mastered: { suggestion } };
+      }
+    } catch {
+      // The phone's storage can't be read now: the round ends as usual,
+      // without saying what it can't know.
+    }
+    setState((current) => current && { ...current, finished });
+  }
+
   function next() {
     if (state === undefined) return;
     if (state.outcomes.length >= ROUND_LENGTH) {
-      setState({ ...state, finished: true });
+      void finish(state.questions);
       return;
     }
     try {
