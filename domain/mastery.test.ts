@@ -275,8 +275,8 @@ describe("any history", () => {
           const other = progress(shuffled);
           expect(other).toEqual(one);
           const later = now + 7 * DAY;
-          expect(reviewDue(UNIT, other, shuffled, later)).toEqual(
-            reviewDue(UNIT, one, attempts, later),
+          expect(reviewDue(UNIT, other, shuffled, () => TOP, later)).toEqual(
+            reviewDue(UNIT, one, attempts, () => TOP, later),
           );
         },
       ),
@@ -319,7 +319,7 @@ describe("any history", () => {
 
 describe("reviewDue", () => {
   const due = ({ attempts }: StudentHistory, now: number) =>
-    reviewDue(UNIT, progress(attempts), attempts, now);
+    reviewDue(UNIT, progress(attempts), attempts, () => TOP, now);
   const mastered = (skill = "add") =>
     student().practise(skill, TOP, times("right", 4));
 
@@ -347,6 +347,14 @@ describe("reviewDue", () => {
     history.practise("add", TOP, ["right"], "review");
     expect(due(history, history.now)).toBeUndefined();
     expect(due(history, history.now + 365 * DAY)).toBeUndefined();
+  });
+
+  it("counts a question answered with a hint, but not an easier one", () => {
+    const history = mastered().wait(7 * DAY);
+    history.practise("add", 2, times("right", 2), "review");
+    expect(due(history, history.now)?.left).toBe(2);
+    history.practise("add", TOP, ["hinted"], "review");
+    expect(due(history, history.now)?.left).toBe(1);
   });
 
   it("isn't done by ordinary practice", () => {

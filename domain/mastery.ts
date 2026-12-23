@@ -208,12 +208,18 @@ export type DueReview = { skill: string; left: number };
  * several are due, only the one due first is given; the unit's order decides
  * between two due at the same moment.
  *
+ * A question of the review is done once it's answered at the skill's top
+ * level, right or wrong, with a hint or not: the review is for practising the
+ * skill again, and the answers themselves say whether it's still mastered.
+ *
+ * @param topLevelOf a skill's top level today, as for `progressIn`.
  * @param now the phone's time, in milliseconds.
  */
 export function reviewDue(
   unit: DiagnosticUnit,
   { skills }: UnitProgress,
   attempts: readonly ProgressAttempt[],
+  topLevelOf: (skill: string) => Level,
   now: number,
 ): DueReview | undefined {
   const practice = practiceBySkill(unit, attempts);
@@ -224,7 +230,12 @@ export function reviewDue(
     if (now - since < REVIEW_AFTER_DAYS * DAY_MS) continue;
     const asked = new Set(
       (practice.get(skill) ?? [])
-        .filter((a) => a.kind === "review" && Date.parse(a.answeredAt) > since)
+        .filter(
+          (a) =>
+            a.kind === "review" &&
+            a.level >= topLevelOf(skill) &&
+            Date.parse(a.answeredAt) > since,
+        )
         .map((a) => a.itemKey),
     );
     const left = REVIEW_LENGTH - asked.size;

@@ -154,7 +154,8 @@ function isAfter(a: ProgressAttempt, b: ProgressAttempt): boolean {
  * The next skill: the one to go on to after the furthest skill mastered by
  * practice since the diagnostic, or, if none was, where that says to start.
  * The furthest, not the latest: a student who went back for a skill goes on
- * from where they had reached.
+ * from where they had reached. Mastery at the very moment of the diagnostic's
+ * last answer counts as before it.
  */
 function nextStep(
   unit: DiagnosticUnit,
@@ -172,8 +173,10 @@ function nextStep(
   let furthest: string | undefined;
   let lastPassed: string | undefined;
   for (const { id } of skills) {
+    // From the diagnostic, not the skill's state: one mastered before it, and
+    // passed in it, stays "mastered".
+    if (progress.diagnostic.results.get(id) === "passed") lastPassed = id;
     const skill = progress.skills.get(id);
-    if (skill?.state === "passed") lastPassed = id;
     if (skill?.state === "mastered" && skill.since > placedAt) furthest = id;
   }
   if (furthest !== undefined) return goOnAfter(skills, knowledge, furthest);

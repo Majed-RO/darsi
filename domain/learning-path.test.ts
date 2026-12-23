@@ -185,6 +185,33 @@ describe("suggestionIn", () => {
     expect(suggested(history)).toMatchObject({ skill: "divide" });
   });
 
+  it("starts after a skill passed in the diagnostic, though mastered before it", () => {
+    const unit = {
+      ...UNIT,
+      skills: [skill("shapes"), skill("add"), skill("order")],
+      diagnostic: ["add"],
+    };
+    const history = student()
+      .practise("add", TOP, times("right", 4))
+      .diagnose("add", 2);
+    expect(diagnosticOf(unit, history.attempts).start).toBe("order");
+    expect(suggested(history, unit)).toMatchObject({ skill: "order" });
+  });
+
+  it("counts mastery at the moment the diagnostic ends as before it", () => {
+    const unit = { ...UNIT, diagnostic: ["shapes"] };
+    const after = (between: number) => {
+      const history = student()
+        .diagnose("shapes", 0)
+        .wait(between)
+        .practise("add", TOP, times("right", 4));
+      return suggested(history, unit);
+    };
+    // The fourth answer comes 4 seconds after the diagnostic's last one.
+    expect(after(-4000)).toMatchObject({ skill: "shapes" });
+    expect(after(-3999)).toMatchObject({ skill: "subtract" });
+  });
+
   it("goes on with a skill the student chose, when nothing it needs is weak", () => {
     const history = missingSubtract().practise("divide", 1, ["wrong"]);
     expect(suggested(history)).toEqual({ kind: "continue", skill: "divide" });

@@ -53,14 +53,15 @@ The first of these that applies, with its reason:
 
 For example, a student masters comparing, and ordering comes next, which needs comparing and subtracting. They got subtracting wrong in the diagnostic, so it comes first, "needed for ordering", and then ordering. A weak skill on shapes, which ordering doesn't need, doesn't hold them back.
 
-If nothing was mastered since the diagnostic, the third rule gives the diagnostic's own starting point instead (`startIn`, which both use): the earliest weak skill, wherever it is, since the student is being placed in the unit, not going through it. A test checks that they agree on random units.
+If nothing was mastered since the diagnostic (mastery at the very moment of its last answer counts as before it), the third rule gives the diagnostic's own starting point instead (`startIn`, which both use): the earliest weak skill, wherever it is, since the student is being placed in the unit, not going through it. A test checks that they agree on random units.
 
 **A student who opens a skill whose direct prerequisites aren't all known** can be told which to start with (`startWith`), except on the skill Darsi itself suggests. It's advice; the skill opens.
 
 ### A review a week later
 
 - **7 days after a skill was mastered or passed,** if it still is, a review of 2 questions at its top level is due (`reviewDue`), once each time it's mastered. Its answers are ordinary practice attempts of the kind `review`, so the rules above decide what they change.
-- **One is due at a time,** the oldest first: a student who passed six skills in one diagnostic isn't given six reviews on the same day.
+- **A question of it is done once it's answered at that level,** right or wrong, with a hint or not. The review is for practising the skill again; its answers say whether the skill is still mastered.
+- **One is due at a time,** the oldest first: a student who passed six skills in one diagnostic is shown one review, not six at once. The next is due as soon as it's done, on the same day too; nothing spaces them out.
 - **Days are counted by the phone's clock,** from the times of the attempts.
 
 ## Consequences
