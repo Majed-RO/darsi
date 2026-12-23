@@ -59,7 +59,15 @@ export function AnswerKeypad({
         aria-describedby={describedBy}
         className="flex h-12 w-full items-center justify-center rounded-lg border border-input bg-background px-3 text-3xl tabular-nums"
       >
-        <bdi dir="rtl">{typedText(value)}</bdi>
+        {typedText(value) === "" ? (
+          // Says what the field waits for, and so why the button under the
+          // keypad is still gray. Screen readers have the label.
+          <span aria-hidden="true" className="text-base text-muted-foreground">
+            {text.empty}
+          </span>
+        ) : (
+          <bdi dir="rtl">{typedText(value)}</bdi>
+        )}
       </output>
       <div
         dir="rtl"
