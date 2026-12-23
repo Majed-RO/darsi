@@ -57,17 +57,24 @@ async function expectQuestion(page: Page, number: number): Promise<void> {
   ).toBeVisible();
 }
 
-/** Plays a multiplication round with every answer right. */
-async function playRightRound(page: Page): Promise<void> {
-  for (let number = 1; number <= 5; number++) {
+/**
+ * Answers a multiplication round's questions right, all of them unless said
+ * otherwise, each after a hint if asked.
+ */
+async function playRound(
+  page: Page,
+  { from = 1, to = 5, hint = false } = {},
+): Promise<void> {
+  for (let number = from; number <= to; number++) {
     await expectQuestion(page, number);
+    if (hint) await page.getByRole("button", { name: round.hint.ask }).click();
     await multiply(page, true);
     const next = number < 5 ? round.next : round.finish;
     await page.getByRole("button", { name: next }).click();
   }
 }
 
-test("a skill another tab mastered meanwhile isn't announced again", async ({
+test("of two tabs practising a skill, only the one that masters it says so", async ({
   page,
   context,
 }) => {
@@ -83,14 +90,19 @@ test("a skill another tab mastered meanwhile isn't announced again", async ({
   // sign-in page.
   await context.setOffline(true);
 
+  // Two of the four right answers needed in each tab, the last in the other
+  // one; then each round goes on with hints, which count for nothing.
+  await playRound(page, { to: 2 });
+  await playRound(other, { to: 2 });
+  await playRound(page, { from: 3, hint: true });
+  await playRound(other, { from: 3, hint: true });
+
   const announced = withName(round.summary.mastered.before, NAME);
-  await playRightRound(other);
-  await expect(other.getByText(announced)).toBeVisible();
-  await playRightRound(page);
   await expect(
-    page.getByText(withName(round.summary.verdict.all, NAME)),
+    page.getByText(withName(round.summary.verdict.few, NAME)),
   ).toBeVisible();
   await expect(page.getByText(announced)).toHaveCount(0);
+  await expect(other.getByText(announced)).toBeVisible();
 });
 
 test("a student follows the next step from the starting point to a mastered skill, offline", async ({
@@ -164,7 +176,7 @@ test("a student follows the next step from the starting point to a mastered skil
 
   // A round of right answers makes the skill mastered, and says so by name.
   await page.goto(`${MULTIPLY}/practice`);
-  await playRightRound(page);
+  await playRound(page);
   const { before, after } = round.summary.mastered;
   await expect(
     page.getByText(`${withName(before, NAME)}${MULTIPLICATION}${after}`),
@@ -177,7 +189,7 @@ test("a student follows the next step from the starting point to a mastered skil
 
   // Another round doesn't say it again.
   await page.getByRole("button", { name: round.summary.again }).click();
-  await playRightRound(page);
+  await playRound(page);
   await expect(
     page.getByText(withName(round.summary.verdict.all, NAME)),
   ).toBeVisible();

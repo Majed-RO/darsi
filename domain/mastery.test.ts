@@ -200,10 +200,52 @@ describe("masteredByRound", () => {
     expect(byRound(history, (i) => i >= 5)).toBe(false);
   });
 
-  it("isn't a round that ends after another tab's mastered the skill", () => {
-    // The two tabs' answers in turn: this round's are the odd ones.
-    const history = student().practise("add", TOP, times("right", 10));
-    expect(byRound(history, (i) => i % 2 === 1)).toBe(false);
+  it("isn't a round on a skill lost and won back within it", () => {
+    const history = student()
+      .practise("add", TOP, ["right", "right", "right", "wrong", "right"])
+      .practise("add", TOP, ["wrong", ...times("right", 4)]);
+    expect(stateOf(history, "add")).toBe("mastered");
+    expect(byRound(history, (i) => i >= 5)).toBe(false);
+  });
+
+  it("is only the round that gave the last answer needed, of two at once", () => {
+    // Two tabs, two right answers each, in turn, then hints in both: neither
+    // round's own answers are enough, and the fourth completes the rule.
+    const history = student()
+      .practise("add", TOP, times("right", 4))
+      .practise("add", TOP, times("hinted", 6));
+    expect(byRound(history, (i) => i % 2 === 0)).toBe(false);
+    expect(byRound(history, (i) => i % 2 === 1)).toBe(true);
+    // The same with more right answers than needed, in both.
+    const more = student().practise("add", TOP, times("right", 10));
+    expect(byRound(more, (i) => i % 2 === 0)).toBe(false);
+    expect(byRound(more, (i) => i % 2 === 1)).toBe(true);
+  });
+
+  it("is never two rounds at once, however their answers come", () => {
+    const answer = fc.record({
+      went: fc.constantFrom<Went>("right", "right", "right", "wrong", "hinted"),
+      inFirst: fc.boolean(),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom<Went>("right", "wrong"), { maxLength: 6 }),
+        fc.array(answer, { minLength: 1, maxLength: 10 }),
+        (before, answers) => {
+          const history = student()
+            .practise("add", TOP, before)
+            .practise(
+              "add",
+              TOP,
+              answers.map(({ went }) => went),
+            );
+          const inFirst = (i: number) => answers[i - before.length]?.inFirst;
+          const first = byRound(history, (i) => inFirst(i) === true);
+          const second = byRound(history, (i) => inFirst(i) === false);
+          expect(first && second).toBe(false);
+        },
+      ),
+    );
   });
 
   it("is a round that wins back a skill lost before it", () => {
