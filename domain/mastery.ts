@@ -211,6 +211,9 @@ export type DueReview = { skill: string; left: number };
  * A question of the review is done once it's answered at the skill's top
  * level, right or wrong, with a hint or not: the review is for practising the
  * skill again, and the answers themselves say whether it's still mastered.
+ * Only answers given since the review was due count: an offline phone may
+ * still show an older review, from before the skill was lost and mastered
+ * again on another phone.
  *
  * @param topLevelOf a skill's top level today, as for `progressIn`.
  * @param now the phone's time, in milliseconds.
@@ -227,14 +230,15 @@ export function reviewDue(
   for (const [skill, progress] of skills) {
     if (progress.state !== "mastered" && progress.state !== "passed") continue;
     const { since } = progress;
-    if (now - since < REVIEW_AFTER_DAYS * DAY_MS) continue;
+    const dueAt = since + REVIEW_AFTER_DAYS * DAY_MS;
+    if (now < dueAt) continue;
     const asked = new Set(
       (practice.get(skill) ?? [])
         .filter(
           (a) =>
             a.kind === "review" &&
             a.level >= topLevelOf(skill) &&
-            Date.parse(a.answeredAt) > since,
+            Date.parse(a.answeredAt) >= dueAt,
         )
         .map((a) => a.itemKey),
     );

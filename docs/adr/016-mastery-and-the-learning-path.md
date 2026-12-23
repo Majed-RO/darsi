@@ -60,7 +60,7 @@ If nothing was mastered since the diagnostic (mastery at the very moment of its 
 ### A review a week later
 
 - **7 days after a skill was mastered or passed,** if it still is, a review of 2 questions at its top level is due (`reviewDue`), once each time it's mastered. Its answers are ordinary practice attempts of the kind `review`, so the rules above decide what they change.
-- **A question of it is done once it's answered at that level,** right or wrong, with a hint or not. The review is for practising the skill again; its answers say whether the skill is still mastered.
+- **A question of it is done once it's answered at that level,** right or wrong, with a hint or not. The review is for practising the skill again; its answers say whether the skill is still mastered. An answer given before the review was due doesn't count toward it: an offline phone may still show an older review of a skill that was since lost and mastered again.
 - **One is due at a time,** the oldest first: a student who passed six skills in one diagnostic is shown one review, not six at once. The next is due as soon as it's done, on the same day too; nothing spaces them out.
 - **Days are counted by the phone's clock,** from the times of the attempts.
 

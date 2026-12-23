@@ -376,6 +376,29 @@ describe("reviewDue", () => {
     });
   });
 
+  it("isn't done by answers to an older review, given before this one is due", () => {
+    // Lost and mastered again on one phone; another, offline, still shows the
+    // first review.
+    const history = mastered().wait(7 * DAY);
+    history.practise("add", TOP, times("wrong", 2));
+    history.practise("add", TOP, times("right", 4));
+    const again = history.now;
+    history.wait(DAY).practise("add", TOP, times("right", 2), "review");
+    expect(due(history, again + 7 * DAY)).toEqual({ skill: "add", left: 2 });
+  });
+
+  it("counts an answer from the very moment the review is due", () => {
+    const answeredAfter = (wait: number) => {
+      const history = mastered();
+      const { now } = history;
+      // An answer comes a second after the one before it.
+      history.wait(wait - 1000).practise("add", TOP, ["right"], "review");
+      return due(history, now + 8 * DAY)?.left;
+    };
+    expect(answeredAfter(7 * DAY - 1)).toBe(2);
+    expect(answeredAfter(7 * DAY)).toBe(1);
+  });
+
   it("is one at a time: the one due first", () => {
     const history = mastered("shapes")
       .wait(DAY)
