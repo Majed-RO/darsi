@@ -16,6 +16,7 @@ import {
   REVIEW_AFTER_DAYS,
   REVIEW_LENGTH,
   reviewDue,
+  reviewResult,
 } from "./mastery";
 
 /** An invented unit: count → add → multiply, and shapes on its own. */
@@ -497,5 +498,36 @@ describe("reviewDue", () => {
     expect(due(history, history.now)?.skill).toBe("shapes");
     history.practise("shapes", TOP, times("right", 2), "review");
     expect(due(history, history.now)?.skill).toBe("add");
+  });
+});
+
+describe("reviewResult", () => {
+  /** What a review of "add" showed, a week after `history`. */
+  const after = (history: StudentHistory, went: Went[]) => {
+    history.wait(7 * DAY).practise("add", TOP, went, "review");
+    const { skills } = progress(history.attempts);
+    return reviewResult(
+      skills.get("add"),
+      went.every((how) => how === "right"),
+    );
+  };
+  const mastered = () => student().practise("add", TOP, times("right", 5));
+  const passed = () => student().diagnose("add", 2);
+
+  it("is clean when every question was right on the first try", () => {
+    expect(after(mastered(), ["right", "right"])).toBe("clean");
+    expect(after(passed(), ["right", "right"])).toBe("clean");
+  });
+
+  it("is known after a slip or a hint that leaves the skill known", () => {
+    expect(after(mastered(), ["wrong", "right"])).toBe("known");
+    expect(after(mastered(), ["hinted", "hinted-wrong"])).toBe("known");
+    expect(after(passed(), ["hinted", "right"])).toBe("known");
+  });
+
+  it("asks for practice once the skill isn't known any more", () => {
+    expect(after(mastered(), ["wrong", "wrong"])).toBe("practise");
+    // Two questions passed it, so one wrong answer is enough.
+    expect(after(passed(), ["right", "wrong"])).toBe("practise");
   });
 });

@@ -281,3 +281,23 @@ export function reviewDue(
   }
   return due && { skill: due.skill, left: due.left };
 }
+
+/**
+ * What a review showed, once its questions are answered:
+ * - `practise`: the skill isn't known any more, so it's to be practised again;
+ * - `clean`: every question was right on the first try, without a hint;
+ * - `known`: one wasn't, and the skill is still known.
+ *
+ * @param progress the student's progress in the skill now, the review's
+ *   answers included.
+ * @param clean whether every question of it was right that way.
+ */
+export type ReviewResult = "practise" | "clean" | "known";
+
+export function reviewResult(
+  progress: SkillProgress | undefined,
+  clean: boolean,
+): ReviewResult {
+  if (!isKnown(progress)) return "practise";
+  return clean ? "clean" : "known";
+}

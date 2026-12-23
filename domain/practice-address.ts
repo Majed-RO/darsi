@@ -10,6 +10,7 @@
 //   /practice#palestine/math/grade-7/<unit>                    a unit's starting point: its diagnostic
 //   /practice#palestine/math/grade-7/<unit>/<skill>            a skill's lesson
 //   /practice#palestine/math/grade-7/<unit>/<skill>/practice   a round of practice on the skill
+//   /practice#palestine/math/grade-7/<unit>/<skill>/review     the skill's review, a week after it was mastered
 //
 // A skill suggested for review, from another skill of its unit, has its own
 // addresses, so its lesson leads back to that skill and its round is
@@ -44,12 +45,16 @@ export type PracticeScreen =
   | { kind: "subject"; place: ContentPlace }
   | { kind: "starting-point"; place: ContentPlace; unit: string }
   | ({ kind: "lesson" } & OnSkill)
-  | ({ kind: "practice" } & OnSkill);
+  | ({ kind: "practice" } & OnSkill)
+  | ({ kind: "review" } & Omit<OnSkill, "reviewFor">);
 
 const SUBJECTS: PracticeScreen = { kind: "subjects" };
 
 /** The last part of a practice round's address. */
 const PRACTICE = "practice";
+
+/** The last part of a review's address. */
+const REVIEW = "review";
 
 /** The part of a suggested review's address naming the skill it's for. */
 const REVIEW_FOR = "review-for";
@@ -72,6 +77,9 @@ export function screenFromHash(hash: string): PracticeScreen {
   if (!isId(unit)) return SUBJECTS;
   if (skill === undefined) return { kind: "starting-point", place, unit };
   if (!isId(skill)) return SUBJECTS;
+  if (rest.length === 1 && rest[0] === REVIEW) {
+    return { kind: "review", place, unit, skill };
+  }
 
   const end = skillAddressEnd(rest);
   if (end === undefined) return SUBJECTS;
@@ -123,6 +131,8 @@ export function hashOf(screen: PracticeScreen): string {
       return skillPath(screen);
     case "practice":
       return `${skillPath(screen)}/${PRACTICE}`;
+    case "review":
+      return `${skillPath(screen)}/${REVIEW}`;
   }
 }
 

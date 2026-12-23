@@ -8,7 +8,7 @@ import { offerInstall } from "./helpers/install";
 import { storeStudent, syncLine, waitForOfflineCopy } from "./helpers/offline";
 import {
   answerNumber,
-  questionNumbers,
+  rightAnswer,
   savedAttempts,
   signedInStudent,
   toArabicIndic,
@@ -43,17 +43,9 @@ async function expectQuestion(page: Page, number: number): Promise<void> {
   ).toBeVisible();
 }
 
-/** Answers the question on screen right, working it out from its text. */
+/** Answers the question on screen right. */
 async function answerRight(page: Page): Promise<void> {
-  const question = page.getByRole("heading", { level: 2 });
-  const hasBrackets = (await question.textContent())!.includes("(");
-  const [a, b, c, d] = await questionNumbers(page);
-  const right = hasBrackets
-    ? (a! + b!) * c!
-    : d === undefined
-      ? a! + b! * c!
-      : a! - b! * c! + d;
-  await answerNumber(page, right, text.next);
+  await answerNumber(page, await rightAnswer(page), text.next);
 }
 
 /**

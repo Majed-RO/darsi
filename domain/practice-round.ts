@@ -76,11 +76,11 @@ export type PastAttempt = Pick<
   | "answeredAt"
 >;
 
-/** Why a round's items are given: chosen practice, or a suggested review. */
-export type RoundKind = Extract<
-  Attempt["kind"],
-  "practice" | "suggested-review"
->;
+/**
+ * Why a round's items are given: chosen practice, a review suggested after a
+ * repeated mistake, or the review of a skill a week after it was mastered.
+ */
+export type RoundKind = Exclude<Attempt["kind"], "diagnostic">;
 
 /** What tells one question from another: its template and its numbers. */
 export type AskedItem = Pick<Item, "templateId" | "numbers">;

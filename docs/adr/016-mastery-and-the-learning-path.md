@@ -1,7 +1,7 @@
 # ADR 016: Mastery and the learning path: worked out from attempts, one suggestion at a time
 
 - **Status:** Accepted
-- **Date:** 2026-12-23
+- **Date:** 2026-12-23; how the review is shown added on 2026-12-24
 
 ## Context
 
@@ -62,14 +62,17 @@ If nothing was mastered since the diagnostic (mastery at the very moment of its 
 - **On the subject's screen, each unit has one card for the suggestion,** with its reason in a sentence, above its skills. "Go on" opens the skill's questions, since the student was practising them; a next skill opens its lesson. Every skill stays a link.
 - **Each skill has an icon for its state, at the start of its row:** an empty circle, a half-filled one, a check in a filled circle (mastered), a check in an outlined one (passed) and a dashed circle (assumed). They differ by shape, not only by colour. A tap on one says what it means, inside the row, with a small line saying that the skill's title opens its lesson, and "ماذا تعني الرموز؟" explains all five with the mastery rule. An assumed skill says it can be skipped for now, never that it's known.
 - **The number of mastered skills is shown once there is one.** It counts neither passed nor assumed skills, and there's no percentage or total, which would turn what's left into a score.
-- **A round that makes a skill mastered says so,** in place of the summary's usual line, with the next step under it ([ADR 019](019-practice-rounds.md)). It's worked out from the answers saved when the round ends, another tab's included: the answer that first met the rule is one of the round's, and the skill wasn't mastered when the round began (`masteredByRound`). That answer belongs to one round only, so two tabs never both say it. If they can't be read, the summary is the usual one. Losing it is never announced: the icon and the next step follow the answers.
+- **A round that makes a skill mastered says so,** in place of the summary's usual line, with the next step under it ([ADR 019](019-practice-rounds.md)). It's worked out from the answers saved when the round ends, another tab's included: the answer that first met the rule is one of the round's, and the skill wasn't mastered when the round began (`masteredByRound`). That answer belongs to one round only, so two tabs never both say it. If they can't be read, the summary is the usual one. Losing it is never announced, except at the end of a review (below): the icon and the next step follow the answers.
 - **The earlier skill to start with** is a note above the lesson, with a link to it. It isn't shown on a lesson opened from a suggested review, which already leads back.
 
 ### A review a week later
 
 - **7 days after a skill was mastered or passed,** if it still is, a review of 2 questions at its top level is due (`reviewDue`), once each time it's mastered. Its answers are ordinary practice attempts of the kind `review`, so the rules above decide what they change.
 - **A question of it is done once it's answered at that level,** right or wrong, with a hint or not. The review is for practising the skill again; its answers say whether the skill is still mastered. An answer given before the review was due doesn't count toward it: an offline phone may still show an older review of a skill that was since lost and mastered again.
-- **One is due at a time,** the oldest first: a student who passed six skills in one diagnostic is shown one review, not six at once. The next is due as soon as it's done, on the same day too; nothing spaces them out.
+- **One is due at a time,** the oldest first: a student who passed six skills in one diagnostic is shown one review, not six at once. The next is due as soon as it's done, on the same day too; nothing spaces them out. A daily limit was considered, so that six reviews wouldn't come in a row, and refused: a student with an exam tomorrow would be made to wait. The student decides when to stop.
+- **It's offered as a small line under the unit's card,** which opens it, and at the end of another review. It says how many of its questions are left, and never warns: one left undone waits.
+- **It's a round like any other** ([ADR 019](019-practice-rounds.md)), at the address `…/<skill>/review`: hints, a second try and worked solutions, but every question stays at the top level, and no other skill is suggested between them. Opened when it isn't due, the address shows the subject.
+- **It ends without a score** (`reviewResult`): praise when every question was right on the first try without a hint, a neutral line when the skill is still known, and otherwise the new state, with practice offered instead of another review. This is the one place where losing a state is said: the student has just answered, and would see the icon change without a word.
 - **Days are counted by the phone's clock,** from the times of the attempts.
 
 ## Consequences

@@ -491,6 +491,27 @@ export const ar = {
       allKnown:
         "أحسنت! وصلت إلى آخر مهارات هذه الوحدة. يمكنك التدرّب على أي مهارة.",
     },
+    // The review of a skill, a week after it was mastered, or passed in the
+    // starting point, so no text here says "mastered". An invitation, never a
+    // warning: it waits as long as the student likes.
+    review: {
+      // The skill's title goes between the two parts.
+      due: { before: "حان وقت مراجعة «", after: "»: سؤالان فقط." },
+      // One of the two was answered before.
+      oneLeft: { before: "بقي سؤال واحد من مراجعة «", after: "»." },
+      title: "مراجعة",
+      ended: "انتهت المراجعة",
+      // How it went (domain/mastery.ts, reviewResult). The last is a fact,
+      // with no blame: the skill's icon changes too.
+      result: {
+        clean: "أحسنت يا {name}! أصبت من المحاولة الأولى.",
+        known: "كل مراجعة تساعدنا على تذكّر ما تعلّمناه يا {name}.",
+        practise: {
+          before: "مهارة «",
+          after: "» الآن قيد التدريب. لنواصل التدرّب عليها.",
+        },
+      },
+    },
     // On a lesson, when it builds on a skill the student doesn't know yet:
     // advice, never a lock. The earlier skill's title goes between the two.
     startWith: {
