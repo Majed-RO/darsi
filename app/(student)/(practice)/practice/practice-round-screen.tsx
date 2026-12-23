@@ -3,9 +3,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { randomSeed } from "@/client/random-seed";
-import { addAnswer, getStore, studentAnswers } from "@/client/store";
+import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
-import { attemptsIn } from "@/client/use-diagnostic-answers";
+import { savedAnswers } from "@/client/use-saved-answers";
 import type { Answer, CompareSign } from "@/domain/answer";
 import type { Attempt } from "@/domain/attempt";
 import type { Block, UnitBundle } from "@/domain/content";
@@ -31,6 +31,7 @@ import {
   type Level,
   topLevel,
 } from "@/domain/item";
+import { pathIn, type Suggestion } from "@/domain/learning-path";
 import { hashOf } from "@/domain/practice-address";
 import type { PracticeSubject } from "@/domain/practice-content";
 import {
@@ -54,6 +55,7 @@ import { ItemTextView, LessonBlocks, LessonLine } from "@/ui/lesson-content";
 import { Loading } from "@/ui/loading";
 import { NumberText } from "@/ui/number-text";
 
+import { NextStep } from "./next-step";
 import {
   AnswerForm,
   CompareSignText,
@@ -74,6 +76,9 @@ import { BackLink, ScreenTitle } from "./screen-parts";
 // wrong answer, and, when a question ends, a suggested review of an earlier
 // skill or the skill's second explanation. A round started from a suggested
 // review is recorded as one, and leads back to the skill it was for.
+//
+// A round that makes the skill mastered (domain/mastery.ts) ends by saying
+// so, with the next step.
 
 const text = ar.practice.round;
 
@@ -85,6 +90,7 @@ export function PracticeRoundScreen({
   unit,
   skill,
   templates,
+  topLevelOf,
   studentId,
   studentName,
   reviewFor,
@@ -94,6 +100,8 @@ export function PracticeRoundScreen({
   skill: UnitBundle["skills"][number];
   /** The skill's item templates: at least one, as the build requires. */
   templates: readonly ItemTemplate[];
+  /** The top level of a skill of the unit, from its item templates. */
+  topLevelOf: (skill: string) => Level;
   studentId: string;
   /** The student's name as the teacher typed it, for some feedback texts. */
   studentName: string;
@@ -133,7 +141,9 @@ export function PracticeRoundScreen({
         again={round > 0}
         kind={reviewFor ? "suggested-review" : "practice"}
         skill={{ ...subject.place, unit: unit.unit, skill: skill.id }}
-        contentVersion={unit.contentVersion}
+        title={skill.title}
+        unit={unit}
+        topLevelOf={topLevelOf}
         templates={templates}
         anotherWay={skill.anotherWay}
         library={subject.misconceptions}
@@ -176,6 +186,8 @@ type RoundState = {
   attempts: Attempt[];
   /** The misconceptions whose review the round has already suggested. */
   suggested: string[];
+  /** Whether the skill was mastered when the round started. */
+  wasMastered: boolean;
 };
 
 /** What the round needs to know of the content, when a question ends. */
@@ -190,7 +202,9 @@ function Round({
   again,
   kind,
   skill,
-  contentVersion,
+  title,
+  unit,
+  topLevelOf,
   templates,
   anotherWay,
   library,
@@ -205,7 +219,9 @@ function Round({
   again: boolean;
   kind: RoundKind;
   skill: SkillPlace;
-  contentVersion: string;
+  title: string;
+  unit: UnitBundle;
+  topLevelOf: (skill: string) => Level;
   templates: readonly ItemTemplate[];
   /** The skill's second explanation, if it has one. */
   anotherWay?: Block[];
@@ -237,15 +253,20 @@ function Round({
     state: NEW_QUESTION,
   });
 
+  /** Whether these answers master the skill, and what they lead to next. */
+  const pathFrom = (attempts: readonly Attempt[]) => {
+    const { progress, suggestion } = pathIn(unit, attempts, topLevelOf);
+    const mastered = progress.skills.get(skill.skill)?.state === "mastered";
+    return { mastered, suggestion };
+  };
+
   // The level the student reached in the skill, from the attempts saved.
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       let attempts: Attempt[] = [];
       try {
-        attempts = attemptsIn(
-          await studentAnswers(await getStore(), studentId),
-        );
+        attempts = await savedAnswers(await getStore(), studentId, "all");
       } catch {
         // The phone's storage can't be read now: practice still works,
         // from level 1, and saving each answer tells the student if it
@@ -261,6 +282,7 @@ function Round({
           finished: false,
           attempts,
           suggested: [],
+          wasMastered: pathFrom(attempts).mastered,
         });
       } catch (error) {
         setFailure({ error });
@@ -277,9 +299,15 @@ function Round({
   if (state === undefined) return <Loading />;
 
   if (state.finished) {
+    const { mastered, suggestion } = pathFrom(state.attempts);
     return (
       <Summary
         clean={cleanCount(state.outcomes)}
+        mastered={
+          mastered && !state.wasMastered
+            ? { title, unit, suggestion }
+            : undefined
+        }
         studentName={studentName}
         lesson={lesson}
         backTo={backTo}
@@ -314,7 +342,7 @@ function Round({
         studentId,
         kind,
         skill,
-        contentVersion,
+        contentVersion: unit.contentVersion,
         item: question.item,
         itemKey: question.key,
         tryNumber: question.state.tryNumber,
@@ -679,16 +707,25 @@ function NextButton({
 
 /**
  * The end of the round: how it went, and where to go next, back to the
- * skill it was a review for, if it was one.
+ * skill it was a review for, if it was one. If the round made the skill
+ * mastered, that takes the place of the line on how it went, and the next
+ * step in the unit follows.
  */
 function Summary({
   clean,
+  mastered,
   studentName,
   lesson,
   backTo,
   onAgain,
 }: {
   clean: number;
+  /** The skill, if this round made it mastered, and what comes next. */
+  mastered?: {
+    title: string;
+    unit: UnitBundle;
+    suggestion: Suggestion | undefined;
+  };
   studentName: string;
   lesson: string;
   backTo?: SkillLink;
@@ -714,11 +751,29 @@ function Summary({
         {text.of}
         <NumberText value={ROUND_LENGTH} />
       </p>
-      <p className="font-medium">
-        {withName(text.summary.verdict[roundVerdict(clean)], studentName)}
-      </p>
+      {mastered ? (
+        <p className="text-lg font-bold text-green-700 dark:text-green-400">
+          {withName(text.summary.mastered.before, studentName)}
+          {mastered.title}
+          {text.summary.mastered.after}
+        </p>
+      ) : (
+        <p className="font-medium">
+          {withName(text.summary.verdict[roundVerdict(clean)], studentName)}
+        </p>
+      )}
+      {/* After a review, the way on is back to the skill it was for. */}
+      {mastered && !backTo && (
+        <NextStep unit={mastered.unit} suggestion={mastered.suggestion} />
+      )}
       <div className="flex flex-col gap-3">
-        <Button size="lg" className="h-12 text-base" onClick={onAgain}>
+        <Button
+          size="lg"
+          // The next step comes first, once the skill is mastered.
+          variant={mastered ? "outline" : "default"}
+          className="h-12 text-base"
+          onClick={onAgain}
+        >
           {text.summary.again}
         </Button>
         {backTo && <BackToButton backTo={backTo} />}

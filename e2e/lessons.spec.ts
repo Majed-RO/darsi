@@ -50,7 +50,7 @@ test("a student opens their subject, its units and a lesson, which also opens of
   ]);
   await expect(
     page.getByRole("link", { name: "ضرب عددين صغيرين" }),
-  ).toContainText(text.subject.review);
+  ).toContainText(text.subject.earlierGrade);
   await expectNoSeriousA11yProblems(page);
 
   // A lesson, read from the top, with its quick check's answer on request.

@@ -12,7 +12,11 @@ import {
   type Store,
   type StoredStudent,
 } from "./store";
-import { attemptsIn, watchDiagnosticAnswers } from "./use-diagnostic-answers";
+import {
+  attemptsIn,
+  watchSavedAnswers,
+  type WhichAnswers,
+} from "./use-saved-answers";
 
 // Synthetic students and answers.
 const AHMAD = "student-ahmad";
@@ -62,9 +66,9 @@ function attempt(change: Partial<Attempt> = {}): Attempt {
 let store: Store;
 let stop: (() => void) | undefined;
 
-function watch(studentId = AHMAD) {
+function watch(which: WhichAnswers) {
   const show = vi.fn<(attempts: Attempt[]) => void>();
-  stop = watchDiagnosticAnswers(studentId, show, () => Promise.resolve(store));
+  stop = watchSavedAnswers(AHMAD, which, show, () => Promise.resolve(store));
   return show;
 }
 
@@ -81,11 +85,11 @@ afterEach(() => {
   store.close();
 });
 
-describe("watchDiagnosticAnswers", () => {
-  it("shows the student's diagnostic answers, then each new one", async () => {
+describe("watchSavedAnswers", () => {
+  it("shows the student's answers, then each new one", async () => {
     const first = attempt();
     await addAnswer(store, first);
-    const show = watch();
+    const show = watch("diagnostic");
     await vi.waitFor(() => expect(show).toHaveBeenLastCalledWith([first]));
 
     const second = attempt({ answeredAt: "2026-12-22T10:02:00.000Z" });
@@ -95,16 +99,21 @@ describe("watchDiagnosticAnswers", () => {
     );
   });
 
-  it("leaves out practice, and another student's answers", async () => {
-    await addAnswer(store, attempt({ kind: "practice" }));
+  it("gives practice only when all are asked for, and never another student's", async () => {
+    const practice = attempt({ kind: "practice" });
+    await addAnswer(store, practice);
     await addAnswer(store, attempt({ studentId: SARA }));
-    const show = watch();
-    await vi.waitFor(() => expect(show).toHaveBeenCalledWith([]));
+    const diagnostic = watch("diagnostic");
+    await vi.waitFor(() => expect(diagnostic).toHaveBeenCalledWith([]));
+    stop?.();
+
+    const all = watch("all");
+    await vi.waitFor(() => expect(all).toHaveBeenCalledWith([practice]));
   });
 
   it("shows none when the store can't be read", async () => {
     const show = vi.fn<(attempts: Attempt[]) => void>();
-    stop = watchDiagnosticAnswers(AHMAD, show, () =>
+    stop = watchSavedAnswers(AHMAD, "all", show, () =>
       Promise.reject(new Error("no")),
     );
     await vi.waitFor(() => expect(show).toHaveBeenCalledWith([]));

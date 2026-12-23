@@ -55,7 +55,15 @@ For example, a student masters comparing, and ordering comes next, which needs c
 
 If nothing was mastered since the diagnostic (mastery at the very moment of its last answer counts as before it), the third rule gives the diagnostic's own starting point instead (`startIn`, which both use): the earliest weak skill, wherever it is, since the student is being placed in the unit, not going through it. A test checks that they agree on random units.
 
-**A student who opens a skill whose direct prerequisites aren't all known** can be told which to start with (`startWith`), except on the skill Darsi itself suggests. It's advice; the skill opens.
+**A student who opens a skill whose direct prerequisites aren't all known** is told which to start with (`startWith`), except on the skill Darsi itself suggests, and only once the unit's starting point is finished: until then nothing is known of the student, so nearly every skill would come with a warning. It's advice; the skill opens.
+
+### What the student sees
+
+- **On the subject's screen, each unit has one card for the suggestion,** with its reason in a sentence, above its skills. "Go on" opens the skill's questions, since the student was practising them; a next skill opens its lesson. Every skill stays a link.
+- **Each skill has an icon for its state, at the start of its row:** an empty circle, a half-filled one, a check in a filled circle (mastered), a check in an outlined one (passed) and a dashed circle (assumed). They differ by shape, not only by colour. A tap on one says what it means, inside the row, and "ماذا تعني الرموز؟" explains all five with the mastery rule. An assumed skill says it can be skipped for now, never that it's known.
+- **The number of mastered skills is shown once there is one.** It counts neither passed nor assumed skills, and there's no percentage or total, which would turn what's left into a score.
+- **A round that makes a skill mastered says so,** in place of the summary's usual line, with the next step under it ([ADR 019](019-practice-rounds.md)). Losing it is never announced: the icon and the next step follow the answers.
+- **The earlier skill to start with** is a note above the lesson, with a link to it. It isn't shown on a lesson opened from a suggested review, which already leads back.
 
 ### A review a week later
 

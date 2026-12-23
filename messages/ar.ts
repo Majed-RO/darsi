@@ -378,9 +378,70 @@ export const ar = {
     subject: {
       noLessons: "لا توجد دروس في هذا المقرر بعد.",
       // A skill from an earlier grade that the unit builds on.
-      review: "مراجعة",
+      earlierGrade: "من صف سابق",
       // A unit not published yet, shown only outside production.
       draft: "مسودة",
+      // "المهارات المتقنة: ٤", once there is one.
+      mastered: "المهارات المتقنة:",
+    },
+    // A skill's state (domain/mastery.ts), shown as an icon that explains
+    // itself on a tap. Only practice makes a skill "متقنة": one passed in the
+    // starting point, or assumed from it, says so in other words.
+    skillState: {
+      "not-started": {
+        title: "لم نبدأ بها بعد",
+        text: "لم نتدرّب على هذه المهارة بعد.",
+      },
+      practising: {
+        title: "قيد التدريب",
+        text: "بدأت التدريب على هذه المهارة. لنواصل التدريب حتى الإتقان.",
+      },
+      mastered: {
+        title: "أتقنتها",
+        text: "أتقنت هذه المهارة من خلال التدريب.",
+      },
+      passed: {
+        title: "أصبت فيها في نقطة البداية",
+        text: "أصبت في كل أسئلة هذه المهارة في نقطة البداية.",
+      },
+      assumed: {
+        title: "يمكن تخطّيها الآن",
+        text: "يبدو أنك تعلّمت هذه المهارة من قبل، لأنك أصبت في أسئلة مهارة تُبنى عليها. ويمكنك التدرّب عليها في أي وقت.",
+      },
+    },
+    // What the icons mean, and the mastery rule in full: "… عن ٤ من آخر ٥
+    // من أصعب أسئلتها، …".
+    icons: {
+      title: "ماذا تعني الرموز؟",
+      rule: {
+        before: "تصبح المهارة متقنة عند الإجابة الصحيحة عن",
+        ofLast: "من آخر",
+        after: "من أصعب أسئلتها، من المحاولة الأولى ودون تلميح.",
+      },
+    },
+    // The one thing to do next in a unit, and why (domain/learning-path.ts).
+    // Each reason must be true whenever its rule applies: a skill may come
+    // next because those before it are only assumed, so none says "mastered".
+    nextStep: {
+      continue: "لنكمل من حيث توقفت",
+      next: "الخطوة التالية",
+      reason: {
+        "starting-point": "اخترناها بحسب إجاباتك في نقطة البداية.",
+        again: "لنتدرّب عليها من جديد.",
+        new: "مهارة لم نتدرّب عليها بعد.",
+        // The later skill's title goes between the two.
+        needed: { before: "تحتاج إليها مهارة «", after: "»." },
+      },
+      // Every skill of the unit is known, one way or another.
+      allKnown:
+        "أحسنت! وصلت إلى آخر مهارات هذه الوحدة. يمكنك التدرّب على أي مهارة.",
+    },
+    // On a lesson, when it builds on a skill the student doesn't know yet:
+    // advice, never a lock. The earlier skill's title goes between the two.
+    startWith: {
+      before: "تُبنى هذه المهارة على مهارة «",
+      after: "». من الأفضل أن نبدأ بها.",
+      go: "انتقل إليها",
     },
     lesson: {
       objective: "هدف الدرس:",
@@ -502,6 +563,12 @@ export const ar = {
           all: "جولة رائعة يا {name}! كل إجاباتك صحيحة من المحاولة الأولى.",
           most: "أداء جيد يا {name}! هيا نواصل التعلّم في جولة أخرى.",
           few: "كل جولة فرصة جديدة للتعلّم يا {name}. لنجرّب جولة أخرى!",
+        },
+        // Instead of the line above, when the round made the skill mastered.
+        // The skill's title goes between the two.
+        mastered: {
+          before: "أحسنت يا {name}! أصبحت مهارة «",
+          after: "» متقنة.",
         },
         again: "جولة أخرى",
         backToLesson: "العودة إلى الدرس",

@@ -1,25 +1,37 @@
+import { useSavedAnswers } from "@/client/use-saved-answers";
 import type { Attempt } from "@/domain/attempt";
-import { type DiagnosticStage, diagnosticStage } from "@/domain/diagnostic";
+import type { UnitBundle } from "@/domain/content";
+import type { Level } from "@/domain/item";
+import { pathIn } from "@/domain/learning-path";
 import { hashOf } from "@/domain/practice-address";
 import type { PracticeSubject } from "@/domain/practice-content";
 import { ar } from "@/messages/ar";
 import { gradeName } from "@/messages/grades";
+import { Loading } from "@/ui/loading";
+import { NumberText } from "@/ui/number-text";
 
+import { NextStep } from "./next-step";
 import { BackLink, ScreenTitle, Tag } from "./screen-parts";
+import { IconsExplained, SkillList } from "./skill-list";
+
+const text = ar.practice.subject;
 
 /**
- * A subject: its units as headings, each with its starting point, until the
- * student finishes it, and its skills in order.
+ * A subject: its units, each with what to do next in it and its skills in
+ * order, with where the student is in each one.
  */
 export function SubjectScreen({
   subject,
-  diagnosticAnswers,
+  studentId,
+  topLevelOf,
 }: {
   subject: PracticeSubject;
-  diagnosticAnswers: readonly Attempt[];
+  studentId: string;
+  /** A skill's top level, from its item templates. */
+  topLevelOf: (unit: string, skill: string) => Level;
 }) {
   const { place, title, units } = subject;
-  const text = ar.practice.subject;
+  const attempts = useSavedAnswers(studentId, "all");
   return (
     <>
       <BackLink href={hashOf({ kind: "subjects" })}>
@@ -36,69 +48,58 @@ export function SubjectScreen({
       >
         {ar.practice.guide.title}
       </a>
-      {units.length === 0 && (
+      {units.length === 0 ? (
         <p className="text-muted-foreground">{text.noLessons}</p>
-      )}
-      {units.map((unit) => (
-        <section
-          key={unit.unit}
-          aria-labelledby={`unit-${unit.unit}`}
-          className="flex flex-col gap-3"
-        >
-          <h2
-            id={`unit-${unit.unit}`}
-            className="flex items-center gap-2 text-lg font-bold"
-          >
-            {unit.title}
-            {!unit.published && <Tag>{text.draft}</Tag>}
-          </h2>
-          <StartingPointCard
-            stage={diagnosticStage(unit, diagnosticAnswers)}
-            href={hashOf({ kind: "starting-point", place, unit: unit.unit })}
+      ) : attempts === undefined ? (
+        <Loading />
+      ) : (
+        units.map((unit) => (
+          <Unit
+            key={unit.unit}
+            unit={unit}
+            attempts={attempts}
+            topLevelOf={(skill) => topLevelOf(unit.unit, skill)}
           />
-          <ol className="flex flex-col gap-2">
-            {unit.skills.map((skill) => (
-              <li key={skill.id}>
-                <a
-                  href={hashOf({
-                    kind: "lesson",
-                    place,
-                    unit: unit.unit,
-                    skill: skill.id,
-                  })}
-                  className="flex items-center justify-between gap-3 rounded-lg border p-3 hover:bg-muted"
-                >
-                  {skill.title}
-                  {skill.kind === "prerequisite" && <Tag>{text.review}</Tag>}
-                </a>
-              </li>
-            ))}
-          </ol>
-        </section>
-      ))}
+        ))
+      )}
     </>
   );
 }
 
-/** The way to a unit's starting point, or back to it, until it's finished. */
-function StartingPointCard({
-  stage,
-  href,
+function Unit({
+  unit,
+  attempts,
+  topLevelOf,
 }: {
-  stage: DiagnosticStage;
-  href: string;
+  unit: UnitBundle;
+  attempts: readonly Attempt[];
+  topLevelOf: (skill: string) => Level;
 }) {
-  if (stage === "none" || stage === "finished") return null;
-  const { title, card } = ar.practice.startingPoint;
+  const { progress, suggestion } = pathIn(unit, attempts, topLevelOf);
+  const mastered = [...progress.skills.values()].filter(
+    ({ state }) => state === "mastered",
+  ).length;
   return (
-    <a
-      href={href}
-      className="flex flex-col gap-1 rounded-xl border-2 border-primary p-4 hover:bg-muted"
+    <section
+      aria-labelledby={`unit-${unit.unit}`}
+      className="flex flex-col gap-3"
     >
-      <span className="font-bold">
-        {stage === "begun" ? card.begun : title}
-      </span>
-      <span className="text-sm text-muted-foreground">{card.about}</span>
-    </a>
+      <h2
+        id={`unit-${unit.unit}`}
+        className="flex items-center gap-2 text-lg font-bold"
+      >
+        {unit.title}
+        {!unit.published && <Tag>{text.draft}</Tag>}
+      </h2>
+      {mastered > 0 && (
+        <p className="flex gap-1 text-sm">
+          {text.mastered}
+          <NumberText value={mastered} />
+        </p>
+      )}
+      <NextStep unit={unit} suggestion={suggestion} />
+      <IconsExplained />
+      <SkillList unit={unit} skills={progress.skills} />
+    </section>
   );
 }

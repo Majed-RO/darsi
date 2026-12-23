@@ -40,4 +40,11 @@ describe("the practice texts that name the student", () => {
     const lines = Object.values(round.summary.verdict);
     expect(named(lines)).toBe(lines.length);
   });
+
+  it("include the line on a skill mastered, once", () => {
+    const { before, after } = round.summary.mastered;
+    expect([before, after].map((part) => part.split(NAME).length - 1)).toEqual([
+      1, 0,
+    ]);
+  });
 });

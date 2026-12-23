@@ -1,7 +1,7 @@
 # ADR 019: Practice rounds: levels worked out from attempts, a second try, and Darsi's answer keypad
 
 - **Status:** Accepted
-- **Date:** 2026-12-13; feedback, hints, worked solutions, suggested reviews and the second explanation added on 2026-12-15
+- **Date:** 2026-12-13; feedback, hints, worked solutions, suggested reviews and the second explanation added on 2026-12-15; the line on a mastered skill added on 2026-12-23
 
 ## Context
 
@@ -45,7 +45,7 @@ What a question shows is decided by `domain/feedback.ts`, a pure module the scre
 
 - **Feedback praises the effort and the method,** never "being clever", and is honest: no "I", no pretending to be a person.
 - **Texts take turns:** each situation (right on the first try, right on the second try, try again) has a few texts, chosen by the question's number (`messages/in-turn.ts`), so the next question never shows the text just shown, and tests can expect the exact one.
-- **The summary** gives the questions right on the first try, out of 5, and a line of encouragement for all, most (3 or 4) or fewer.
+- **The summary** gives the questions right on the first try, out of 5, and a line of encouragement for all, most (3 or 4) or fewer. When the round made the skill mastered ([ADR 016](016-mastery-and-the-learning-path.md)), a line saying so takes its place, once, followed by the next step in the unit (left out after a suggested review, whose way on is back to the skill it was for).
 - **Some texts call the student by name:** one text of each situation, and each of the summary's lines, holds `{name}`, filled by `messages/with-name.ts` with the name exactly as the teacher typed it (never cut to its first word, since "عبد الله" would become "عبد"). Not every text: a name in every message soon reads as mechanical. Darsi doesn't know a student's gender, so a text with the name has no adjective about the student and no imperative ("رائع يا تميم" would need "رائعة يا سارة"); verbs without vowel marks ("أحسنت", "صحّحت") and adjectives agreeing with another noun ("جولة رائعة") suit any student. The name is already on the phone and in the header, so nothing new is stored or sent.
 
 ## Consequences

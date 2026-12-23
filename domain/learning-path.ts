@@ -21,10 +21,12 @@ import {
   type DiagnosticUnit,
   testedAt,
 } from "./diagnostic.ts";
+import type { Level } from "./item.ts";
 import {
   isKnown,
   isWeak,
   type ProgressAttempt,
+  progressIn,
   type UnitProgress,
 } from "./mastery.ts";
 import {
@@ -53,6 +55,28 @@ export type Suggestion =
   | { kind: "next"; skill: string; reason: NextReason }
   /** `neededFor` is the skill they're heading for, which builds on this one. */
   | { kind: "next"; skill: string; reason: "needed"; neededFor: string };
+
+/** A student's progress in a unit, and what to do next in it. */
+export type UnitPath = {
+  progress: UnitProgress;
+  /** Undefined when every skill of the unit is known. */
+  suggestion?: Suggestion;
+};
+
+/**
+ * Where a student is in a unit and what comes next, from their attempts.
+ *
+ * @param topLevelOf a skill's top level today, from its item templates.
+ */
+export function pathIn(
+  unit: DiagnosticUnit,
+  attempts: readonly ProgressAttempt[],
+  topLevelOf: (skill: string) => Level,
+): UnitPath {
+  const progress = progressIn(unit, attempts, topLevelOf);
+  const suggestion = suggestionIn(unit, progress, attempts);
+  return { progress, ...(suggestion && { suggestion }) };
+}
 
 /**
  * What to do next in a unit, or undefined when every skill of it is known.
@@ -103,7 +127,9 @@ export function suggestionIn(
  * The earlier skill to suggest to a student who opens `skill`: the first of
  * its direct prerequisites that they don't know. Undefined when there's none,
  * when they know the skill itself, and when it's the one Darsi suggests,
- * which it would then advise against.
+ * which it would then advise against. Undefined too until the starting point
+ * is finished: until then nothing is known of the student, so nearly every
+ * skill would come with a warning.
  */
 export function startWith(
   { skills }: DiagnosticUnit,
@@ -112,6 +138,7 @@ export function startWith(
   suggestion: Suggestion | undefined,
 ): string | undefined {
   if (isKnown(progress.skills.get(skill))) return undefined;
+  if (suggestion?.kind === "starting-point") return undefined;
   if (suggestion?.kind === "continue" || suggestion?.kind === "next") {
     if (suggestion.skill === skill) return undefined;
   }
