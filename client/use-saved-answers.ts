@@ -12,6 +12,13 @@ import {
 } from "./store";
 
 /**
+ * Which of a student's answers to read. The diagnostic's are a few, where
+ * practice may have thousands, so a screen that needs only those reads only
+ * those.
+ */
+export type WhichAnswers = "diagnostic" | "all";
+
+/**
  * The attempts in some of the store's records. A record that isn't one, such
  * as an older version's, is left out.
  */
@@ -27,31 +34,30 @@ function isDiagnostic(record: AttemptRecord): boolean {
   return (record as Partial<Attempt>).kind === "diagnostic";
 }
 
-/**
- * A student's diagnostic answers on the phone. Only these are checked: a
- * student has a few of them, and may have thousands of practice answers.
- */
-export async function diagnosticAnswers(
+/** A student's answers on the phone. */
+export async function savedAnswers(
   store: Store,
   studentId: string,
+  which: WhichAnswers,
 ): Promise<Attempt[]> {
   const records = await studentAnswers(store, studentId);
-  return attemptsIn(records.filter(isDiagnostic));
+  return attemptsIn(which === "all" ? records : records.filter(isDiagnostic));
 }
 
 /**
- * Passes a student's diagnostic answers to `show` now and after every change
- * to the store (an answer, here or in another tab, or answers a sync brought),
- * until the returned function is called. When the store can't be read, there
- * are none: the student can still open their lessons.
+ * Passes a student's answers to `show` now and after every change to the
+ * store (an answer, here or in another tab, or answers a sync brought), until
+ * the returned function is called. When the store can't be read, there are
+ * none: the student can still open their lessons.
  */
-export function watchDiagnosticAnswers(
+export function watchSavedAnswers(
   studentId: string,
+  which: WhichAnswers,
   show: (attempts: Attempt[]) => void,
   openStore: () => Promise<Store> = getStore,
 ): () => void {
   const reader = latestRead(
-    async () => diagnosticAnswers(await openStore(), studentId),
+    async () => savedAnswers(await openStore(), studentId, which),
     (attempts) => show(attempts ?? []),
   );
   reader.refresh();
@@ -63,19 +69,20 @@ export function watchDiagnosticAnswers(
 }
 
 /**
- * A student's diagnostic answers, kept up to date (see above); `undefined`
- * while they're being read, and while no student is given.
+ * A student's answers, kept up to date (see above); `undefined` while they're
+ * being read, and while no student is given.
  */
-export function useDiagnosticAnswers(
+export function useSavedAnswers(
   studentId: string | undefined,
+  which: WhichAnswers,
 ): Attempt[] | undefined {
   const [read, setRead] = useState<{ of: string; attempts: Attempt[] }>();
   useEffect(() => {
     if (studentId === undefined) return;
-    return watchDiagnosticAnswers(studentId, (attempts) =>
+    return watchSavedAnswers(studentId, which, (attempts) =>
       setRead({ of: studentId, attempts }),
     );
-  }, [studentId]);
+  }, [studentId, which]);
   // After a switch, the last student's answers aren't the new one's.
   return read !== undefined && read.of === studentId
     ? read.attempts

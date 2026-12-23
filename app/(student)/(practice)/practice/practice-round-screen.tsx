@@ -3,9 +3,9 @@
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { randomSeed } from "@/client/random-seed";
-import { addAnswer, getStore, studentAnswers } from "@/client/store";
+import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
-import { attemptsIn } from "@/client/use-diagnostic-answers";
+import { savedAnswers } from "@/client/use-saved-answers";
 import type { Answer, CompareSign } from "@/domain/answer";
 import type { Attempt } from "@/domain/attempt";
 import type { Block, UnitBundle } from "@/domain/content";
@@ -31,6 +31,8 @@ import {
   type Level,
   topLevel,
 } from "@/domain/item";
+import { pathIn, type Suggestion } from "@/domain/learning-path";
+import { masteredByRound } from "@/domain/mastery";
 import { hashOf } from "@/domain/practice-address";
 import type { PracticeSubject } from "@/domain/practice-content";
 import {
@@ -54,6 +56,7 @@ import { ItemTextView, LessonBlocks, LessonLine } from "@/ui/lesson-content";
 import { Loading } from "@/ui/loading";
 import { NumberText } from "@/ui/number-text";
 
+import { NextStep } from "./next-step";
 import {
   AnswerForm,
   CompareSignText,
@@ -74,6 +77,9 @@ import { BackLink, ScreenTitle } from "./screen-parts";
 // wrong answer, and, when a question ends, a suggested review of an earlier
 // skill or the skill's second explanation. A round started from a suggested
 // review is recorded as one, and leads back to the skill it was for.
+//
+// A round that makes the skill mastered (domain/mastery.ts) ends by saying
+// so, with the next step.
 
 const text = ar.practice.round;
 
@@ -85,6 +91,7 @@ export function PracticeRoundScreen({
   unit,
   skill,
   templates,
+  topLevelOf,
   studentId,
   studentName,
   reviewFor,
@@ -94,6 +101,8 @@ export function PracticeRoundScreen({
   skill: UnitBundle["skills"][number];
   /** The skill's item templates: at least one, as the build requires. */
   templates: readonly ItemTemplate[];
+  /** The top level of a skill of the unit, from its item templates. */
+  topLevelOf: (skill: string) => Level;
   studentId: string;
   /** The student's name as the teacher typed it, for some feedback texts. */
   studentName: string;
@@ -133,7 +142,9 @@ export function PracticeRoundScreen({
         again={round > 0}
         kind={reviewFor ? "suggested-review" : "practice"}
         skill={{ ...subject.place, unit: unit.unit, skill: skill.id }}
-        contentVersion={unit.contentVersion}
+        title={skill.title}
+        unit={unit}
+        topLevelOf={topLevelOf}
         templates={templates}
         anotherWay={skill.anotherWay}
         library={subject.misconceptions}
@@ -168,7 +179,11 @@ type RoundState = {
   /** The questions so far: the last one is the current one. */
   questions: Question[];
   outcomes: Outcome[];
-  finished: boolean;
+  /** Set once the round is over. */
+  finished?: {
+    /** What comes next in the unit, if the round made the skill mastered. */
+    mastered?: { suggestion: Suggestion | undefined };
+  };
   /**
    * The student's attempts: those saved before the round, then the round's
    * own, which a repeated misconception is looked for in.
@@ -190,7 +205,9 @@ function Round({
   again,
   kind,
   skill,
-  contentVersion,
+  title,
+  unit,
+  topLevelOf,
   templates,
   anotherWay,
   library,
@@ -205,7 +222,9 @@ function Round({
   again: boolean;
   kind: RoundKind;
   skill: SkillPlace;
-  contentVersion: string;
+  title: string;
+  unit: UnitBundle;
+  topLevelOf: (skill: string) => Level;
   templates: readonly ItemTemplate[];
   /** The skill's second explanation, if it has one. */
   anotherWay?: Block[];
@@ -243,9 +262,7 @@ function Round({
     void (async () => {
       let attempts: Attempt[] = [];
       try {
-        attempts = attemptsIn(
-          await studentAnswers(await getStore(), studentId),
-        );
+        attempts = await savedAnswers(await getStore(), studentId, "all");
       } catch {
         // The phone's storage can't be read now: practice still works,
         // from level 1, and saving each answer tells the student if it
@@ -258,7 +275,6 @@ function Round({
           level,
           questions: [newQuestion(level.level, [])],
           outcomes: [],
-          finished: false,
           attempts,
           suggested: [],
         });
@@ -277,9 +293,11 @@ function Round({
   if (state === undefined) return <Loading />;
 
   if (state.finished) {
+    const { mastered } = state.finished;
     return (
       <Summary
         clean={cleanCount(state.outcomes)}
+        mastered={mastered && { title, unit, ...mastered }}
         studentName={studentName}
         lesson={lesson}
         backTo={backTo}
@@ -314,7 +332,7 @@ function Round({
         studentId,
         kind,
         skill,
-        contentVersion,
+        contentVersion: unit.contentVersion,
         item: question.item,
         itemKey: question.key,
         tryNumber: question.state.tryNumber,
@@ -338,10 +356,31 @@ function Round({
     );
   }
 
+  /**
+   * Ends the round. Whether it made the skill mastered, and what comes next,
+   * are worked out from the answers saved by now, not from those the round
+   * started with: another tab, or a sync, may have added some since.
+   */
+  async function finish(questions: readonly Question[]) {
+    let finished: RoundState["finished"] = {};
+    try {
+      const saved = await savedAnswers(await getStore(), studentId, "all");
+      const round = new Set(questions.map(({ key }) => key));
+      if (masteredByRound(unit, saved, topLevelOf, skill.skill, round)) {
+        const { suggestion } = pathIn(unit, saved, topLevelOf);
+        finished = { mastered: { suggestion } };
+      }
+    } catch {
+      // The phone's storage can't be read now: the round ends as usual,
+      // without saying what it can't know.
+    }
+    setState((current) => current && { ...current, finished });
+  }
+
   function next() {
     if (state === undefined) return;
     if (state.outcomes.length >= ROUND_LENGTH) {
-      setState({ ...state, finished: true });
+      void finish(state.questions);
       return;
     }
     try {
@@ -679,16 +718,25 @@ function NextButton({
 
 /**
  * The end of the round: how it went, and where to go next, back to the
- * skill it was a review for, if it was one.
+ * skill it was a review for, if it was one. If the round made the skill
+ * mastered, that takes the place of the line on how it went, and the next
+ * step in the unit follows.
  */
 function Summary({
   clean,
+  mastered,
   studentName,
   lesson,
   backTo,
   onAgain,
 }: {
   clean: number;
+  /** The skill, if this round made it mastered, and what comes next. */
+  mastered?: {
+    title: string;
+    unit: UnitBundle;
+    suggestion: Suggestion | undefined;
+  };
   studentName: string;
   lesson: string;
   backTo?: SkillLink;
@@ -714,11 +762,29 @@ function Summary({
         {text.of}
         <NumberText value={ROUND_LENGTH} />
       </p>
-      <p className="font-medium">
-        {withName(text.summary.verdict[roundVerdict(clean)], studentName)}
-      </p>
+      {mastered ? (
+        <p className="text-lg font-bold text-green-700 dark:text-green-400">
+          {withName(text.summary.mastered.before, studentName)}
+          {mastered.title}
+          {text.summary.mastered.after}
+        </p>
+      ) : (
+        <p className="font-medium">
+          {withName(text.summary.verdict[roundVerdict(clean)], studentName)}
+        </p>
+      )}
+      {/* After a review, the way on is back to the skill it was for. */}
+      {mastered && !backTo && (
+        <NextStep unit={mastered.unit} suggestion={mastered.suggestion} />
+      )}
       <div className="flex flex-col gap-3">
-        <Button size="lg" className="h-12 text-base" onClick={onAgain}>
+        <Button
+          size="lg"
+          // The next step comes first, once the skill is mastered.
+          variant={mastered ? "outline" : "default"}
+          className="h-12 text-base"
+          onClick={onAgain}
+        >
           {text.summary.again}
         </Button>
         {backTo && <BackToButton backTo={backTo} />}

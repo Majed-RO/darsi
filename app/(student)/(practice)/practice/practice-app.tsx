@@ -4,10 +4,10 @@ import { skillTemplates } from "@content/templates";
 
 import { useLocationHash } from "@/client/use-location-hash";
 import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
-import { useDiagnosticAnswers } from "@/client/use-diagnostic-answers";
+import { useSavedAnswers } from "@/client/use-saved-answers";
 import type { Attempt } from "@/domain/attempt";
 import { samePlace } from "@/domain/content";
-import type { ItemTemplate } from "@/domain/item";
+import { type ItemTemplate, type Level, topLevel } from "@/domain/item";
 import {
   hashOf,
   type PracticeScreen,
@@ -44,8 +44,9 @@ export function PracticeApp({
 }) {
   const student = useCurrentStudent();
   const hash = useLocationHash();
-  const diagnosticAnswers = useDiagnosticAnswers(
+  const diagnosticAnswers = useSavedAnswers(
     student && student !== UNREADABLE ? student.id : undefined,
+    "diagnostic",
   );
 
   // Until the phone's storage and the address are read (the built page
@@ -100,6 +101,15 @@ function templatesOf(
   )?.templates;
 }
 
+/** A skill's top level, which mastering it is judged at. */
+function topLevelOf(
+  subject: PracticeSubject,
+  unit: string,
+  skill: string,
+): Level {
+  return topLevel(templatesOf(subject, unit, skill) ?? []);
+}
+
 /**
  * The screen an address names. A subject that isn't the student's, or a
  * lesson that doesn't exist (an old address after the content changed),
@@ -134,7 +144,11 @@ function Screen({
   }
 
   const subjectScreen = (
-    <SubjectScreen subject={subject} diagnosticAnswers={diagnosticAnswers} />
+    <SubjectScreen
+      subject={subject}
+      studentId={studentId}
+      topLevelOf={(unit, skill) => topLevelOf(subject, unit, skill)}
+    />
   );
   if (screen.kind === "subject") return subjectScreen;
 
@@ -173,6 +187,7 @@ function Screen({
         unit={found.unit}
         skill={found.skill}
         templates={templates}
+        topLevelOf={(skill) => topLevelOf(subject, screen.unit, skill)}
         studentId={studentId}
         studentName={studentName}
         reviewFor={reviewFor}
@@ -182,7 +197,10 @@ function Screen({
   return (
     <LessonScreen
       subject={subject}
+      unit={found.unit}
       skill={found.skill}
+      topLevelOf={(skill) => topLevelOf(subject, screen.unit, skill)}
+      studentId={studentId}
       practice={templates && hashOf({ kind: "practice", ...onSkill })}
       backTo={
         reviewFor && {

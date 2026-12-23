@@ -6,7 +6,12 @@ import { StudentHistory, type Went } from "@/test/student-history";
 import { MAX_DIAGNOSTIC_SKILLS } from "./content";
 import { diagnosticOf, type DiagnosticUnit } from "./diagnostic";
 import type { Level } from "./item";
-import { startWith, type Suggestion, suggestionIn } from "./learning-path";
+import {
+  pathIn,
+  startWith,
+  type Suggestion,
+  suggestionIn,
+} from "./learning-path";
 import { isKnown, progressIn } from "./mastery";
 import type { SkillNode } from "./skill-map";
 
@@ -311,7 +316,34 @@ describe("startWith", () => {
     expect(
       startWith(UNIT, now, "add", { kind: "continue", skill: "add" }),
     ).toBeUndefined();
-    expect(startWith(UNIT, now, "add", suggested(notTested))).toBe("count");
+    const elsewhere: Suggestion = { ...here, skill: "shapes" };
+    expect(startWith(UNIT, now, "add", elsewhere)).toBe("count");
+  });
+
+  it("is nothing until the starting point is finished", () => {
+    const history = student();
+    expect(first(history, "mixed")).toBeUndefined();
+    history.diagnose("add", 0);
+    expect(first(history, "mixed")).toBeUndefined();
+    history.diagnose("count", 0);
+    expect(first(history, "mixed")).toBe("order");
+  });
+});
+
+describe("pathIn", () => {
+  it("gives the progress and the suggestion together", () => {
+    const history = missingSubtract();
+    const now = progress(history);
+    expect(pathIn(UNIT, history.attempts, () => TOP)).toEqual({
+      progress: now,
+      suggestion: suggested(history),
+    });
+  });
+
+  it("has no suggestion once every skill is known", () => {
+    const unit = { ...UNIT, skills: [skill("add")], diagnostic: ["add"] };
+    const { attempts } = student().diagnose("add", 2);
+    expect(pathIn(unit, attempts, () => TOP)).not.toHaveProperty("suggestion");
   });
 });
 

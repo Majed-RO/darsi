@@ -119,6 +119,38 @@ export function progressIn(
   }
 }
 
+/**
+ * Whether a round of practice made a skill mastered: it's mastered now, the
+ * answer that first met the rule is one of the round's, and it wasn't mastered
+ * already when the round began. That answer belongs to one round only, so of
+ * two rounds open at once, in two tabs, one at most did, even when the rule
+ * needed the answers of both.
+ *
+ * @param attempts all the student's attempts, the round's among them.
+ * @param round the keys of the round's questions (`itemKey`).
+ */
+export function masteredByRound(
+  unit: DiagnosticUnit,
+  attempts: readonly ProgressAttempt[],
+  topLevelOf: (skill: string) => Level,
+  skill: string,
+  round: ReadonlySet<string>,
+): boolean {
+  const masteredAt = (given: readonly ProgressAttempt[]) => {
+    const progress = progressIn(unit, given, topLevelOf).skills.get(skill);
+    return progress?.state === "mastered" ? progress.since : undefined;
+  };
+  const timeOf = (a: ProgressAttempt) => Date.parse(a.answeredAt);
+
+  const since = masteredAt(attempts);
+  const own = attempts.filter((a) => round.has(a.itemKey));
+  if (since === undefined || !own.some((a) => timeOf(a) === since)) {
+    return false;
+  }
+  const began = Math.min(...own.map(timeOf));
+  return masteredAt(attempts.filter((a) => timeOf(a) < began)) === undefined;
+}
+
 /** Whether a student needs no more of a skill for now, on any evidence. */
 export function isKnown(progress: SkillProgress | undefined): boolean {
   return (

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
-import { diagnosticAnswers } from "@/client/use-diagnostic-answers";
+import { savedAnswers } from "@/client/use-saved-answers";
 import { DIDNT_KNOW, type Given } from "@/domain/answer";
 import type { Attempt } from "@/domain/attempt";
 import type { UnitBundle } from "@/domain/content";
@@ -168,7 +168,7 @@ function Questions({
       await addAnswer(store, attempt);
       // Read back with those another tab saved, or a sync brought from
       // another phone, since the screen opened: they count too.
-      attempts = await diagnosticAnswers(store, studentId);
+      attempts = await savedAnswers(store, studentId, "diagnostic");
     } catch {
       // Saving the same answer again is safe, if only the reading failed.
       setUnsaved(attempt);

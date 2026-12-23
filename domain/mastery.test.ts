@@ -10,6 +10,7 @@ import {
   isWeak,
   MASTERY_RIGHT,
   MASTERY_WINDOW,
+  masteredByRound,
   type ProgressAttempt,
   progressIn,
   REVIEW_AFTER_DAYS,
@@ -163,6 +164,95 @@ describe("mastered by practice", () => {
     expect(moved({ unit: "other", grade: 6 })).toBe("mastered");
     expect(moved({ subject: "science" })).toBe("not-started");
     expect(moved({ curriculum: "other" })).toBe("not-started");
+  });
+});
+
+describe("masteredByRound", () => {
+  /** Whether a round of these attempts, by position, mastered "add". */
+  const byRound = (
+    { attempts }: StudentHistory,
+    isOfRound: (position: number) => boolean,
+  ) =>
+    masteredByRound(
+      UNIT,
+      attempts,
+      () => TOP,
+      "add",
+      new Set(attempts.filter((_, i) => isOfRound(i)).map((a) => a.itemKey)),
+    );
+
+  it("is the round whose answers completed the rule", () => {
+    const history = student()
+      .practise("add", TOP, times("right", 2))
+      .practise("add", TOP, times("right", 5));
+    expect(byRound(history, (i) => i >= 2)).toBe(true);
+  });
+
+  it("isn't a round that leaves the skill unmastered", () => {
+    const history = student().practise("add", TOP, times("right", 3));
+    expect(byRound(history, () => true)).toBe(false);
+  });
+
+  it("isn't a round on a skill mastered already", () => {
+    const history = student()
+      .practise("add", TOP, times("right", 5))
+      .practise("add", TOP, times("right", 5));
+    expect(byRound(history, (i) => i >= 5)).toBe(false);
+  });
+
+  it("isn't a round on a skill lost and won back within it", () => {
+    const history = student()
+      .practise("add", TOP, ["right", "right", "right", "wrong", "right"])
+      .practise("add", TOP, ["wrong", ...times("right", 4)]);
+    expect(stateOf(history, "add")).toBe("mastered");
+    expect(byRound(history, (i) => i >= 5)).toBe(false);
+  });
+
+  it("is only the round that gave the last answer needed, of two at once", () => {
+    // Two tabs, two right answers each, in turn, then hints in both: neither
+    // round's own answers are enough, and the fourth completes the rule.
+    const history = student()
+      .practise("add", TOP, times("right", 4))
+      .practise("add", TOP, times("hinted", 6));
+    expect(byRound(history, (i) => i % 2 === 0)).toBe(false);
+    expect(byRound(history, (i) => i % 2 === 1)).toBe(true);
+    // The same with more right answers than needed, in both.
+    const more = student().practise("add", TOP, times("right", 10));
+    expect(byRound(more, (i) => i % 2 === 0)).toBe(false);
+    expect(byRound(more, (i) => i % 2 === 1)).toBe(true);
+  });
+
+  it("is never two rounds at once, however their answers come", () => {
+    const answer = fc.record({
+      went: fc.constantFrom<Went>("right", "right", "right", "wrong", "hinted"),
+      inFirst: fc.boolean(),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(fc.constantFrom<Went>("right", "wrong"), { maxLength: 6 }),
+        fc.array(answer, { minLength: 1, maxLength: 10 }),
+        (before, answers) => {
+          const history = student()
+            .practise("add", TOP, before)
+            .practise(
+              "add",
+              TOP,
+              answers.map(({ went }) => went),
+            );
+          const inFirst = (i: number) => answers[i - before.length]?.inFirst;
+          const first = byRound(history, (i) => inFirst(i) === true);
+          const second = byRound(history, (i) => inFirst(i) === false);
+          expect(first && second).toBe(false);
+        },
+      ),
+    );
+  });
+
+  it("is a round that wins back a skill lost before it", () => {
+    const history = student()
+      .practise("add", TOP, [...times("right", 4), ...times("wrong", 2)])
+      .practise("add", TOP, times("right", 4));
+    expect(byRound(history, (i) => i >= 6)).toBe(true);
   });
 });
 
