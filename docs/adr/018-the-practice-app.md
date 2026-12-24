@@ -41,6 +41,7 @@ The practice app is where students read lessons and, later, practise. Several ea
 
 - **The student's pages share one header** (`app/(student)/app-header.tsx`), the sign-in page included: Darsi's icon and name, and a button that opens the side menu. The installed app has no bar of the browser's, so this is its only one. It scrolls away with the page, so a question keeps its room on a small phone.
 - **The menu holds what isn't practice:** the guide and Darsi's other pages, then who is signed in and the way to sign out or switch student. The pages are screens of `/practice`, so they open offline, and before anyone signs in. Signing out needs the sign-in page, so offline the menu says so instead of leading to a page that can't open.
+- **On the sign-in page, its links wait for a sign-in or sign-out in progress,** through the same lock that keeps two tabs apart ([ADR 005](005-student-sign-in.md)). Leaving in the middle could end the session on the server while the phone still names its student, and the next one to pick up a shared phone would see their practice. The browser's own back button can still leave at any moment.
 - **It's the browser's own `<dialog>`** (`side-menu.tsx`): it holds the focus, closes with Escape or the phone's back gesture where the browser supports it, and gives the focus back, with no library to load.
 - **The contact address is a setting,** `CONTACT_EMAIL`, read when the app is built, so it isn't in the code. Without it, there's no contact page and no link to one.
 

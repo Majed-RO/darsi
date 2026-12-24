@@ -215,6 +215,18 @@ test("a student can go to the lessons first, and one who gets everything right m
   await installButton.click();
   await expect(page.getByText(install.accepted)).toBeVisible();
   await expect(installButton).toHaveCount(0);
+
+  // A computer has no written steps, so only the button, while it's offered.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "userAgent", {
+      value: "Mozilla/5.0 (X11; Linux x86_64) Chrome/143.0.0.0",
+    });
+  });
+  await offerInstall(page, "dismissed");
+  await installButton.click();
+  await expect(installButton).toHaveCount(0);
+  await expect(page.getByText(install.online)).toHaveCount(0);
+
   await page.addInitScript(() => {
     const matchMedia = window.matchMedia.bind(window);
     window.matchMedia = (query) =>

@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
-import { isInstalledApp, mobileSystem } from "@/client/installed-app";
+import { isInstalledApp } from "@/client/installed-app";
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
@@ -373,10 +373,11 @@ function Result({
   );
 }
 
-/** How to install Darsi on this phone, unless it's open as an app already. */
+/** How to install Darsi on this device, unless it's open as an app already. */
 function InstallTip() {
   const way = useWayToInstall();
-  if (mobileSystem() === undefined || isInstalledApp()) return null;
+  // Undefined on a computer whose browser doesn't offer to install it.
+  if (way === undefined || isInstalledApp()) return null;
   return (
     <div className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
       {way}

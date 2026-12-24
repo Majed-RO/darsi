@@ -92,6 +92,42 @@ test("the install page has steps until the browser offers to install", async ({
   await expect(page.getByText(install.about)).toHaveCount(0);
 });
 
+test("a page opened from the menu during a sign-out waits until the student is signed out", async ({
+  page,
+}) => {
+  await page.goto("/practice");
+  await storeStudent(page, [MATH_7]);
+
+  // The server's answer to the sign-out is held back.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/sign-in*", async (route) => {
+    if (route.request().method() === "POST") await released;
+    await route.continue();
+  });
+  const signingOut = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/sign-in",
+  );
+  await page.goto("/sign-in?switch");
+  await signingOut;
+
+  const menu = await openMenu(page);
+  await menu.getByRole("link", { name: subjects.title }).click();
+  await expect(menu).toBeHidden();
+  // Long enough for the page to open, if the link didn't wait.
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(/\/sign-in$/);
+
+  release();
+  await expect(page).toHaveURL(/\/practice#?$/);
+  // The phone names nobody either.
+  await expect(
+    page.getByRole("banner").getByText(student.nobody),
+  ).toBeVisible();
+});
+
 test("before signing in, the sign-in page has the menu too", async ({
   page,
 }) => {

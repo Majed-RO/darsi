@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ID_MAX_LENGTH, ID_PATTERN, MAX_GRADE, MIN_GRADE } from "./content";
 import {
   hashOf,
+  isInfoPage,
   type PracticeScreen,
   screenFromHash,
 } from "./practice-address";
@@ -121,6 +122,29 @@ describe("screenFromHash", () => {
     `#${"a".repeat(ID_MAX_LENGTH + 1)}/math/grade-7`,
   ])("opens the student's subjects for %j", (hash) => {
     expect(screenFromHash(hash)).toEqual({ kind: "subjects" });
+  });
+});
+
+describe("isInfoPage", () => {
+  const skill = { place: MATH_7, unit: "u", skill: "s" };
+
+  it.each<PracticeScreen>([
+    { kind: "guide" },
+    { kind: "install" },
+    { kind: "about" },
+    { kind: "contact" },
+  ])("takes $kind as a page about Darsi itself", (screen) => {
+    expect(isInfoPage(screen)).toBe(true);
+  });
+
+  it.each<PracticeScreen>([
+    { kind: "subjects" },
+    { kind: "subject", place: MATH_7 },
+    { kind: "starting-point", place: MATH_7, unit: "u" },
+    { kind: "lesson", ...skill },
+    { kind: "practice", ...skill },
+  ])("takes $kind as a student's own screen", (screen) => {
+    expect(isInfoPage(screen)).toBe(false);
   });
 });
 

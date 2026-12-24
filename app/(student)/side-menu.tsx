@@ -10,9 +10,10 @@ import {
   Menu,
   X,
 } from "lucide-react";
-import { type ReactNode, useRef } from "react";
+import { type MouseEvent, type ReactNode, useRef } from "react";
 
 import { isInstalledApp } from "@/client/installed-app";
+import { oneTabAtATime, SIGN_IN_LOCK } from "@/client/one-tab-at-a-time";
 import { useOnPhone } from "@/client/use-on-phone";
 import { hashOf, type PracticeScreen } from "@/domain/practice-address";
 import { ar } from "@/messages/ar";
@@ -31,6 +32,22 @@ import { Button } from "@/ui/button";
 type Page = { screen: PracticeScreen; icon: LucideIcon; title: string };
 
 const text = ar.practice;
+
+/**
+ * Follows a link of the menu from the sign-in page once no student is being
+ * signed in or out. Leaving in the middle could end the session on the
+ * server while the phone still names its student, so the next one to pick up
+ * the phone would see their practice.
+ */
+function followAfterSignIn(event: MouseEvent<HTMLAnchorElement>) {
+  const { href, pathname } = event.currentTarget;
+  // Within the practice app, only the screen changes.
+  if (pathname === window.location.pathname) return;
+  // A new tab leaves this page open.
+  if (event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  void oneTabAtATime(SIGN_IN_LOCK, async () => window.location.assign(href));
+}
 
 export function SideMenu({
   hasContact,
@@ -113,6 +130,7 @@ export function SideMenu({
                 <li key={screen.kind}>
                   <a
                     href={`/practice${hashOf(screen)}`}
+                    onClick={followAfterSignIn}
                     className="flex min-h-12 items-center gap-3 rounded-lg px-3 font-medium hover:bg-muted"
                   >
                     <Icon
