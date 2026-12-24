@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
+import { markUnlocked } from "@/client/app-lock";
 import {
   isConnectionLost,
   noteConnectionLost,
@@ -28,15 +29,13 @@ import { checkNewPin, type NewPinError, PIN_LENGTH } from "@/domain/pin";
 import { parseSignInCode, SIGN_IN_CODE_LENGTH } from "@/domain/sign-in-code";
 import { studentNameKey } from "@/domain/student-name";
 import { ar } from "@/messages/ar";
-import { arabicPluralForm } from "@/messages/plural";
 import { PRACTICE_HOME } from "@/server/auth/routes";
 import type { SignedInStudent } from "@/server/auth/student-session";
 import { Button } from "@/ui/button";
-import { CodeInput } from "@/ui/code-input";
 import { Loading } from "@/ui/loading";
-import { NumberText } from "@/ui/number-text";
 import { WaitingAnswers } from "@/ui/sync-status";
 
+import { DigitsStep, LockedOutText, WrongPinText } from "../digits-step";
 import {
   type ChoosePinAnswer,
   choosePinAction,
@@ -294,6 +293,7 @@ export function SignInFlow() {
     pin: string,
     student: Student,
   ) {
+    const signedInAt = new Date().toISOString();
     try {
       await rememberSignIn(await getStore(), {
         id: signedIn.studentId,
@@ -302,7 +302,7 @@ export function SignInFlow() {
         className: signedIn.className,
         subjects: signedIn.subjects,
         pinLockHash: await hashPinForLock(pin),
-        signedInAt: new Date().toISOString(),
+        signedInAt,
       });
     } catch (error) {
       return show({
@@ -311,6 +311,8 @@ export function SignInFlow() {
         message: { kind: failure(error) },
       });
     }
+    // The student just typed their PIN: the app lock doesn't ask again.
+    markUnlocked({ id: signedIn.studentId, signedInAt });
     // The placeholder, not the keypad, until the practice app has opened.
     show({ kind: "starting" });
     openPractice();
@@ -576,73 +578,6 @@ function StudentList({
   );
 }
 
-/** One step that asks for digits on Darsi's keypad: a code or a PIN. */
-function DigitsStep({
-  heading,
-  hint,
-  label,
-  length,
-  groupSize,
-  masked,
-  pending,
-  error,
-  onComplete,
-  back,
-  backLabel = text.code.back,
-}: {
-  heading: string;
-  hint?: string;
-  label: string;
-  length: number;
-  groupSize?: number;
-  masked?: boolean;
-  pending: boolean;
-  error?: React.ReactNode;
-  /** Called once all the digits are typed. */
-  onComplete: (digits: string) => void;
-  back?: () => void;
-  backLabel?: string;
-}) {
-  const id = useId();
-  const [value, setValue] = useState("");
-  return (
-    <section className="flex flex-col gap-4">
-      <h1 className="text-2xl font-bold">{heading}</h1>
-      {hint && <p className="text-muted-foreground">{hint}</p>}
-      <CodeInput
-        id={`${id}-digits`}
-        label={label}
-        length={length}
-        groupSize={groupSize}
-        masked={masked}
-        value={value}
-        onChange={(digits) => {
-          setValue(digits);
-          if (digits.length === length && digits !== value) {
-            onComplete(digits);
-          }
-        }}
-        disabled={pending}
-        describedBy={error ? `${id}-error` : undefined}
-        invalid={Boolean(error)}
-      />
-      {/* One line for the step's message, or, while the digits are being
-          checked, the spinner: the last message no longer answers them. */}
-      <div className="min-h-6 text-sm">
-        {pending && <Loading label={ar.common.checking} />}
-        <p id={`${id}-error`} role="alert" className="text-destructive">
-          {!pending && error}
-        </p>
-      </div>
-      {back && (
-        <Button variant="ghost" onClick={back} disabled={pending}>
-          {backLabel}
-        </Button>
-      )}
-    </section>
-  );
-}
-
 function PinMessageText({ message }: { message: PinMessage }) {
   switch (message.kind) {
     case "failed":
@@ -650,24 +585,8 @@ function PinMessageText({ message }: { message: PinMessage }) {
     case "blocked":
       return text.blocked;
     case "wrong":
-      return (
-        <span className="inline-flex flex-wrap gap-1">
-          {text.pin.wrong}
-          {message.triesLeft === 1 && <span>{text.pin.triesLeft.one}</span>}
-          {message.triesLeft === 2 && <span>{text.pin.triesLeft.two}</span>}
-        </span>
-      );
-    case "locked": {
-      const form = arabicPluralForm(message.minutesLeft);
-      // "دقيقة واحدة" and "دقيقتين" already say the number.
-      const showNumber = form !== "zero" && form !== "one" && form !== "two";
-      return (
-        <span className="inline-flex flex-wrap gap-1">
-          {text.pin.locked}
-          {showNumber && <NumberText value={message.minutesLeft} />}
-          {text.pin.minutes[form]}
-        </span>
-      );
-    }
+      return <WrongPinText triesLeft={message.triesLeft} />;
+    case "locked":
+      return <LockedOutText minutesLeft={message.minutesLeft} />;
   }
 }

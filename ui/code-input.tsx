@@ -17,6 +17,8 @@ const ZERO = "0";
 type CodeInputProps = {
   id: string;
   label: string;
+  /** Keeps the label for screen readers only, where a hint above says it. */
+  hideLabel?: boolean;
   /** How many digits: 8 for a sign-in code, 4 for a PIN. */
   length: number;
   /** Where a space goes as it's shown: 4 shows "4829 1735". */
@@ -42,6 +44,7 @@ type CodeInputProps = {
 export function CodeInput({
   id,
   label,
+  hideLabel = false,
   length,
   groupSize,
   masked = false,
@@ -60,7 +63,10 @@ export function CodeInput({
 
   return (
     <div className="flex flex-col gap-4">
-      <label htmlFor={id} className="text-sm font-medium">
+      <label
+        htmlFor={id}
+        className={hideLabel ? "sr-only" : "text-sm font-medium"}
+      >
         {label}
       </label>
       <input

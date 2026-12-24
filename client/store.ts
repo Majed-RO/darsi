@@ -18,6 +18,7 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
 
 import type { ContentPlace } from "@/domain/content";
+import type { PinLockout } from "@/domain/pin";
 
 /**
  * The fields of an answer the store relies on. The practice screen's full
@@ -74,6 +75,12 @@ export interface StoredStudent {
    * a sync first brings their answers.
    */
   newestReceivedAt?: string;
+  /**
+   * The wrong PINs typed at the app lock (client/app-lock.ts), kept here so
+   * closing Darsi doesn't start the count again. Missing when there are none:
+   * a right PIN and a new sign-in both clear them.
+   */
+  pinLockout?: PinLockout;
 }
 
 interface DarsiDB extends DBSchema {
@@ -394,7 +401,8 @@ export async function setCurrentStudent(
  * Remembers a student who just signed in on this phone and makes them the
  * current student, in one step: the phone's list of students and the
  * current student can't disagree. How far the phone has read the student's
- * answers from the server stays, since their answers stay too.
+ * answers from the server stays, since their answers stay too. The wrong PINs
+ * typed at the app lock don't: the server just checked the PIN.
  */
 export async function rememberSignIn(
   store: Store,
@@ -433,6 +441,49 @@ export async function updateStudentSubjects(
   if (changed) await tx.store.put({ ...student, subjects });
   await tx.done;
   if (changed) notifyChange("students");
+}
+
+/** A student who signed in on this phone, if it still has them. */
+export function storedStudent(
+  store: Store,
+  studentId: string,
+): Promise<StoredStudent | undefined> {
+  return store.get("students", studentId);
+}
+
+/**
+ * Changes the wrong PINs kept for a student, after a PIN was checked against
+ * `checked`, their record as it was read. `decide` gets the wrong PINs as they
+ * are now and says what to keep, in the same transaction, so two tabs checking
+ * at the same moment both count. Returns what `decide` found, or `undefined`,
+ * changing nothing, when the student has signed in again since: the PIN was
+ * checked against a hash that's gone. Rejects with `StudentNotStoredError`
+ * when the phone no longer has the student.
+ */
+export async function updatePinLockout<T>(
+  store: Store,
+  checked: StoredStudent,
+  decide: (before: PinLockout | undefined) => {
+    keep: PinLockout | undefined;
+    found: T;
+  },
+): Promise<T | undefined> {
+  const tx = store.transaction("students", "readwrite");
+  const student = await tx.store.get(checked.id);
+  // Each sign-in makes a new hash, with its own salt, even of the same PIN.
+  const decided =
+    student?.pinLockHash === checked.pinLockHash
+      ? decide(student.pinLockout)
+      : undefined;
+  const changed =
+    student !== undefined &&
+    decided !== undefined &&
+    decided.keep !== student.pinLockout;
+  if (changed) await tx.store.put({ ...student, pinLockout: decided.keep });
+  await tx.done;
+  if (student === undefined) throw new StudentNotStoredError();
+  if (changed) notifyChange("students");
+  return decided?.found;
 }
 
 /** The students who signed in on this phone, the latest first. */

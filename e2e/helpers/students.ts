@@ -92,6 +92,17 @@ export function greeting(page: Page, name: string) {
   });
 }
 
+/** Opens the app lock with the student's PIN, once it asks for it. */
+export async function unlock(
+  page: Page,
+  name: string,
+  pin: string,
+): Promise<void> {
+  await expect(greeting(page, name)).toBeVisible();
+  await tap(page, pin);
+  await expect(greeting(page, name)).toBeHidden();
+}
+
 /**
  * Waits until the practice app has opened after a sign-in, on its first
  * screen. The address alone isn't enough: it changes while the page is still

@@ -2,6 +2,7 @@
 
 import { skillTemplates } from "@content/templates";
 
+import { useUnlocked } from "@/client/app-lock";
 import { useLocationHash } from "@/client/use-location-hash";
 import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
 import { useSavedAnswers } from "@/client/use-saved-answers";
@@ -24,6 +25,7 @@ import { ar } from "@/messages/ar";
 import { Loading } from "@/ui/loading";
 
 import { SWITCH_STUDENT } from "../current-student";
+import { AppLock } from "./app-lock";
 import { InfoScreen } from "./info-screens";
 import { LessonScreen } from "./lesson-screen";
 import { PracticeRoundScreen } from "./practice-round-screen";
@@ -50,10 +52,10 @@ export function PracticeApp({
 }) {
   const student = useCurrentStudent();
   const hash = useLocationHash();
-  const diagnosticAnswers = useSavedAnswers(
-    student && student !== UNREADABLE ? student.id : undefined,
-    "diagnostic",
-  );
+  const known = student && student !== UNREADABLE ? student : undefined;
+  const diagnosticAnswers = useSavedAnswers(known?.id, "diagnostic");
+  // Here, not in the lock: reading the guide is using Darsi too.
+  const unlocked = useUnlocked(known);
 
   // Until the phone's storage and the address are read (the built page
   // itself, too, since it's made without either).
@@ -96,21 +98,25 @@ export function PracticeApp({
     );
   }
 
-  // They say whether a subject opens on a welcome.
-  if (diagnosticAnswers === undefined) return <Loading />;
-
   // A new screen for each address, so it opens at its top (ScreenTitle), and
   // for each student, so a round started for one student (before a switch in
-  // another tab) never saves answers for the next.
+  // another tab) never saves answers for the next. Each one is behind the
+  // student's PIN.
   return (
-    <Screen
-      key={`${student.id}${hash}`}
-      screen={screen}
-      subjects={subjectsOf(subjects, student.subjects)}
-      studentId={student.id}
-      studentName={student.displayName}
-      diagnosticAnswers={diagnosticAnswers}
-    />
+    <AppLock key={`${student.id}${hash}`} student={student} unlocked={unlocked}>
+      {diagnosticAnswers === undefined ? (
+        // They say whether a subject opens on a welcome.
+        <Loading />
+      ) : (
+        <Screen
+          screen={screen}
+          subjects={subjectsOf(subjects, student.subjects)}
+          studentId={student.id}
+          studentName={student.displayName}
+          diagnosticAnswers={diagnosticAnswers}
+        />
+      )}
+    </AppLock>
   );
 }
 

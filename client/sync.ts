@@ -51,8 +51,8 @@ export type SyncOutcome =
   /** The server answered with an error: the answers wait. */
   | "failed"
   /**
-   * The session has ended (a PIN reset, or a student deleted): the answers
-   * wait, and the student must sign in again to send them.
+   * The session has ended (a PIN reset, or a student deleted): any answers
+   * wait, and the student must sign in again.
    */
   | "signed-out";
 
@@ -153,11 +153,9 @@ async function exchange(
     noteConnectionLost();
     return "offline";
   }
-  // With no answer waiting, an ended session costs nothing yet: the student
-  // is asked to sign in again when an answer has to go.
-  if (response.status === 401) {
-    return batch.length === 0 ? "done" : "signed-out";
-  }
+  // Also with no answer waiting: after a PIN reset, the app lock must stop
+  // taking the old PIN (ADR 021).
+  if (response.status === 401) return "signed-out";
   if (!response.ok) return "failed";
   const answer = syncResponseSchema.safeParse(
     await response.json().catch(() => undefined),

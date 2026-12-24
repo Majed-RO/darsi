@@ -4,8 +4,13 @@ import { ar } from "@/messages/ar";
 import { withName } from "@/messages/with-name";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
-import { storeStudent, waitForOfflineCopy } from "./helpers/offline";
+import {
+  STORED_PIN,
+  storeStudent,
+  waitForOfflineCopy,
+} from "./helpers/offline";
 import { multiply, MULTIPLY, SKILL, toArabicIndic } from "./helpers/practice";
+import { unlock } from "./helpers/students";
 
 // A student sees where they are in each skill and what to do next, from the
 // starting point to a mastered skill. The rules are tested in
@@ -84,6 +89,8 @@ test("of two tabs practising a skill, only the one that masters it says so", asy
   for (const tab of [page, other]) {
     await tab.goto(`${MULTIPLY}/practice`);
     await tab.reload();
+    // A new tab asks for the student's PIN.
+    if (tab === other) await unlock(tab, NAME, STORED_PIN);
     await expectQuestion(tab, 1);
   }
   // This student is only on the phone: sending their answers would open the

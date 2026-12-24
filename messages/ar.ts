@@ -262,6 +262,21 @@ export const ar = {
       unreadable: "تعذّرت معرفة الطالب على هذا الجهاز.",
       signIn: "الدخول",
     },
+    // The app lock, which asks for the student's PIN when Darsi is opened. It
+    // greets them and answers a wrong PIN with the sign-in's own texts.
+    lock: {
+      hint: "اكتب رمزك السري لنتابع.",
+      // From the 3rd wrong PIN on, and during a lockout.
+      forgotten: "نسيت رمزك؟ اطلب من معلّمك بطاقة دخول جديدة.",
+      switchStudent: "لست أنت؟ بدّل الطالب",
+      switchOffline: "تبديل الطالب يحتاج إلى إنترنت.",
+      // The phone's storage can't be read or written, so no PIN can be
+      // checked on it. The second part is a link to the sign-in page.
+      failed: {
+        before: "تعذّر التحقّق من رمزك على هذا الجهاز.",
+        signIn: "ادخل مرة أخرى",
+      },
+    },
     // The first screen: the student's subjects, from their class.
     subjects: {
       title: "مقرراتي الدراسية",

@@ -4,7 +4,11 @@ import { ar } from "@/messages/ar";
 import { withName } from "@/messages/with-name";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
-import { storeStudent, waitForOfflineCopy } from "./helpers/offline";
+import {
+  STORED_PIN,
+  storeStudent,
+  waitForOfflineCopy,
+} from "./helpers/offline";
 import {
   answerNumber,
   MULTIPLY,
@@ -12,6 +16,7 @@ import {
   savedAttempts,
   toArabicIndic,
 } from "./helpers/practice";
+import { unlock } from "./helpers/students";
 
 // A week after a skill was mastered, or passed in the starting point, its
 // review is offered. The phone's clock is moved forward instead of waiting.
@@ -51,10 +56,14 @@ async function expectSubject(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
-/** Opens the subject this many days after the first, an hour later. */
+/**
+ * Opens the subject this many days after the first, an hour later: long
+ * enough without use for the app lock to ask for the PIN.
+ */
 async function openSubjectOnDay(page: Page, days: number): Promise<void> {
   await page.clock.setSystemTime(START.getTime() + days * DAY + DAY / 24);
   await page.goto("/practice");
+  await unlock(page, NAME, STORED_PIN);
   await page.goto(SUBJECT);
   await expectSubject(page);
 }

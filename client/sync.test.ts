@@ -220,9 +220,9 @@ describe("syncAnswers", () => {
     ]);
   });
 
-  it("doesn't sign the student out over an ended session when no answer waits", async () => {
+  it("notices an ended session when no answer waits too, so a reset PIN stops opening Darsi", async () => {
     const { send } = server(() => new Response(null, { status: 401 }));
-    expect(await syncAnswers(store, STUDENT, send)).toBe("done");
+    expect(await syncAnswers(store, STUDENT, send)).toBe("signed-out");
   });
 
   it("sends batch after batch until none waits", async () => {
