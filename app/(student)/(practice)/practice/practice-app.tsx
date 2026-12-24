@@ -6,6 +6,7 @@ import { useUnlocked } from "@/client/app-lock";
 import { useLocationHash } from "@/client/use-location-hash";
 import { UNREADABLE, useCurrentStudent } from "@/client/use-current-student";
 import { useSavedAnswers } from "@/client/use-saved-answers";
+import { useNewestVersion } from "@/client/use-update";
 import type { Attempt } from "@/domain/attempt";
 import { samePlace } from "@/domain/content";
 import { type ItemTemplate, type Level, topLevel } from "@/domain/item";
@@ -44,12 +45,16 @@ import { SubjectsScreen } from "./subjects-screen";
 export function PracticeApp({
   subjects,
   contactEmail,
+  version,
 }: {
   /** Every subject and grade of the content, with its units. */
   subjects: readonly PracticeSubject[];
   /** The address of the contact page; without one, there's no such page. */
   contactEmail: string | undefined;
+  /** This build's name, for the page about Darsi (app-version.ts). */
+  version: string;
 }) {
+  const isNewest = useNewestVersion();
   const student = useCurrentStudent();
   const hash = useLocationHash();
   const known = student && student !== UNREADABLE ? student : undefined;
@@ -58,8 +63,11 @@ export function PracticeApp({
   const unlocked = useUnlocked(known);
 
   // Until the phone's storage and the address are read (the built page
-  // itself, too, since it's made without either).
-  if (hash === undefined || student === undefined) return <Loading />;
+  // itself, too, since it's made without either), and a new version already
+  // on the phone is used, before anything of the old one shows.
+  if (!isNewest || hash === undefined || student === undefined) {
+    return <Loading />;
+  }
 
   const asked = screenFromHash(hash);
   const screen =
@@ -74,6 +82,7 @@ export function PracticeApp({
         page={screen.kind}
         signedIn={student !== null && student !== UNREADABLE}
         contactEmail={contactEmail}
+        version={version}
       />
     );
   }

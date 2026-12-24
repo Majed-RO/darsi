@@ -4,6 +4,7 @@ import { useInstallOffer } from "@/client/install-offer";
 import { isInstalledApp } from "@/client/installed-app";
 import { hashOf, type InfoPage } from "@/domain/practice-address";
 import { ar } from "@/messages/ar";
+import { CodeText } from "@/ui/code-text";
 
 import { GuideScreen } from "./guide-screen";
 import { useWayToInstall } from "./install-darsi";
@@ -17,10 +18,12 @@ export function InfoScreen({
   page,
   signedIn,
   contactEmail,
+  version,
 }: {
   page: InfoPage;
   signedIn: boolean;
   contactEmail: string | undefined;
+  version: string;
 }) {
   return (
     <>
@@ -29,7 +32,7 @@ export function InfoScreen({
       </BackLink>
       {page === "guide" && <GuideScreen />}
       {page === "install" && <InstallScreen />}
-      {page === "about" && <AboutScreen />}
+      {page === "about" && <AboutScreen version={version} />}
       {page === "contact" && contactEmail && (
         <ContactScreen email={contactEmail} />
       )}
@@ -57,7 +60,7 @@ function InstallScreen() {
   );
 }
 
-function AboutScreen() {
+function AboutScreen({ version }: { version: string }) {
   const text = ar.practice.about;
   return (
     <>
@@ -66,6 +69,11 @@ function AboutScreen() {
         {text.lines.map((line) => (
           <p key={line}>{line}</p>
         ))}
+        {/* Which version this phone runs: a new one takes an opening or two. */}
+        <p className="text-sm text-muted-foreground">
+          <span className="me-1">{text.version}</span>
+          <CodeText value={version} />
+        </p>
       </div>
     </>
   );
