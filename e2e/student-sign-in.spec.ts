@@ -13,6 +13,7 @@ import {
   greeting,
   newStudents,
   ownPin,
+  practiceOpened,
   type ShownSlip,
   tap,
 } from "./helpers/students";
@@ -101,7 +102,7 @@ test("a student opens the slip's link, signs in with the temporary PIN and choos
 
   // The sign-in page sends a signed-in student back to practice.
   await page.goto("/sign-in");
-  await expect(page).toHaveURL(/\/practice$/);
+  await practiceOpened(page);
 
   // Switching student: the phone lists the student, and tapping the name
   // opens the PIN screen with no code to type.
