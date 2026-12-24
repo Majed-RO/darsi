@@ -8,6 +8,7 @@ import { savedAnswers } from "@/client/use-saved-answers";
 import type { UnitBundle } from "@/domain/content";
 import type { ItemTemplate, Level } from "@/domain/item";
 import {
+  type DueReview,
   progressIn,
   REVIEW_LENGTH,
   reviewDue,
@@ -59,11 +60,11 @@ export function ReviewScreen({
   otherwise: ReactNode;
 }) {
   // Read once, when the screen opens: the review's own answers would end it.
-  const [left, setLeft] = useState<number>();
+  const [review, setReview] = useState<DueReview | "not-due">();
   useEffect(() => {
     let cancelled = false;
     void (async () => {
-      let due: ReturnType<typeof reviewDue>;
+      let due: DueReview | undefined;
       try {
         const saved = await savedAnswers(await getStore(), studentId, "all");
         const progress = progressIn(unit, saved, topLevelOf);
@@ -72,7 +73,7 @@ export function ReviewScreen({
         // The phone's storage can't be read now, so nothing is known to be
         // due.
       }
-      if (!cancelled) setLeft(due?.skill === skill.id ? due.left : 0);
+      if (!cancelled) setReview(due?.skill === skill.id ? due : "not-due");
     })();
     return () => {
       cancelled = true;
@@ -80,8 +81,8 @@ export function ReviewScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (left === undefined) return <Loading />;
-  if (left === 0) return otherwise;
+  if (review === undefined) return <Loading />;
+  if (review === "not-due") return otherwise;
 
   const { place, title } = subject;
   const subjectHref = hashOf({ kind: "subject", place });
@@ -97,7 +98,7 @@ export function ReviewScreen({
       <Round
         kind="review"
         length={REVIEW_LENGTH}
-        before={REVIEW_LENGTH - left}
+        before={REVIEW_LENGTH - review.left}
         fixedLevel
         skill={{ ...place, unit: unit.unit, skill: skill.id }}
         unit={unit}
@@ -113,6 +114,7 @@ export function ReviewScreen({
         end={(ended) => (
           <ReviewEnd
             ended={ended}
+            cleanBefore={review.clean}
             unit={unit}
             skill={skill}
             topLevelOf={topLevelOf}
@@ -133,6 +135,7 @@ export function ReviewScreen({
 
 function ReviewEnd({
   ended: { outcomes, mastered, saved, at },
+  cleanBefore,
   unit,
   skill,
   topLevelOf,
@@ -141,6 +144,11 @@ function ReviewEnd({
   practice,
 }: {
   ended: RoundEnd;
+  /**
+   * Whether the question answered before the student left, if they did, was
+   * right on the first try without a hint: `ended` has only those since.
+   */
+  cleanBefore: boolean;
   unit: UnitBundle;
   skill: Skill;
   topLevelOf: (skill: string) => Level;
@@ -155,7 +163,7 @@ function ReviewEnd({
   useEffect(() => requestSync(), []);
 
   const progress = progressIn(unit, saved, topLevelOf);
-  const clean = cleanCount(outcomes) === outcomes.length;
+  const clean = cleanBefore && cleanCount(outcomes) === outcomes.length;
   // Without the saved answers, the skill's state isn't known, and the text
   // for a skill still known is true of any review.
   const result =

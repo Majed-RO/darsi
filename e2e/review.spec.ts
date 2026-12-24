@@ -113,7 +113,7 @@ test("a week after the starting point, the skills passed in it are offered for r
   await expectNoSeriousA11yProblems(page);
   const first = await skillOffered(page);
 
-  // One question, then the student leaves: the other one waits.
+  // One question, with a hint, then the student leaves: the other one waits.
   await reviewLine(page).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(first);
   await expectQuestion(page, 1);
@@ -121,17 +121,18 @@ test("a week after the starting point, the skills passed in it are offered for r
     page.getByRole("main").getByText(review.title, { exact: true }),
   ).toBeVisible();
   await expectNoSeriousA11yProblems(page);
+  await goOn(page, round.hint.ask);
   await answerNumber(page, await rightAnswer(page));
   await expect(page.getByRole("button", { name: round.next })).toBeVisible();
   await page.getByRole("link", { name: "الرياضيات" }).click();
   expect(await skillOffered(page, review.oneLeft)).toBe(first);
   await reviewLine(page, review.oneLeft).click();
   await expectQuestion(page, 2);
-  await goOn(page, round.hint.ask);
   await answerNumber(page, await rightAnswer(page));
   await goOn(page, round.finish);
 
-  // With a hint the skill stays known, and the other review is offered.
+  // The hint before the student left still counts: no praise for a first try
+  // each time. The skill stays known, and the other review is offered.
   await expect(page.getByRole("heading", { name: review.ended })).toBeFocused();
   await expect(
     page.getByText(withName(review.result.known, NAME)),

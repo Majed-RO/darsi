@@ -420,6 +420,7 @@ describe("reviewDue", () => {
     expect(due(history, history.now + 7 * DAY)).toEqual({
       skill: "add",
       left: 2,
+      clean: true,
     });
   });
 
@@ -434,11 +435,32 @@ describe("reviewDue", () => {
     const history = mastered().wait(7 * DAY);
     // Wrong, then right: one question, so one is left.
     history.practise("add", TOP, ["second"], "review");
-    expect(due(history, history.now)).toEqual({ skill: "add", left: 1 });
+    expect(due(history, history.now)).toMatchObject({ skill: "add", left: 1 });
     history.practise("add", TOP, ["right"], "review");
     expect(due(history, history.now)).toBeUndefined();
     expect(due(history, history.now + 365 * DAY)).toBeUndefined();
   });
+
+  it.each([
+    ["right", true],
+    ["hinted", false],
+    ["second", false],
+    ["wrong", false],
+  ] as const)(
+    "remembers how its first question went when it's left: %s",
+    (outcome, clean) => {
+      // Mastered with 5 right, so that one wrong answer doesn't end it.
+      const history = student()
+        .practise("add", TOP, times("right", 5))
+        .wait(7 * DAY)
+        .practise("add", TOP, [outcome], "review");
+      expect(due(history, history.now)).toEqual({
+        skill: "add",
+        left: 1,
+        clean,
+      });
+    },
+  );
 
   it("counts a question answered with a hint, but not an easier one", () => {
     const history = mastered().wait(7 * DAY);
@@ -461,9 +483,11 @@ describe("reviewDue", () => {
 
     history.practise("add", TOP, times("right", 4));
     expect(due(history, history.now + 7 * DAY - 1)).toBeUndefined();
+    // The first review's wrong answers say nothing about this one.
     expect(due(history, history.now + 7 * DAY)).toEqual({
       skill: "add",
       left: 2,
+      clean: true,
     });
   });
 
@@ -475,7 +499,7 @@ describe("reviewDue", () => {
     history.practise("add", TOP, times("right", 4));
     const again = history.now;
     history.wait(DAY).practise("add", TOP, times("right", 2), "review");
-    expect(due(history, again + 7 * DAY)).toEqual({ skill: "add", left: 2 });
+    expect(due(history, again + 7 * DAY)?.left).toBe(2);
   });
 
   it("counts an answer from the very moment the review is due", () => {

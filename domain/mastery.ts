@@ -230,8 +230,12 @@ function practiceBySkill<A extends ProgressAttempt>(
   return bySkill;
 }
 
-/** A skill due for its review, and how many of its questions are left. */
-export type DueReview = { skill: string; left: number };
+/**
+ * A skill due for its review, how many of its questions are left, and whether
+ * those already answered, if any, were right on the first try without a hint:
+ * a review may be left after its first question and finished another day.
+ */
+export type DueReview = { skill: string; left: number; clean: boolean };
 
 /**
  * The skill due for its review: one that was mastered, or passed in the
@@ -264,22 +268,20 @@ export function reviewDue(
     const { since } = progress;
     const dueAt = since + REVIEW_AFTER_DAYS * DAY_MS;
     if (now < dueAt) continue;
-    const asked = new Set(
-      (practice.get(skill) ?? [])
-        .filter(
-          (a) =>
-            a.kind === "review" &&
-            a.level >= topLevelOf(skill) &&
-            Date.parse(a.answeredAt) >= dueAt,
-        )
-        .map((a) => a.itemKey),
+    const answers = (practice.get(skill) ?? []).filter(
+      (a) =>
+        a.kind === "review" &&
+        a.level >= topLevelOf(skill) &&
+        Date.parse(a.answeredAt) >= dueAt,
     );
-    const left = REVIEW_LENGTH - asked.size;
+    const left = REVIEW_LENGTH - new Set(answers.map((a) => a.itemKey)).size;
     if (left > 0 && (due === undefined || since < due.since)) {
-      due = { skill, left, since };
+      // A second try, or one after a hint, never counts toward mastery.
+      const clean = answers.every((a) => a.correct && countsTowardMastery(a));
+      due = { skill, left, clean, since };
     }
   }
-  return due && { skill: due.skill, left: due.left };
+  return due && { skill: due.skill, left: due.left, clean: due.clean };
 }
 
 /**
