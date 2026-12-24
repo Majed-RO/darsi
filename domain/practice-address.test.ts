@@ -65,6 +65,19 @@ describe("screenFromHash", () => {
     });
   });
 
+  it("opens a skill's own review", () => {
+    expect(
+      screenFromHash(
+        "#palestine/math/grade-7/order-of-operations/multiply/review",
+      ),
+    ).toEqual({
+      kind: "review",
+      place: MATH_7,
+      unit: "order-of-operations",
+      skill: "multiply",
+    });
+  });
+
   it("opens a skill's lesson as a review suggested by another skill", () => {
     expect(
       screenFromHash(
@@ -105,6 +118,9 @@ describe("screenFromHash", () => {
     "#palestine/math/grade-7/unit/skill/practice/review-for/other",
     "#palestine/math/grade-7/unit/practice/practice/practice",
     "#palestine/math/grade-7/unit/skill/practice/",
+    "#palestine/math/grade-7/unit/skill/review/",
+    "#palestine/math/grade-7/unit/skill/review/practice",
+    "#palestine/math/grade-7/unit/skill/review-for/other/review",
     "#palestine/math/grade-7/unit/skill/Practice",
     "#palestine/math/grade-7/unit/Skill/practice",
     "#palestine/math",
@@ -143,6 +159,7 @@ describe("isInfoPage", () => {
     { kind: "starting-point", place: MATH_7, unit: "u" },
     { kind: "lesson", ...skill },
     { kind: "practice", ...skill },
+    { kind: "review", ...skill },
   ])("takes $kind as a student's own screen", (screen) => {
     expect(isInfoPage(screen)).toBe(false);
   });
@@ -164,6 +181,9 @@ describe("hashOf", () => {
     expect(
       hashOf({ kind: "practice", place: MATH_7, unit: "u", skill: "s" }),
     ).toBe("#palestine/math/grade-7/u/s/practice");
+    expect(
+      hashOf({ kind: "review", place: MATH_7, unit: "u", skill: "s" }),
+    ).toBe("#palestine/math/grade-7/u/s/review");
     const review = { place: MATH_7, unit: "u", skill: "s", reviewFor: "t" };
     expect(hashOf({ kind: "lesson", ...review })).toBe(
       "#palestine/math/grade-7/u/s/review-for/t",
@@ -207,6 +227,12 @@ describe("hashOf", () => {
       },
       { requiredKeys: ["kind", "place", "unit", "skill"] },
     ),
+    fc.record({
+      kind: fc.constant("review" as const),
+      place,
+      unit: id,
+      skill: id,
+    }),
   );
 
   it("gives back the same screen when its address is opened", () => {

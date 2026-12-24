@@ -142,7 +142,6 @@ export function PracticeRoundScreen({
         again={round > 0}
         kind={reviewFor ? "suggested-review" : "practice"}
         skill={{ ...subject.place, unit: unit.unit, skill: skill.id }}
-        title={skill.title}
         unit={unit}
         topLevelOf={topLevelOf}
         templates={templates}
@@ -151,14 +150,33 @@ export function PracticeRoundScreen({
         reviewLink={reviewLink}
         studentId={studentId}
         studentName={studentName}
-        lesson={lesson}
-        backTo={
-          reviewFor && {
-            title: reviewFor.title,
-            href: hashOf({ kind: "practice", ...onSkill, skill: reviewFor.id }),
-          }
-        }
-        onAgain={() => setRound((r) => r + 1)}
+        end={({ outcomes, mastered, saved }) => (
+          <Summary
+            clean={cleanCount(outcomes)}
+            mastered={
+              mastered
+                ? {
+                    title: skill.title,
+                    unit,
+                    suggestion: pathIn(unit, saved, topLevelOf).suggestion,
+                  }
+                : undefined
+            }
+            studentName={studentName}
+            lesson={lesson}
+            backTo={
+              reviewFor && {
+                title: reviewFor.title,
+                href: hashOf({
+                  kind: "practice",
+                  ...onSkill,
+                  skill: reviewFor.id,
+                }),
+              }
+            }
+            onAgain={() => setRound((r) => r + 1)}
+          />
+        )}
       />
     </>
   );
@@ -174,16 +192,27 @@ type Question = {
   review?: SkillLink[];
 };
 
+/** A round that's over, for the screen that says how it went. */
+export type RoundEnd = {
+  outcomes: readonly Outcome[];
+  /** Whether the round made the skill mastered. */
+  mastered: boolean;
+  /**
+   * The student's answers saved by then, the round's among them; none when
+   * the phone's storage couldn't be read.
+   */
+  saved: readonly Attempt[];
+  /** The phone's time then, in milliseconds. */
+  at: number;
+};
+
 type RoundState = {
   level: LevelState;
   /** The questions so far: the last one is the current one. */
   questions: Question[];
   outcomes: Outcome[];
   /** Set once the round is over. */
-  finished?: {
-    /** What comes next in the unit, if the round made the skill mastered. */
-    mastered?: { suggestion: Suggestion | undefined };
-  };
+  finished?: Omit<RoundEnd, "outcomes">;
   /**
    * The student's attempts: those saved before the round, then the round's
    * own, which a repeated misconception is looked for in.
@@ -197,15 +226,19 @@ type RoundState = {
 type RoundContent = {
   skill: SkillPlace;
   top: Level;
+  fixedLevel: boolean;
   library: PracticeSubject["misconceptions"];
   reviewLink: (id: string) => SkillLink | undefined;
 };
 
-function Round({
-  again,
+/** A round's questions, one at a time, then what `end` makes of it. */
+export function Round({
+  again = false,
   kind,
+  length = ROUND_LENGTH,
+  before = 0,
+  fixedLevel = false,
   skill,
-  title,
   unit,
   topLevelOf,
   templates,
@@ -214,15 +247,18 @@ function Round({
   reviewLink,
   studentId,
   studentName,
-  lesson,
-  backTo,
-  onAgain,
+  end,
 }: {
   /** Not the screen's first round: the focus starts on its first question. */
-  again: boolean;
+  again?: boolean;
   kind: RoundKind;
+  /** The round's questions, those answered before included. */
+  length?: number;
+  /** Its questions answered before, when it was left and opened again. */
+  before?: number;
+  /** Every question at the skill's top level, however the answers go. */
+  fixedLevel?: boolean;
   skill: SkillPlace;
-  title: string;
   unit: UnitBundle;
   topLevelOf: (skill: string) => Level;
   templates: readonly ItemTemplate[];
@@ -232,10 +268,8 @@ function Round({
   reviewLink: (id: string) => SkillLink | undefined;
   studentId: string;
   studentName: string;
-  lesson: string;
-  /** The skill a suggested review leads back to. */
-  backTo?: SkillLink;
-  onAgain: () => void;
+  /** The round's end: how it went, and the way on. */
+  end: (ended: RoundEnd) => ReactNode;
 }) {
   const top = topLevel(templates);
   const [state, setState] = useState<RoundState>();
@@ -270,7 +304,9 @@ function Round({
       }
       if (cancelled) return;
       try {
-        const level = levelFromAttempts(attempts, skill, top);
+        const level = fixedLevel
+          ? { level: top, run: 0 }
+          : levelFromAttempts(attempts, skill, top);
         setState({
           level,
           questions: [newQuestion(level.level, [])],
@@ -293,23 +329,20 @@ function Round({
   if (state === undefined) return <Loading />;
 
   if (state.finished) {
-    const { mastered } = state.finished;
-    return (
-      <Summary
-        clean={cleanCount(state.outcomes)}
-        mastered={mastered && { title, unit, ...mastered }}
-        studentName={studentName}
-        lesson={lesson}
-        backTo={backTo}
-        onAgain={onAgain}
-      />
-    );
+    return end({ outcomes: state.outcomes, ...state.finished });
   }
 
   const question = state.questions.at(-1)!;
   const template = templates.find((t) => t.id === question.item.templateId)!;
   const ended = questionOutcome(question.state) !== undefined;
-  const content: RoundContent = { skill, top, library, reviewLink };
+  const isLast = before + state.outcomes.length >= length;
+  const content: RoundContent = {
+    skill,
+    top,
+    fixedLevel,
+    library,
+    reviewLink,
+  };
 
   async function save(attempt: Attempt) {
     setSaving(true);
@@ -362,24 +395,25 @@ function Round({
    * started with: another tab, or a sync, may have added some since.
    */
   async function finish(questions: readonly Question[]) {
-    let finished: RoundState["finished"] = {};
+    let saved: readonly Attempt[] = [];
     try {
-      const saved = await savedAnswers(await getStore(), studentId, "all");
-      const round = new Set(questions.map(({ key }) => key));
-      if (masteredByRound(unit, saved, topLevelOf, skill.skill, round)) {
-        const { suggestion } = pathIn(unit, saved, topLevelOf);
-        finished = { mastered: { suggestion } };
-      }
+      saved = await savedAnswers(await getStore(), studentId, "all");
     } catch {
       // The phone's storage can't be read now: the round ends as usual,
       // without saying what it can't know.
     }
+    const round = new Set(questions.map(({ key }) => key));
+    const finished = {
+      mastered: masteredByRound(unit, saved, topLevelOf, skill.skill, round),
+      saved,
+      at: Date.now(),
+    };
     setState((current) => current && { ...current, finished });
   }
 
   function next() {
     if (state === undefined) return;
-    if (state.outcomes.length >= ROUND_LENGTH) {
+    if (isLast) {
       void finish(state.questions);
       return;
     }
@@ -391,7 +425,7 @@ function Round({
     }
   }
 
-  const number = state.questions.length;
+  const number = before + state.questions.length;
   return (
     // Compact, so the question, the keypad and the check button fit on a
     // small phone's screen without scrolling.
@@ -404,7 +438,7 @@ function Round({
             {text.question}
             <NumberText value={number} />
             {text.of}
-            <NumberText value={ROUND_LENGTH} />
+            <NumberText value={length} />
           </p>
           {!unsaved && canAskHint(question.state) && (
             <HintButton
@@ -419,7 +453,9 @@ function Round({
         <QuestionText
           // Focus moves to each new question, and to the second try, but not
           // to the screen's first question, where it stays on the title.
-          focus={again || number > 1 || question.state.tryNumber > 1}
+          focus={
+            again || state.questions.length > 1 || question.state.tryNumber > 1
+          }
           id="question"
           item={question.item}
           focusKey={`${question.key}-${question.state.tryNumber}`}
@@ -450,7 +486,7 @@ function Round({
         <SaveFailed saving={saving} onRetry={() => void save(unsaved)} />
       ) : ended ? (
         <NextButton onClick={next}>
-          {state.outcomes.length >= ROUND_LENGTH ? text.finish : text.next}
+          {isLast ? text.finish : text.next}
         </NextButton>
       ) : (
         <AnswerForm
@@ -474,7 +510,7 @@ function Round({
 function afterSaved(
   state: RoundState,
   attempt: Attempt,
-  { skill, top, library, reviewLink }: RoundContent,
+  { skill, top, fixedLevel, library, reviewLink }: RoundContent,
 ): RoundState {
   const questions = state.questions.slice(0, -1);
   const question = state.questions.at(-1)!;
@@ -501,7 +537,7 @@ function afterSaved(
   const review = suggestion?.skills.flatMap((id) => reviewLink(id) ?? []);
   return {
     ...state,
-    level: afterItem(state.level, outcome, top),
+    level: fixedLevel ? state.level : afterItem(state.level, outcome, top),
     questions: [...questions, { ...answered, review }],
     outcomes: [...state.outcomes, outcome],
     attempts,
@@ -796,8 +832,11 @@ function Summary({
   );
 }
 
-/** Back to the skill a suggested review was for: "العودة إلى «…»". */
-function BackToButton({ backTo }: { backTo: SkillLink }) {
+/**
+ * Back to the skill a suggested review was for, or to the subject from a
+ * skill's review: "العودة إلى «…»".
+ */
+export function BackToButton({ backTo }: { backTo: SkillLink }) {
   const { before, after } = text.backTo;
   return (
     <Button asChild size="lg" variant="outline" className="h-12 text-base">

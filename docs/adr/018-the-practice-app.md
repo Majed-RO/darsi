@@ -32,6 +32,7 @@ The practice app is where students read lessons and, later, practise. Several ea
   | `/practice#palestine/math/grade-7` | A subject: its units as headings, each with what to do next in it and its skills in order, with where the student is in each ([ADR 016](016-mastery-and-the-learning-path.md)) |
   | `/practice#palestine/math/grade-7/<unit>` | A unit's starting point: a welcome, its diagnostic's questions, then where to start ([ADR 020](020-the-diagnostic.md)) |
   | `/practice#palestine/math/grade-7/<unit>/<skill>` | A skill's lesson, with its quick check |
+  | `/practice#palestine/math/grade-7/<unit>/<skill>/review` | The skill's review, a week after it was mastered ([ADR 016](016-mastery-and-the-learning-path.md)) |
 
 - **The addresses follow the content's folders** and are read and written by `domain/practice-address.ts`, with a property test that every screen's address opens the same screen. An address the app doesn't recognize, or a subject that isn't the student's, opens the first screen; a lesson that no longer exists opens its subject.
 - **Links change the hash, so the phone's back button walks back up** screen by screen. Each new screen opens at the top with the focus on its title, as a new page would, so a screen reader starts there.

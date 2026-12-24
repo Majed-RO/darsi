@@ -1,8 +1,10 @@
+import { useNow } from "@/client/use-now";
 import { useSavedAnswers } from "@/client/use-saved-answers";
 import type { Attempt } from "@/domain/attempt";
 import type { UnitBundle } from "@/domain/content";
 import type { Level } from "@/domain/item";
 import { pathIn } from "@/domain/learning-path";
+import { reviewDue } from "@/domain/mastery";
 import { hashOf } from "@/domain/practice-address";
 import type { PracticeSubject } from "@/domain/practice-content";
 import { ar } from "@/messages/ar";
@@ -10,6 +12,7 @@ import { gradeName } from "@/messages/grades";
 import { Loading } from "@/ui/loading";
 import { NumberText } from "@/ui/number-text";
 
+import { DueReviewLink } from "./due-review";
 import { NextStep } from "./next-step";
 import { BackLink, ScreenTitle, Tag } from "./screen-parts";
 import { IconsExplained, SkillList } from "./skill-list";
@@ -17,8 +20,9 @@ import { IconsExplained, SkillList } from "./skill-list";
 const text = ar.practice.subject;
 
 /**
- * A subject: its units, each with what to do next in it and its skills in
- * order, with where the student is in each one.
+ * A subject: its units, each with what to do next in it, the review that's
+ * due if there is one, and its skills in order, with where the student is in
+ * each one.
  */
 export function SubjectScreen({
   subject,
@@ -75,7 +79,9 @@ function Unit({
   attempts: readonly Attempt[];
   topLevelOf: (skill: string) => Level;
 }) {
+  const now = useNow();
   const { progress, suggestion } = pathIn(unit, attempts, topLevelOf);
+  const due = reviewDue(unit, progress, attempts, topLevelOf, now);
   const mastered = [...progress.skills.values()].filter(
     ({ state }) => state === "mastered",
   ).length;
@@ -98,6 +104,7 @@ function Unit({
         </p>
       )}
       <NextStep unit={unit} suggestion={suggestion} />
+      {due && <DueReviewLink unit={unit} due={due} />}
       <IconsExplained />
       <SkillList unit={unit} skills={progress.skills} />
     </section>
