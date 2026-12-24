@@ -39,6 +39,7 @@ test("the menu opens each of Darsi's pages, offline too", async ({
   // This student is only on the phone: a sync would open the sign-in page.
   await context.setOffline(true);
   await page.reload();
+  await expect(screenTitle(page)).toHaveText(subjects.title);
 
   const menu = await openMenu(page);
   await expectNoSeriousA11yProblems(page);

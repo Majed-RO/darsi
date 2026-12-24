@@ -2,7 +2,11 @@ import type { Locator, Page } from "@playwright/test";
 
 import { ar } from "@/messages/ar";
 
-/** Opens the side menu from the header. */
+/**
+ * Opens the side menu from the header. Right after a page loads, first wait
+ * for something only its code draws, such as its title: the button is there
+ * before the page's code has started, and a tap on it then does nothing.
+ */
 export async function openMenu(page: Page): Promise<Locator> {
   await page.getByRole("button", { name: ar.menu.open }).click();
   return page.getByRole("dialog", { name: ar.menu.title });
