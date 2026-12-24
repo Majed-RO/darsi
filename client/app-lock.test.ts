@@ -13,10 +13,10 @@ import {
   type StoredStudent,
 } from "./store";
 
-const SARA = "student-sara";
-const HUDA = "student-huda";
 const MINUTE = 60_000;
 const START = new Date("2026-12-24T10:00:00.000Z");
+const SARA = { id: "student-sara", signedInAt: START.toISOString() };
+const HUDA = { id: "student-huda", signedInAt: START.toISOString() };
 
 /** The tab's session storage: what a reload keeps and a new tab lacks. */
 function newTab(): Storage {
@@ -31,9 +31,9 @@ function newTab(): Storage {
 let page: EventTarget;
 let stops: (() => void)[] = [];
 
-function watch(studentId = SARA) {
+function watch(student = SARA) {
   const onChange = vi.fn<() => void>();
-  stops.push(watchUnlock(studentId, onChange));
+  stops.push(watchUnlock(student, onChange));
   return onChange;
 }
 
@@ -173,7 +173,19 @@ describe("an opening", () => {
     expect(isOpenFor(SARA)).toBe(false);
   });
 
-  it.each(["{", "null", '"sara"', '{"studentId":"student-sara"}'])(
+  it("ends when the student signs in again, in another tab too", () => {
+    markUnlocked(SARA);
+    const again = {
+      ...SARA,
+      signedInAt: new Date(START.getTime() + MINUTE).toISOString(),
+    };
+    expect(isOpenFor(again)).toBe(false);
+
+    watch(again);
+    expect(isOpenFor(SARA)).toBe(false);
+  });
+
+  it.each(["{", "null", '"sara"', '{"signIn":"student-sara"}'])(
     "is locked when what's stored isn't an opening: %s",
     (text) => {
       sessionStorage.setItem("darsi-unlocked", text);
@@ -185,24 +197,31 @@ describe("an opening", () => {
 describe("checkLockPin", () => {
   let store: Store;
 
-  async function student(id: string, pin: string): Promise<StoredStudent> {
+  async function student(
+    signIn: typeof SARA,
+    pin: string,
+  ): Promise<StoredStudent> {
     return {
-      id,
-      signInCode: id === SARA ? "48291735" : "17350482",
-      displayName: id === SARA ? "سارة" : "هدى",
+      ...signIn,
+      signInCode: signIn.id === SARA.id ? "48291735" : "17350482",
+      displayName: signIn.id === SARA.id ? "سارة" : "هدى",
       className: "7A",
       pinLockHash: await hashPinForLock(pin),
-      signedInAt: START.toISOString(),
     };
   }
 
-  /** Types a wrong PIN this many times, and gives the last answer. */
-  async function wrong(times: number, id = SARA) {
+  /** Sara types a PIN at the lock. */
+  const type = (pin: string) => checkLockPin(store, SARA.id, pin);
+
+  /** Sara types wrong PINs, one after the other; gives the last answer. */
+  async function wrong(times: number) {
     let last;
-    for (let i = 0; i < times; i++)
-      last = await checkLockPin(store, id, "0000");
+    for (let i = 0; i < times; i++) last = await type("0000");
     return last;
   }
+
+  /** The wrong PINs kept for Sara. */
+  const kept = async () => (await storedStudent(store, SARA.id))?.pinLockout;
 
   beforeEach(async () => {
     globalThis.indexedDB = new IDBFactory();
@@ -217,21 +236,27 @@ describe("checkLockPin", () => {
     await wrong(4);
     expect(isOpenFor(SARA)).toBe(false);
 
-    expect(await checkLockPin(store, SARA, "2580")).toEqual({
-      status: "right",
-    });
+    expect(await type("2580")).toBe("right");
     expect(isOpenFor(SARA)).toBe(true);
-    expect((await storedStudent(store, SARA))?.pinLockout).toBeUndefined();
+    expect(await kept()).toBeUndefined();
   });
 
-  it("says how many tries are left from the 3rd wrong PIN on", async () => {
-    expect(await wrong(2)).toMatchObject({
-      status: "wrong",
-      triesLeft: undefined,
+  it("keeps the wrong PINs with the student, and locks at the 5th", async () => {
+    expect(await wrong(4)).toBe("wrong");
+    expect(await kept()).toEqual({ failedPinAttempts: 4, lockedUntil: null });
+
+    expect(await wrong(1)).toBe("locked");
+    expect(await kept()).toEqual({
+      failedPinAttempts: 0,
+      lockedUntil: new Date(Date.now() + 15 * MINUTE),
     });
-    expect(await wrong(1)).toMatchObject({ status: "wrong", triesLeft: 2 });
-    expect(await wrong(1)).toMatchObject({ status: "wrong", triesLeft: 1 });
-    expect(await wrong(1)).toMatchObject({ status: "locked" });
+  });
+
+  it("counts every wrong PIN typed at the same moment in several tabs", async () => {
+    const found = await Promise.all(["1", "2", "3", "4", "5", "6"].map(type));
+
+    expect(found.filter((result) => result === "wrong")).toHaveLength(4);
+    expect(found.filter((result) => result === "locked")).toHaveLength(2);
   });
 
   it("refuses even the right PIN for 15 minutes, on a new opening too", async () => {
@@ -241,22 +266,16 @@ describe("checkLockPin", () => {
     vi.stubGlobal("sessionStorage", newTab());
 
     putAwayFor(15 * MINUTE - 1);
-    expect(await checkLockPin(store, SARA, "2580")).toMatchObject({
-      status: "locked",
-    });
+    expect(await type("2580")).toBe("locked");
     expect(isOpenFor(SARA)).toBe(false);
 
     putAwayFor(1);
-    expect(await checkLockPin(store, SARA, "2580")).toEqual({
-      status: "right",
-    });
+    expect(await type("2580")).toBe("right");
   });
 
   it("counts each student's wrong PINs apart", async () => {
     await wrong(5);
-    expect(await checkLockPin(store, HUDA, "1357")).toEqual({
-      status: "right",
-    });
+    expect(await checkLockPin(store, HUDA.id, "1357")).toBe("right");
     expect(isOpenFor(SARA)).toBe(false);
   });
 
@@ -264,9 +283,36 @@ describe("checkLockPin", () => {
     await wrong(5);
     await rememberSignIn(store, await student(SARA, "9753"));
 
-    expect(await checkLockPin(store, SARA, "9753")).toEqual({
-      status: "right",
-    });
+    expect(await type("9753")).toBe("right");
+  });
+
+  // Checking a PIN takes a moment, and a sign-in in another tab can finish
+  // meanwhile: the PIN is then checked against the new record.
+  it("never carries a wrong PIN over to a sign-in that finished meanwhile", async () => {
+    await wrong(4);
+    const again = await student(
+      { ...SARA, signedInAt: new Date(Date.now() + 1).toISOString() },
+      "9753",
+    );
+
+    const checking = type("0000");
+    await rememberSignIn(store, again);
+
+    expect(await checking).toBe("wrong");
+    expect(await kept()).toEqual({ failedPinAttempts: 1, lockedUntil: null });
+  });
+
+  it("doesn't open the new sign-in with the PIN of the old one", async () => {
+    const again = await student(
+      { ...SARA, signedInAt: new Date(Date.now() + 1).toISOString() },
+      "9753",
+    );
+
+    const checking = type("2580");
+    await rememberSignIn(store, again);
+
+    expect(await checking).toBe("wrong");
+    expect(isOpenFor(again)).toBe(false);
   });
 
   it("can't check a PIN against a hash it doesn't know, or for nobody", async () => {
@@ -275,7 +321,7 @@ describe("checkLockPin", () => {
       pinLockHash: "from-another-version",
     });
 
-    await expect(checkLockPin(store, SARA, "2580")).rejects.toThrow();
+    await expect(type("2580")).rejects.toThrow();
     await expect(checkLockPin(store, "gone", "2580")).rejects.toThrow();
     expect(isOpenFor(SARA)).toBe(false);
   });

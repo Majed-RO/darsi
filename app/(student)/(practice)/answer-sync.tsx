@@ -14,7 +14,7 @@ import { SWITCH_STUDENT } from "./current-student";
 // shows the waiting count.
 //
 // When the session has ended (the teacher reset the PIN, or the student was
-// deleted), the answers stay on the phone and the sign-in page opens with
+// deleted), any answers stay on the phone and the sign-in page opens with
 // `?switch`, which forgets the phone's current student: without it, the page
 // would send the student straight back here. Signing in again sends them.
 // The page is told whose session ended (client/session-ended.ts), so it never

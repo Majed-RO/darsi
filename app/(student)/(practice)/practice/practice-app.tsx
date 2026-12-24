@@ -52,10 +52,10 @@ export function PracticeApp({
 }) {
   const student = useCurrentStudent();
   const hash = useLocationHash();
-  const studentId = student && student !== UNREADABLE ? student.id : undefined;
-  const diagnosticAnswers = useSavedAnswers(studentId, "diagnostic");
+  const known = student && student !== UNREADABLE ? student : undefined;
+  const diagnosticAnswers = useSavedAnswers(known?.id, "diagnostic");
   // Here, not in the lock: reading the guide is using Darsi too.
-  const unlocked = useUnlocked(studentId);
+  const unlocked = useUnlocked(known);
 
   // Until the phone's storage and the address are read (the built page
   // itself, too, since it's made without either).

@@ -75,7 +75,6 @@ test("opening Darsi again asks for the PIN, offline too, and a reload doesn't", 
   await page.reload();
   await expect(subjects(page)).toBeVisible();
   await waitForOfflineCopy(page);
-  // This student is only on the phone: a sync would open the sign-in page.
   await context.setOffline(true);
 
   const opened = await context.newPage();
@@ -113,7 +112,6 @@ test("opening Darsi again asks for the PIN, offline too, and a reload doesn't", 
 
 test("10 minutes without use lock a round, and the PIN brings back the same question", async ({
   page,
-  context,
 }) => {
   await page.clock.install({ time: new Date("2027-01-03T10:00:00Z") });
   await page.goto("/practice");
@@ -123,8 +121,6 @@ test("10 minutes without use lock a round, and the PIN brings back the same ques
   const secondQuestion = page.getByText(
     `${round.question}${toArabicIndic("2")}${round.of}٥`,
   );
-  // This student is only on the phone: a sync would open the sign-in page.
-  await context.setOffline(true);
   await answerNumber(page, await rightAnswer(page));
   await page.getByRole("button", { name: round.next }).click();
   await expect(secondQuestion).toBeVisible();
@@ -212,6 +208,9 @@ test("5 wrong PINs lock Darsi out for 15 minutes, and opening it again doesn't h
   const second = await context.newPage();
   await second.goto("/practice");
   await expect(message(second)).toHaveText(lock.forgotten);
+  const beside = await context.newPage();
+  await beside.goto("/practice");
+  await expect(firstKey(beside)).toBeEnabled();
   await tap(second, WRONG_PIN);
   await expect(message(second)).toContainText(pinText.triesLeft.one);
   await tap(second, WRONG_PIN);
@@ -220,6 +219,11 @@ test("5 wrong PINs lock Darsi out for 15 minutes, and opening it again doesn't h
   await expect(message(second)).toContainText(lock.forgotten);
   await expect(firstKey(second)).toBeDisabled();
   await expectNoSeriousA11yProblems(second);
+
+  // A tab already open shows the lockout at once, before a PIN is typed.
+  await expect(message(beside)).toContainText(pinText.locked);
+  await expect(firstKey(beside)).toBeDisabled();
+  await beside.close();
 
   await second.close();
   const third = await context.newPage();

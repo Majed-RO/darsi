@@ -9,7 +9,7 @@ const DAY = 24 * 60 * MINUTE;
 const NOW = Date.UTC(2026, 11, 24, 10, 0);
 
 describe("isUnlocked", () => {
-  const usedAgo = (ms: number) => ({ studentId: "sara", lastUsedAt: NOW - ms });
+  const usedAgo = (ms: number) => ({ signIn: "sara", lastUsedAt: NOW - ms });
 
   it("is locked until the PIN is typed", () => {
     expect(isUnlocked(undefined, "sara", NOW)).toBe(false);
@@ -22,7 +22,7 @@ describe("isUnlocked", () => {
     expect(isUnlocked(usedAgo(DAY), "sara", NOW)).toBe(false);
   });
 
-  it("isn't opened for one student by another's PIN", () => {
+  it("isn't opened for one sign-in by another's PIN", () => {
     expect(isUnlocked(usedAgo(0), "huda", NOW)).toBe(false);
   });
 

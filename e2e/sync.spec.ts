@@ -109,6 +109,29 @@ async function signInWithCode(
   await practiceOpened(page);
 }
 
+/** The teacher resets a student's PIN, from their class page: the new slip. */
+async function resetPin(
+  page: Page,
+  classUrl: string,
+  name: string,
+): Promise<ShownSlip> {
+  await page.goto(classUrl);
+  await page
+    .getByRole("list", { name: ar.teacher.students.title })
+    .getByRole("link", { name: new RegExp(name) })
+    .click();
+  await page.getByRole("button", { name: ar.teacher.student.reset }).click();
+  await page.getByRole("button", { name: ar.teacher.student.resetYes }).click();
+  return readSlip(page, name);
+}
+
+/** The page's sync finding that the student's session has ended. */
+function sessionRefused(page: Page) {
+  return page.waitForResponse(
+    (response) => response.url().endsWith(SYNC) && response.status() === 401,
+  );
+}
+
 /** The phone's current student's ID, as the store keeps it. */
 function currentStudentId(page: Page): Promise<string> {
   return page.evaluate(async () => {
@@ -260,20 +283,11 @@ test("after a PIN reset, the old session's sync is refused, and the answers wait
   await expect(syncLine(page)).toContainText(ar.sync.waiting.one);
 
   // The teacher resets Yusuf's PIN, which ends his session.
-  await page.goto(classUrl);
-  await page
-    .getByRole("list", { name: ar.teacher.students.title })
-    .getByRole("link", { name: /يوسف/ })
-    .click();
-  await page.getByRole("button", { name: ar.teacher.student.reset }).click();
-  await page.getByRole("button", { name: ar.teacher.student.resetYes }).click();
-  const reset = await readSlip(page, "يوسف");
+  const reset = await resetPin(page, classUrl, "يوسف");
 
   // Opening the practice app syncs: the server refuses the old session, so
   // the answer stays on the phone, and the sign-in page opens.
-  const refused = page.waitForResponse(
-    (response) => response.url().endsWith(SYNC) && response.status() === 401,
-  );
+  const refused = sessionRefused(page);
   await page.goto(MULTIPLY);
   await refused;
   await expect(
@@ -295,6 +309,33 @@ test("after a PIN reset, the old session's sync is refused, and the answers wait
   await expect(page).toHaveURL(/\/practice$/);
   await expect(syncLine(page)).toHaveText(ar.sync.allSent);
   expect(new Set(sent).size).toBe(1);
+});
+
+test("after a PIN reset, the phone stops taking the old PIN once it's online, with no answer waiting", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const [slip] = await newStudents(page, "يوسف");
+  const classUrl = page.url();
+  await firstSignIn(page, slip!, "يوسف");
+  await resetPin(page, classUrl, "يوسف");
+
+  // Opened again, Darsi finds the session ended while its lock is on screen.
+  const opened = await context.newPage();
+  const refused = sessionRefused(opened);
+  await opened.goto("/practice");
+  await refused;
+  await expect(
+    opened.getByRole("heading", { name: signInText.students.heading }),
+  ).toBeVisible();
+
+  // The old PIN has nowhere left to open Darsi: he has to sign in again.
+  await opened.goto("/practice");
+  await expect(
+    opened.getByRole("banner").getByText(ar.practice.student.nobody),
+  ).toBeVisible();
+  await expect(greeting(opened, "يوسف")).toHaveCount(0);
 });
 
 test("a student's answers reach their other phone, and come back from it", async ({

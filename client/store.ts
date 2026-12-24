@@ -452,21 +452,38 @@ export function storedStudent(
 }
 
 /**
- * Keeps the wrong PINs typed at the app lock with their student; `undefined`
- * clears them. Rejects with `StudentNotStoredError` when the phone no longer
- * has the student.
+ * Changes the wrong PINs kept for a student, after a PIN was checked against
+ * `checked`, their record as it was read. `decide` gets the wrong PINs as they
+ * are now and says what to keep, in the same transaction, so two tabs checking
+ * at the same moment both count. Returns what `decide` found, or `undefined`,
+ * changing nothing, when the student has signed in again since: the PIN was
+ * checked against a hash that's gone. Rejects with `StudentNotStoredError`
+ * when the phone no longer has the student.
  */
-export async function setPinLockout(
+export async function updatePinLockout<T>(
   store: Store,
-  studentId: string,
-  pinLockout: PinLockout | undefined,
-): Promise<void> {
+  checked: StoredStudent,
+  decide: (before: PinLockout | undefined) => {
+    keep: PinLockout | undefined;
+    found: T;
+  },
+): Promise<T | undefined> {
   const tx = store.transaction("students", "readwrite");
-  const student = await tx.store.get(studentId);
-  if (student !== undefined) await tx.store.put({ ...student, pinLockout });
+  const student = await tx.store.get(checked.id);
+  // Each sign-in makes a new hash, with its own salt, even of the same PIN.
+  const decided =
+    student?.pinLockHash === checked.pinLockHash
+      ? decide(student.pinLockout)
+      : undefined;
+  const changed =
+    student !== undefined &&
+    decided !== undefined &&
+    decided.keep !== student.pinLockout;
+  if (changed) await tx.store.put({ ...student, pinLockout: decided.keep });
   await tx.done;
   if (student === undefined) throw new StudentNotStoredError();
-  notifyChange("students");
+  if (changed) notifyChange("students");
+  return decided?.found;
 }
 
 /** The students who signed in on this phone, the latest first. */

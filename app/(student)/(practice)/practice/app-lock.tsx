@@ -2,7 +2,6 @@
 
 import {
   type ReactNode,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -11,9 +10,11 @@ import {
 
 import { checkLockPin } from "@/client/app-lock";
 import { getStore, type StoredStudent } from "@/client/store";
+import { useNowEachSecond } from "@/client/use-now";
 import { useOnline } from "@/client/use-online";
 import { lockedOutUntil } from "@/domain/app-lock";
 import {
+  MAX_WRONG_PINS,
   minutesUntil,
   NO_LOCKOUT,
   PIN_LENGTH,
@@ -69,7 +70,7 @@ export function AppLock({
 
   return (
     <>
-      {/* A new sign-in, in another tab, clears the wrong PINs. */}
+      {/* A new sign-in, in another tab, starts the lock again. */}
       {!unlocked && <LockScreen key={student.signedInAt} student={student} />}
       {(unlocked || opened) && (
         // "contents": the screen's parts are laid out by the page itself.
@@ -84,49 +85,44 @@ export function AppLock({
 function LockScreen({ student }: { student: StoredStudent }) {
   const online = useOnline();
   const greeting = `${ar.studentSignIn.pin.greeting} ${student.displayName}`;
-  const [lockout, setLockout] = useState(student.pinLockout ?? NO_LOCKOUT);
-  const [message, setMessage] = useState<
-    { kind: "wrong"; triesLeft: number | undefined } | { kind: "failed" }
-  >();
+  // What the last PIN typed here was.
+  const [last, setLast] = useState<"wrong" | "failed">();
   // Changes with every PIN typed, so each try starts with an empty field.
   const [entry, setEntry] = useState(0);
   const [pending, startTransition] = useTransition();
 
-  const [now, setNow] = useState(() => Date.now());
-  const until = lockedOutUntil(lockout, new Date(now));
+  // Always from the student's record, which every tab's tries change: a
+  // lockout shows here at once, wherever the 5th wrong PIN was typed. The
+  // clock counts the minutes down, and gives the keypad back at the end.
+  const lockout = student.pinLockout ?? NO_LOCKOUT;
+  const wrongPins = lockout.failedPinAttempts;
+  const now = new Date(useNowEachSecond());
+  const until = lockedOutUntil(lockout, now);
   const isLockedOut = until !== undefined;
-  useEffect(() => {
-    if (!isLockedOut) return;
-    // Counts the minutes down, and gives the keypad back at the end.
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [isLockedOut]);
 
   function check(pin: string) {
     startTransition(async () => {
       try {
-        const result = await checkLockPin(await getStore(), student.id, pin);
+        const found = await checkLockPin(await getStore(), student.id, pin);
         // The right PIN opens the screen, which takes this one's place.
-        if (result.status === "right") return;
-        setLockout(result.lockout);
-        setMessage(
-          result.status === "wrong"
-            ? { kind: "wrong", triesLeft: result.triesLeft }
-            : undefined,
-        );
+        if (found === "right") return;
+        setLast(found === "wrong" ? "wrong" : undefined);
       } catch {
-        setMessage({ kind: "failed" });
+        setLast("failed");
       }
-      setNow(Date.now());
       setEntry((n) => n + 1);
     });
   }
 
   const said = isLockedOut ? (
-    <LockedOutText minutesLeft={minutesUntil(until, new Date(now))} />
-  ) : message?.kind === "wrong" ? (
-    <WrongPinText triesLeft={message.triesLeft} />
-  ) : message?.kind === "failed" ? (
+    <LockedOutText minutesLeft={minutesUntil(until, now)} />
+  ) : last === "wrong" && wrongPins > 0 ? (
+    <WrongPinText
+      triesLeft={
+        wrongPins >= TRIES_LEFT_FROM ? MAX_WRONG_PINS - wrongPins : undefined
+      }
+    />
+  ) : last === "failed" ? (
     <>
       <span className="me-1">{text.failed.before}</span>
       <a href={SWITCH_STUDENT} className="font-medium underline">
@@ -134,8 +130,7 @@ function LockScreen({ student }: { student: StoredStudent }) {
       </a>
     </>
   ) : undefined;
-  const mayHaveForgotten =
-    isLockedOut || lockout.failedPinAttempts >= TRIES_LEFT_FROM;
+  const mayHaveForgotten = isLockedOut || wrongPins >= TRIES_LEFT_FROM;
 
   return (
     <div className="flex flex-col gap-4">

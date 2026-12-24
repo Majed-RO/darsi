@@ -17,20 +17,24 @@ export const LOCK_AFTER_MS = 10 * MINUTE_MS;
 /** Phones correct their clocks by a few seconds: that isn't a change. */
 const CLOCK_SLACK_MS = MINUTE_MS;
 
-/** Whose PIN opened Darsi, and when it was last used, in milliseconds. */
-export type Unlock = { studentId: string; lastUsedAt: number };
+/**
+ * Which sign-in's PIN opened Darsi, and when it was last used, in
+ * milliseconds. The sign-in, not only the student: after a PIN reset, what
+ * the old PIN opened isn't open for the new one.
+ */
+export type Unlock = { signIn: string; lastUsedAt: number };
 
 /**
- * Whether Darsi is still open for this student at `now`: their own PIN opened
+ * Whether Darsi is still open for this sign-in at `now`: its own PIN opened
  * it, and it was used less than 10 minutes ago. A last use in the future
  * means the clock was moved back, so it's locked.
  */
 export function isUnlocked(
   unlock: Unlock | undefined,
-  studentId: string,
+  signIn: string,
   now: number,
 ): boolean {
-  if (unlock === undefined || unlock.studentId !== studentId) return false;
+  if (unlock === undefined || unlock.signIn !== signIn) return false;
   const unused = now - unlock.lastUsedAt;
   return unused >= -CLOCK_SLACK_MS && unused < LOCK_AFTER_MS;
 }

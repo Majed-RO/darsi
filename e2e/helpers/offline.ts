@@ -115,6 +115,11 @@ export async function storeStudent(
     { curriculum: string; subject: string; grade: number }[] | undefined,
 ): Promise<void> {
   await storeCreated(page);
+  // The server doesn't know this student: its answer to a sync would be that
+  // their session ended, which opens the sign-in page.
+  await page
+    .context()
+    .route("**/api/sync", (route) => route.fulfill({ status: 503 }));
   const pinLockHash = await hashPinForLock(STORED_PIN);
   await page.evaluate(
     async ({ subjects, pinLockHash }) => {
@@ -125,6 +130,7 @@ export async function storeStudent(
       });
       const tx = db.transaction(["students", "device"], "readwrite");
       const id = crypto.randomUUID();
+      const signedInAt = new Date().toISOString();
       tx.objectStore("students").put({
         id,
         signInCode: "48291735",
@@ -132,7 +138,7 @@ export async function storeStudent(
         className: "7A",
         subjects,
         pinLockHash,
-        signedInAt: new Date().toISOString(),
+        signedInAt,
       });
       tx.objectStore("device").put(id, "currentStudentId");
       await new Promise((resolve, reject) => {
@@ -142,7 +148,10 @@ export async function storeStudent(
       db.close();
       sessionStorage.setItem(
         "darsi-unlocked",
-        JSON.stringify({ studentId: id, lastUsedAt: Date.now() }),
+        JSON.stringify({
+          signIn: `${id} ${signedInAt}`,
+          lastUsedAt: Date.now(),
+        }),
       );
     },
     { subjects, pinLockHash },

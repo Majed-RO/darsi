@@ -17,13 +17,13 @@ import {
 } from "@/domain/app-lock";
 import { afterWrongPin, NO_LOCKOUT, type PinLockout } from "@/domain/pin";
 
-import { oneTabAtATime } from "./one-tab-at-a-time";
 import { verifyPinForLock } from "./pin-lock-hash";
 import {
-  setPinLockout,
   type Store,
   storedStudent,
+  type StoredStudent,
   StudentNotStoredError,
+  updatePinLockout,
 } from "./store";
 
 const KEY = "darsi-unlocked";
@@ -34,8 +34,16 @@ const WRITE_EVERY_MS = 1000;
 /** What counts as using Darsi: only what the student does. */
 const USES = ["pointerdown", "keydown", "wheel"] as const;
 
-/** PINs are checked one tab at a time, so no wrong one goes uncounted. */
-const PIN_CHECK_LOCK = "darsi-app-lock";
+/**
+ * What an opening remembers of the sign-in whose PIN opened it: whose it was
+ * and when. Signing in again, with a new PIN after a reset for example, ends
+ * what the last one opened, in every tab.
+ */
+type SignIn = Pick<StoredStudent, "id" | "signedInAt">;
+
+function nameOf({ id, signedInAt }: SignIn): string {
+  return `${id} ${signedInAt}`;
+}
 
 // Used only when the browser refuses session storage: Darsi then asks again
 // after a reload.
@@ -51,9 +59,9 @@ function readUnlock(): Unlock | undefined {
   if (text === null) return undefined;
   try {
     const value = JSON.parse(text) as Partial<Unlock> | null;
-    return typeof value?.studentId === "string" &&
+    return typeof value?.signIn === "string" &&
       typeof value.lastUsedAt === "number"
-      ? { studentId: value.studentId, lastUsedAt: value.lastUsedAt }
+      ? { signIn: value.signIn, lastUsedAt: value.lastUsedAt }
       : undefined;
   } catch {
     return undefined;
@@ -78,14 +86,14 @@ const watchers = new Set<() => void>();
  * Opens Darsi in this tab for a student who just typed their PIN, at the lock
  * or at the sign-in.
  */
-export function markUnlocked(studentId: string): void {
-  writeUnlock({ studentId, lastUsedAt: Date.now() });
+export function markUnlocked(student: SignIn): void {
+  writeUnlock({ signIn: nameOf(student), lastUsedAt: Date.now() });
   for (const check of watchers) check();
 }
 
 /** Whether Darsi is open for this student in this tab now. */
-export function isOpenFor(studentId: string): boolean {
-  return isUnlocked(readUnlock(), studentId, Date.now());
+export function isOpenFor(student: SignIn): boolean {
+  return isUnlocked(readUnlock(), nameOf(student), Date.now());
 }
 
 /**
@@ -94,10 +102,8 @@ export function isOpenFor(studentId: string): boolean {
  * called. The time is checked by a timer, and again when the student comes
  * back to the page, since a phone stops the timers of a page out of sight.
  */
-export function watchUnlock(
-  studentId: string,
-  onChange: () => void,
-): () => void {
+export function watchUnlock(student: SignIn, onChange: () => void): () => void {
+  const signIn = nameOf(student);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   function check() {
@@ -105,7 +111,7 @@ export function watchUnlock(
     const unlock = readUnlock();
     const now = Date.now();
     if (unlock !== undefined) {
-      if (isUnlocked(unlock, studentId, now)) {
+      if (isUnlocked(unlock, signIn, now)) {
         timer = setTimeout(check, unlock.lastUsedAt + LOCK_AFTER_MS - now);
       } else {
         // Over for good: moving the clock back doesn't open it again.
@@ -119,11 +125,11 @@ export function watchUnlock(
     const unlock = readUnlock();
     const now = Date.now();
     // The first touch after a long pause locks Darsi; it doesn't extend it.
-    if (unlock === undefined || !isUnlocked(unlock, studentId, now)) {
+    if (unlock === undefined || !isUnlocked(unlock, signIn, now)) {
       return check();
     }
     if (Math.abs(now - unlock.lastUsedAt) >= WRITE_EVERY_MS) {
-      writeUnlock({ studentId, lastUsedAt: now });
+      writeUnlock({ signIn, lastUsedAt: now });
     }
   }
 
@@ -147,62 +153,69 @@ export function watchUnlock(
  * for nobody. Use it once, in a component that stays through every screen, so
  * using any of them keeps Darsi open.
  */
-export function useUnlocked(studentId: string | undefined): boolean {
+export function useUnlocked(student: SignIn | undefined): boolean {
+  const id = student?.id;
+  const signedInAt = student?.signedInAt;
   const subscribe = useCallback(
     (onChange: () => void) =>
-      studentId === undefined ? () => {} : watchUnlock(studentId, onChange),
-    [studentId],
+      id === undefined || signedInAt === undefined
+        ? () => {}
+        : watchUnlock({ id, signedInAt }, onChange),
+    [id, signedInAt],
   );
   return useSyncExternalStore(
     subscribe,
-    () => studentId !== undefined && isOpenFor(studentId),
+    () => student !== undefined && isOpenFor(student),
     () => false,
   );
 }
 
-export type LockPinResult =
-  | { status: "right" }
-  | {
-      status: "wrong";
-      lockout: PinLockout;
-      /** How many tries are left, from the 3rd wrong PIN on. */
-      triesLeft: number | undefined;
-    }
-  /** This was the 5th wrong PIN, or it wasn't checked during a lockout. */
-  | { status: "locked"; lockout: PinLockout };
+/**
+ * What the lock says of a PIN. "locked": this was the 5th wrong one, or it
+ * wasn't checked, during a lockout.
+ */
+export type LockPinResult = "right" | "wrong" | "locked";
 
 /**
  * Checks a PIN typed at the lock, on the phone alone. The right one opens
- * Darsi in this tab and clears the wrong ones; a wrong one is saved before
- * the answer is given.
+ * Darsi in this tab and clears the wrong ones; a wrong one is saved in the
+ * student's record before the answer is given.
  *
  * @throws when the PIN can't be checked: the phone's storage can't be read or
  * written, no longer has the student, or holds a hash this version can't
  * read. The student then signs in again.
  */
-export function checkLockPin(
+export async function checkLockPin(
   store: Store,
   studentId: string,
   pin: string,
 ): Promise<LockPinResult> {
-  return oneTabAtATime(PIN_CHECK_LOCK, async () => {
-    const student = await storedStudent(store, studentId);
-    if (student === undefined) throw new StudentNotStoredError();
-    const before = student.pinLockout ?? NO_LOCKOUT;
-    if (lockedOutUntil(before, new Date()) !== undefined) {
-      return { status: "locked", lockout: before };
-    }
+  const student = await storedStudent(store, studentId);
+  if (student === undefined) throw new StudentNotStoredError();
+  if (isLockedOut(student.pinLockout)) return "locked";
+  const right = await verifyPinForLock(pin, student.pinLockHash);
 
-    if (await verifyPinForLock(pin, student.pinLockHash)) {
-      if (student.pinLockout) await setPinLockout(store, studentId, undefined);
-      markUnlocked(studentId);
-      return { status: "right" };
-    }
+  // Checking took a moment, so the wrong PINs are read again as they're
+  // changed: another tab may have added its own, or locked the student out.
+  const found = await updatePinLockout<LockPinResult>(
+    store,
+    student,
+    (before) => {
+      if (isLockedOut(before)) return { keep: before, found: "locked" };
+      if (right) return { keep: undefined, found: "right" };
+      const after = afterWrongPin(before ?? NO_LOCKOUT, new Date());
+      return { keep: after.state, found: after.locked ? "locked" : "wrong" };
+    },
+  );
+  // The student signed in again meanwhile: this PIN is for the new record.
+  if (found === undefined) return checkLockPin(store, studentId, pin);
+  if (found === "right") markUnlocked(student);
+  return found;
+}
 
-    const after = afterWrongPin(before, new Date());
-    await setPinLockout(store, studentId, after.state);
-    return after.locked
-      ? { status: "locked", lockout: after.state }
-      : { status: "wrong", lockout: after.state, triesLeft: after.triesLeft };
-  });
+function isLockedOut(pinLockout: PinLockout | undefined): boolean {
+  return (
+    pinLockout !== undefined &&
+    lockedOutUntil(pinLockout, new Date()) !== undefined
+  );
 }

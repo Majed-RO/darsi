@@ -293,6 +293,7 @@ export function SignInFlow() {
     pin: string,
     student: Student,
   ) {
+    const signedInAt = new Date().toISOString();
     try {
       await rememberSignIn(await getStore(), {
         id: signedIn.studentId,
@@ -301,7 +302,7 @@ export function SignInFlow() {
         className: signedIn.className,
         subjects: signedIn.subjects,
         pinLockHash: await hashPinForLock(pin),
-        signedInAt: new Date().toISOString(),
+        signedInAt,
       });
     } catch (error) {
       return show({
@@ -311,7 +312,7 @@ export function SignInFlow() {
       });
     }
     // The student just typed their PIN: the app lock doesn't ask again.
-    markUnlocked(signedIn.studentId);
+    markUnlocked({ id: signedIn.studentId, signedInAt });
     // The placeholder, not the keypad, until the practice app has opened.
     show({ kind: "starting" });
     openPractice();
