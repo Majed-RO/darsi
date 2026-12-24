@@ -14,7 +14,7 @@ import {
   type SyncResponse,
 } from "@/domain/sync";
 
-import { canReachServer, noteConnectionLost } from "./connection";
+import { canReachServer, noteConnectionLost, RECHECK_MS } from "./connection";
 import {
   addAnswer,
   countWaiting,
@@ -186,6 +186,7 @@ beforeEach(async () => {
 afterEach(() => {
   store.close();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function waiting(count: number): Promise<Attempt[]> {
@@ -573,9 +574,11 @@ describe("keepSynced", () => {
   });
 
   it("syncs when the server can be reached again, though the phone never went offline", async () => {
-    const { sync, end } = controlledSync();
+    vi.useFakeTimers();
+    const sync = vi.fn(async (): Promise<SyncOutcome> => "done");
     const stop = keepSynced(STUDENT, { onSignedOut: vi.fn(), sync });
-    await end();
+    // Past the pause after a sync (when-connected.test.ts).
+    await vi.advanceTimersByTimeAsync(RECHECK_MS);
 
     // A request fails while the phone says it's online, then the regular
     // check of the server passes: no "online" event comes.
@@ -583,7 +586,6 @@ describe("keepSynced", () => {
     expect(sync).toHaveBeenCalledTimes(1);
     expect(await canReachServer()).toBe(true);
     expect(sync).toHaveBeenCalledTimes(2);
-    await end();
     stop();
   });
 
