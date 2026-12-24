@@ -16,6 +16,7 @@ import {
   REVIEW_AFTER_DAYS,
   REVIEW_LENGTH,
   reviewDue,
+  reviewResult,
 } from "./mastery";
 
 /** An invented unit: count → add → multiply, and shapes on its own. */
@@ -419,6 +420,7 @@ describe("reviewDue", () => {
     expect(due(history, history.now + 7 * DAY)).toEqual({
       skill: "add",
       left: 2,
+      clean: true,
     });
   });
 
@@ -433,11 +435,32 @@ describe("reviewDue", () => {
     const history = mastered().wait(7 * DAY);
     // Wrong, then right: one question, so one is left.
     history.practise("add", TOP, ["second"], "review");
-    expect(due(history, history.now)).toEqual({ skill: "add", left: 1 });
+    expect(due(history, history.now)).toMatchObject({ skill: "add", left: 1 });
     history.practise("add", TOP, ["right"], "review");
     expect(due(history, history.now)).toBeUndefined();
     expect(due(history, history.now + 365 * DAY)).toBeUndefined();
   });
+
+  it.each([
+    ["right", true],
+    ["hinted", false],
+    ["second", false],
+    ["wrong", false],
+  ] as const)(
+    "remembers how its first question went when it's left: %s",
+    (outcome, clean) => {
+      // Mastered with 5 right, so that one wrong answer doesn't end it.
+      const history = student()
+        .practise("add", TOP, times("right", 5))
+        .wait(7 * DAY)
+        .practise("add", TOP, [outcome], "review");
+      expect(due(history, history.now)).toEqual({
+        skill: "add",
+        left: 1,
+        clean,
+      });
+    },
+  );
 
   it("counts a question answered with a hint, but not an easier one", () => {
     const history = mastered().wait(7 * DAY);
@@ -460,9 +483,11 @@ describe("reviewDue", () => {
 
     history.practise("add", TOP, times("right", 4));
     expect(due(history, history.now + 7 * DAY - 1)).toBeUndefined();
+    // The first review's wrong answers say nothing about this one.
     expect(due(history, history.now + 7 * DAY)).toEqual({
       skill: "add",
       left: 2,
+      clean: true,
     });
   });
 
@@ -474,7 +499,7 @@ describe("reviewDue", () => {
     history.practise("add", TOP, times("right", 4));
     const again = history.now;
     history.wait(DAY).practise("add", TOP, times("right", 2), "review");
-    expect(due(history, again + 7 * DAY)).toEqual({ skill: "add", left: 2 });
+    expect(due(history, again + 7 * DAY)?.left).toBe(2);
   });
 
   it("counts an answer from the very moment the review is due", () => {
@@ -497,5 +522,36 @@ describe("reviewDue", () => {
     expect(due(history, history.now)?.skill).toBe("shapes");
     history.practise("shapes", TOP, times("right", 2), "review");
     expect(due(history, history.now)?.skill).toBe("add");
+  });
+});
+
+describe("reviewResult", () => {
+  /** What a review of "add" showed, a week after `history`. */
+  const after = (history: StudentHistory, went: Went[]) => {
+    history.wait(7 * DAY).practise("add", TOP, went, "review");
+    const { skills } = progress(history.attempts);
+    return reviewResult(
+      skills.get("add"),
+      went.every((how) => how === "right"),
+    );
+  };
+  const mastered = () => student().practise("add", TOP, times("right", 5));
+  const passed = () => student().diagnose("add", 2);
+
+  it("is clean when every question was right on the first try", () => {
+    expect(after(mastered(), ["right", "right"])).toBe("clean");
+    expect(after(passed(), ["right", "right"])).toBe("clean");
+  });
+
+  it("is known after a slip or a hint that leaves the skill known", () => {
+    expect(after(mastered(), ["wrong", "right"])).toBe("known");
+    expect(after(mastered(), ["hinted", "hinted-wrong"])).toBe("known");
+    expect(after(passed(), ["hinted", "right"])).toBe("known");
+  });
+
+  it("asks for practice once the skill isn't known any more", () => {
+    expect(after(mastered(), ["wrong", "wrong"])).toBe("practise");
+    // Two questions passed it, so one wrong answer is enough.
+    expect(after(passed(), ["right", "wrong"])).toBe("practise");
   });
 });

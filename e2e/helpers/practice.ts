@@ -45,6 +45,19 @@ export async function answerNumber(
   await page.getByRole("button", { name: send, exact: true }).click();
 }
 
+/**
+ * The right answer to the question on screen, in any skill of the sample's
+ * first unit, worked out from its text.
+ */
+export async function rightAnswer(page: Page): Promise<number> {
+  const question = page.getByRole("heading", { level: 2 });
+  const hasBrackets = (await question.textContent())!.includes("(");
+  const [a, b, c, d] = await questionNumbers(page);
+  if (c === undefined) return a! * b!;
+  if (hasBrackets) return (a! + b!) * c;
+  return d === undefined ? a! + b! * c : a! - b! * c + d;
+}
+
 /** The attempts saved on the phone, oldest first. */
 export async function savedAttempts(
   page: Page,

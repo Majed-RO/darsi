@@ -27,6 +27,7 @@ import { SWITCH_STUDENT } from "../current-student";
 import { InfoScreen } from "./info-screens";
 import { LessonScreen } from "./lesson-screen";
 import { PracticeRoundScreen } from "./practice-round-screen";
+import { ReviewScreen } from "./review-screen";
 import { ScreenTitle } from "./screen-parts";
 import { StartingPointScreen } from "./starting-point-screen";
 import { SubjectScreen } from "./subject-screen";
@@ -190,6 +191,23 @@ function Screen({
 
   const found = findSkill(subject, screen.unit, screen.skill);
   if (!found) return subjectScreen;
+  const templates = templatesOf(subject, screen.unit, screen.skill);
+  if (screen.kind === "review") {
+    if (!templates) return subjectScreen;
+    return (
+      <ReviewScreen
+        subject={subject}
+        unit={found.unit}
+        skill={found.skill}
+        templates={templates}
+        topLevelOf={(skill) => topLevelOf(subject, screen.unit, skill)}
+        studentId={studentId}
+        studentName={studentName}
+        otherwise={subjectScreen}
+      />
+    );
+  }
+
   // A review for a skill the unit doesn't have opens as the skill itself.
   const reviewFor = found.unit.skills.find(
     (s) => s.id === screen.reviewFor && s.id !== screen.skill,
@@ -200,7 +218,6 @@ function Screen({
     skill: screen.skill,
     ...(reviewFor && { reviewFor: reviewFor.id }),
   };
-  const templates = templatesOf(subject, screen.unit, screen.skill);
   if (screen.kind === "practice" && templates) {
     return (
       <PracticeRoundScreen
