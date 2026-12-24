@@ -24,7 +24,13 @@ export const addNegative = {
     sizes: a - b,
     opposite: -(a + b),
   }),
-  options: ["`{sum}`", "`{sizes}`", "`{opposite}`"],
+  // Sentences, so the demo also shows words and expressions together in an
+  // answer's button.
+  options: [
+    "نطرح `{size}` من `{a}`، فالناتج `{a} - {size} = {sum}`.",
+    "نجمع `{a}` و`{size}`، فالناتج `{a} + {size} = {sizes}`.",
+    "نطرح `{a}` من `{size}`، فالناتج `{size} - {a} = {opposite}`.",
+  ],
   answerOf: () => 0,
   question: "ما ناتج `{a} + {b}`؟",
   misconceptions: [

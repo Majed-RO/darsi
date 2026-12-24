@@ -32,8 +32,8 @@ import {
   itemTemplateSchema,
   itemText,
   type Numbers,
-  singleNumber,
 } from "@/domain/item";
+import { mathToSource } from "@/domain/math-expression";
 import { MAX_SEED } from "@/domain/rng";
 
 /** How many seeds each template is tried with. */
@@ -211,17 +211,16 @@ function shows(line: Line, option: Line): boolean {
 }
 
 /**
- * For a choice: the position of the option that shows `value` alone, so a test
- * can work out the value itself and find the option that shows it. -1 if
- * none does.
+ * For a choice: the expression each option ends with, written as an author
+ * would ("1 - 9 = -8"), so a test can check what each one says. It's empty
+ * for an option without math.
  */
-export function optionShowing(
+export function optionExpressions(
   template: ItemTemplate,
   numbers: Numbers,
-  value: number,
-): number {
-  return (template.options ?? []).findIndex(
-    (text) => singleNumber(itemText(template, numbers, text).line) === value,
+): string[] {
+  return (template.options ?? []).map((option) =>
+    mathToSource(mathIn(itemText(template, numbers, option).line).at(-1) ?? []),
   );
 }
 
