@@ -106,6 +106,26 @@ test("a new version downloads during a round, and is used the next time Darsi op
   ]);
 });
 
+test("the menu can't be used until Darsi has settled on a version", async ({
+  page,
+}) => {
+  await page.goto(`${site.origin}/practice`);
+  await waitForOfflineCopy(page);
+  // The browser never says which versions it has, so Darsi waits for its 3
+  // seconds.
+  await page.addInitScript(() => {
+    ServiceWorkerContainer.prototype.getRegistration = () =>
+      new Promise(() => {});
+  });
+  await page.reload();
+
+  const open = page.getByRole("button", { name: ar.menu.open });
+  await expect(open).toBeVisible();
+  await expect(open.click({ timeout: 1000 })).rejects.toThrow("Timeout");
+  await open.click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+});
+
 test("a new version waits while Darsi is open in another tab", async ({
   page,
   context,

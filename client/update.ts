@@ -5,7 +5,7 @@
 //
 // Only while a page is opening, before it shows anything, so no page changes
 // under a student who is using it.
-import { UPDATE_REQUEST, type UpdateAnswer } from "./update-request";
+import { isTooLate, type UpdateAnswer, updateRequest } from "./update-request";
 
 /** After this, the page opens on the version it has. */
 export const UPDATE_LIMIT_MS = 3000;
@@ -35,7 +35,8 @@ export async function switchToUpdate(
     timer = setTimeout(() => resolve(false), UPDATE_LIMIT_MS);
   });
   try {
-    return await Promise.race([askUpdate(workers), tooLong]);
+    const until = Date.now() + UPDATE_LIMIT_MS;
+    return await Promise.race([askUpdate(workers, until), tooLong]);
   } catch {
     return false;
   } finally {
@@ -43,9 +44,11 @@ export async function switchToUpdate(
   }
 }
 
-async function askUpdate(workers: Workers): Promise<boolean> {
+async function askUpdate(workers: Workers, until: number): Promise<boolean> {
   const waiting = (await workers.getRegistration(SCOPE))?.waiting;
-  if (!waiting) return false;
+  const request = updateRequest(until);
+  // Too late, the page is already in use.
+  if (!waiting || isTooLate(request, Date.now())) return false;
 
   // Listened to before asking, since it can come right after the answer.
   const tookOver = new Promise<true>((resolve) => {
@@ -57,7 +60,7 @@ async function askUpdate(workers: Workers): Promise<boolean> {
   const answer = new Promise<UpdateAnswer>((resolve) => {
     port1.onmessage = ({ data }: MessageEvent<UpdateAnswer>) => resolve(data);
   });
-  waiting.postMessage(UPDATE_REQUEST, [port2]);
+  waiting.postMessage(request, [port2]);
   try {
     return (await answer) && (await tookOver);
   } finally {

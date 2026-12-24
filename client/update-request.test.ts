@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   isOpenElsewhere,
+  isTooLate,
   isUpdateRequest,
-  UPDATE_REQUEST,
+  updateRequest,
 } from "./update-request";
 
 const page = (id: string, path: string) => ({
@@ -33,9 +34,20 @@ describe("isOpenElsewhere", () => {
 
 describe("isUpdateRequest", () => {
   it("knows its own message from any other", () => {
-    expect(isUpdateRequest(structuredClone(UPDATE_REQUEST))).toBe(true);
+    expect(isUpdateRequest(structuredClone(updateRequest(1000)))).toBe(true);
     for (const other of [undefined, null, "use-update", {}, { type: "x" }]) {
       expect(isUpdateRequest(other)).toBe(false);
     }
+  });
+});
+
+describe("isTooLate", () => {
+  it("is once the page that asked has stopped waiting", () => {
+    expect(isTooLate(updateRequest(1000), 999)).toBe(false);
+    expect(isTooLate(updateRequest(1000), 1000)).toBe(true);
+  });
+
+  it("never is for a request that names no time", () => {
+    expect(isTooLate({ type: "use-update" }, 1000)).toBe(false);
   });
 });

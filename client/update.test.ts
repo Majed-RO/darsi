@@ -105,6 +105,25 @@ describe("switchToUpdate", () => {
     expect(done).toHaveBeenCalledExactlyOnceWith(false);
   });
 
+  it("doesn't ask once the page has opened", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const { workers, waiting, getRegistration } = browser({
+      onRequest: (answer) => answer(true),
+    });
+    getRegistration.mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve({ waiting }), UPDATE_LIMIT_MS + 1000),
+        ),
+    );
+    const switched = switchToUpdate(workers);
+
+    await vi.advanceTimersByTimeAsync(UPDATE_LIMIT_MS);
+    expect(await switched).toBe(false);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(waiting.postMessage).not.toHaveBeenCalled();
+  });
+
   it("opens when the browser can't say what it has", async () => {
     const { workers, getRegistration } = browser({});
     getRegistration.mockRejectedValue(new Error("InvalidStateError"));

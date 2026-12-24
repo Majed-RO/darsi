@@ -28,6 +28,7 @@ const PAGE_VERSION =
 const CACHE_HEADERS = ["if-none-match", "if-modified-since"];
 
 export async function serveDeployments(target: string): Promise<Site> {
+  const { hostname, port: targetPort } = new URL(target);
   let deployed: Record<string, string> | undefined;
 
   function change(path: string, text: string): string {
@@ -47,15 +48,17 @@ export async function serveDeployments(target: string): Promise<Site> {
 
   const server = createServer((incoming, outgoing) => {
     const headers: IncomingHttpHeaders = { ...incoming.headers };
-    const path = new URL(incoming.url!, target).pathname;
-    const isChanged = path === "/sw.js" || path === "/practice";
+    const path = incoming.url!;
+    const [pathname] = path.split("?");
+    const isChanged = pathname === "/sw.js" || pathname === "/practice";
     if (isChanged) {
       for (const name of CACHE_HEADERS) delete headers[name];
       headers["accept-encoding"] = "identity";
     }
+    // Always the test server: a path such as //example.com would otherwise name
+    // another one.
     const passedOn = request(
-      new URL(incoming.url!, target),
-      { method: incoming.method, headers },
+      { hostname, port: targetPort, path, method: incoming.method, headers },
       (answer) => {
         if (!isChanged) {
           outgoing.writeHead(answer.statusCode!, answer.headers);
@@ -75,14 +78,14 @@ export async function serveDeployments(target: string): Promise<Site> {
             delete answerHeaders[name];
           }
           outgoing.writeHead(answer.statusCode!, answerHeaders);
-          outgoing.end(change(path, Buffer.concat(chunks).toString()));
+          outgoing.end(change(pathname, Buffer.concat(chunks).toString()));
         });
       },
     );
     passedOn.on("error", () => outgoing.destroy());
     incoming.pipe(passedOn);
   });
-  await new Promise<void>((resolve) => server.listen(0, resolve));
+  await new Promise<void>((resolve) => server.listen(0, "localhost", resolve));
 
   const { port } = server.address() as AddressInfo;
   return {

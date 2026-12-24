@@ -9,13 +9,29 @@ const PRACTICE_PATH = "/practice";
 
 const USE_UPDATE = "use-update";
 
+export type UpdateRequest = {
+  type: typeof USE_UPDATE;
+  /** When the page stops waiting, in milliseconds since 1970. */
+  until?: number;
+};
+
 /** Sent with a port, on which the answer comes back. */
-export const UPDATE_REQUEST = { type: USE_UPDATE } as const;
+export function updateRequest(until: number): UpdateRequest {
+  return { type: USE_UPDATE, until };
+}
 
 /** The worker's answer: whether it's taking over. */
 export type UpdateAnswer = boolean;
 
-export function isUpdateRequest(data: unknown): boolean {
+/**
+ * Whether the page that asked has stopped waiting, and opened on the version
+ * it has.
+ */
+export function isTooLate({ until }: UpdateRequest, now: number): boolean {
+  return until !== undefined && now >= until;
+}
+
+export function isUpdateRequest(data: unknown): data is UpdateRequest {
   return (
     typeof data === "object" &&
     data !== null &&

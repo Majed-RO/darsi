@@ -11,8 +11,10 @@ import { Serwist, type PrecacheEntry, type SerwistGlobalConfig } from "serwist";
 
 import {
   isOpenElsewhere,
+  isTooLate,
   isUpdateRequest,
   type UpdateAnswer,
+  type UpdateRequest,
 } from "../update-request";
 
 declare global {
@@ -44,20 +46,25 @@ const serwist = new Serwist({
 // A practice page that's opening asks this version, already downloaded, to
 // take over (client/update.ts). Only this worker knows every page that's open,
 // whatever version each one came from.
-async function takeOverFor(event: ExtendableMessageEvent): Promise<void> {
+async function takeOverFor(
+  event: ExtendableMessageEvent,
+  request: UpdateRequest,
+): Promise<void> {
   const asking = event.source;
   if (!(asking instanceof Client)) return;
   const pages = await self.clients.matchAll({
     type: "window",
     includeUncontrolled: true,
   });
-  const alone: UpdateAnswer = !isOpenElsewhere(pages, asking.id);
-  event.ports[0]?.postMessage(alone);
-  if (alone) await self.skipWaiting();
+  const takesOver: UpdateAnswer =
+    !isTooLate(request, Date.now()) && !isOpenElsewhere(pages, asking.id);
+  event.ports[0]?.postMessage(takesOver);
+  if (takesOver) await self.skipWaiting();
 }
 
 self.addEventListener("message", (event) => {
-  if (isUpdateRequest(event.data)) event.waitUntil(takeOverFor(event));
+  const request: unknown = event.data;
+  if (isUpdateRequest(request)) event.waitUntil(takeOverFor(event, request));
 });
 
 serwist.addEventListeners();
