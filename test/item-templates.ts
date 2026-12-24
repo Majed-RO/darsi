@@ -33,6 +33,7 @@ import {
   itemText,
   type Numbers,
 } from "@/domain/item";
+import { mathToSource } from "@/domain/math-expression";
 import { MAX_SEED } from "@/domain/rng";
 
 /** How many seeds each template is tried with. */
@@ -206,6 +207,20 @@ function shows(line: Line, option: Line): boolean {
         piece.every((token, i) => math[start + i] === token),
       ),
     ),
+  );
+}
+
+/**
+ * For a choice: the expression each option ends with, written as an author
+ * would ("1 - 9 = -8"), so a test can check what each one says. It's empty
+ * for an option without math.
+ */
+export function optionExpressions(
+  template: ItemTemplate,
+  numbers: Numbers,
+): string[] {
+  return (template.options ?? []).map((option) =>
+    mathToSource(mathIn(itemText(template, numbers, option).line).at(-1) ?? []),
   );
 }
 
