@@ -4,6 +4,7 @@ import { sessionEndedAddress } from "@/client/session-ended";
 import { ROUND_LENGTH } from "@/domain/practice-round";
 import { ar } from "@/messages/ar";
 
+import { headerName, signOut } from "./helpers/menu";
 import { syncLine, waitForOfflineCopy } from "./helpers/offline";
 import { MULTIPLY, multiply, signedInStudent } from "./helpers/practice";
 import {
@@ -201,7 +202,7 @@ test("a switched-out student's waiting answers are sent when they sign in again"
   const [lailasAnswer] = await savedIds(page);
 
   // She switches student: the phone keeps her answer, and lists it.
-  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signOut(page);
   await expect(
     page.getByRole("heading", { name: signInText.students.heading }),
   ).toBeVisible();
@@ -216,7 +217,7 @@ test("a switched-out student's waiting answers are sent when they sign in again"
   expect(sent).toEqual([]);
 
   // Laila signs in again, and her answer is sent.
-  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signOut(page);
   await page.getByRole("button", { name: "ليلى" }).click();
   await expect(greeting(page, "ليلى")).toBeVisible();
   await tap(page, ownPin(laila!));
@@ -235,16 +236,14 @@ test("a session the sync found ended never signs out a student who signed in sin
   const lailasId = await currentStudentId(page);
 
   // Sara signs in after her, which ends Laila's session.
-  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signOut(page);
   await signInWithCode(page, sara!, "سارة");
 
   // A tab still showing Laila, whose sync found her session ended, opens
   // the sign-in page to switch: Sara stays signed in.
   await page.goto(sessionEndedAddress("/sign-in?switch", lailasId));
   await expect(page).toHaveURL(/\/practice$/);
-  await expect(
-    page.getByRole("banner").getByText("سارة", { exact: true }),
-  ).toBeVisible();
+  await expect(headerName(page, "سارة")).toBeVisible();
 });
 
 test("after a PIN reset, the old session's sync is refused, and the answers wait until the student signs in again", async ({
@@ -355,7 +354,7 @@ test("students the teacher deleted leave the phone once it's back online, waitin
   await firstSignIn(page, mona!, "منى");
   await page.goto(`${MULTIPLY}/practice`);
   await answerOne(page);
-  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signOut(page);
   await signInWithCode(page, khaled!, "خالد");
   await page.goto(`${MULTIPLY}/practice`);
   await answerOne(page);
@@ -381,9 +380,7 @@ test("students the teacher deleted leave the phone once it's back online, waitin
   // Offline, the phone can't know: everything stays.
   await context.setOffline(true);
   await page.goto(MULTIPLY);
-  await expect(
-    page.getByRole("banner").getByText("خالد", { exact: true }),
-  ).toBeVisible();
+  await expect(headerName(page, "خالد")).toBeVisible();
   expect(await savedIds(page)).toHaveLength(2);
   expect(await storeKeys(page, "students")).toHaveLength(2);
 

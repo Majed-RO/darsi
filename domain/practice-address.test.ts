@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ID_MAX_LENGTH, ID_PATTERN, MAX_GRADE, MIN_GRADE } from "./content";
 import {
   hashOf,
+  isInfoPage,
   type PracticeScreen,
   screenFromHash,
 } from "./practice-address";
@@ -16,9 +17,12 @@ describe("screenFromHash", () => {
     expect(screenFromHash("#")).toEqual({ kind: "subjects" });
   });
 
-  it("opens the guide", () => {
-    expect(screenFromHash("#guide")).toEqual({ kind: "guide" });
-  });
+  it.each(["guide", "install", "about", "contact"])(
+    "opens the page about Darsi at #%s",
+    (kind) => {
+      expect(screenFromHash(`#${kind}`)).toEqual({ kind });
+    },
+  );
 
   it("opens a subject", () => {
     expect(screenFromHash("#palestine/math/grade-7")).toEqual({
@@ -121,6 +125,29 @@ describe("screenFromHash", () => {
   });
 });
 
+describe("isInfoPage", () => {
+  const skill = { place: MATH_7, unit: "u", skill: "s" };
+
+  it.each<PracticeScreen>([
+    { kind: "guide" },
+    { kind: "install" },
+    { kind: "about" },
+    { kind: "contact" },
+  ])("takes $kind as a page about Darsi itself", (screen) => {
+    expect(isInfoPage(screen)).toBe(true);
+  });
+
+  it.each<PracticeScreen>([
+    { kind: "subjects" },
+    { kind: "subject", place: MATH_7 },
+    { kind: "starting-point", place: MATH_7, unit: "u" },
+    { kind: "lesson", ...skill },
+    { kind: "practice", ...skill },
+  ])("takes $kind as a student's own screen", (screen) => {
+    expect(isInfoPage(screen)).toBe(false);
+  });
+});
+
 describe("hashOf", () => {
   it("gives the addresses the screens are opened by", () => {
     expect(hashOf({ kind: "subjects" })).toBe("#");
@@ -156,7 +183,14 @@ describe("hashOf", () => {
   });
   const screen: fc.Arbitrary<PracticeScreen> = fc.oneof(
     fc.constant({ kind: "subjects" as const }),
-    fc.constant({ kind: "guide" as const }),
+    fc.record({
+      kind: fc.constantFrom(
+        "guide" as const,
+        "install" as const,
+        "about" as const,
+        "contact" as const,
+      ),
+    }),
     fc.record({ kind: fc.constant("subject" as const), place }),
     fc.record({
       kind: fc.constant("starting-point" as const),

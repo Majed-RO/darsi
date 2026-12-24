@@ -4,6 +4,12 @@
 // last to write the current student.
 
 /**
+ * Held while a student signs in or out, on the server and then on the phone.
+ * Whatever would leave the sign-in page meanwhile waits for it too.
+ */
+export const SIGN_IN_LOCK = "darsi-sign-in";
+
+/**
  * Runs `work` once no other tab (or this one) is running work under the same
  * name, through the browser's Web Locks. A browser without them runs it at
  * once.

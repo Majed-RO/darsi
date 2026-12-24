@@ -22,7 +22,8 @@ export function SyncStatus({ online, waiting }: SyncStatusProps) {
     // role="status": screen readers announce a change without moving focus.
     <p
       role="status"
-      className="flex min-h-6 flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"
+      // One under the other, so that both fit beside the student's name.
+      className="flex min-h-6 flex-col justify-center gap-1 text-sm text-muted-foreground"
     >
       {!online && (
         <span className="inline-flex items-center gap-1.5">

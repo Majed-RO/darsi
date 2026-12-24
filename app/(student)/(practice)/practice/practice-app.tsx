@@ -10,6 +10,8 @@ import { samePlace } from "@/domain/content";
 import { type ItemTemplate, type Level, topLevel } from "@/domain/item";
 import {
   hashOf,
+  type InfoPage,
+  isInfoPage,
   type PracticeScreen,
   screenFromHash,
 } from "@/domain/practice-address";
@@ -22,7 +24,7 @@ import { ar } from "@/messages/ar";
 import { Loading } from "@/ui/loading";
 
 import { SWITCH_STUDENT } from "../current-student";
-import { GuideScreen } from "./guide-screen";
+import { InfoScreen } from "./info-screens";
 import { LessonScreen } from "./lesson-screen";
 import { PracticeRoundScreen } from "./practice-round-screen";
 import { ScreenTitle } from "./screen-parts";
@@ -38,9 +40,12 @@ import { SubjectsScreen } from "./subjects-screen";
 
 export function PracticeApp({
   subjects,
+  contactEmail,
 }: {
   /** Every subject and grade of the content, with its units. */
   subjects: readonly PracticeSubject[];
+  /** The address of the contact page; without one, there's no such page. */
+  contactEmail: string | undefined;
 }) {
   const student = useCurrentStudent();
   const hash = useLocationHash();
@@ -52,6 +57,24 @@ export function PracticeApp({
   // Until the phone's storage and the address are read (the built page
   // itself, too, since it's made without either).
   if (hash === undefined || student === undefined) return <Loading />;
+
+  const asked = screenFromHash(hash);
+  const screen =
+    asked.kind === "contact" && contactEmail === undefined
+      ? ({ kind: "subjects" } as const)
+      : asked;
+  // The same for everyone, so they open before anyone signs in.
+  if (isInfoPage(screen)) {
+    return (
+      <InfoScreen
+        key={screen.kind}
+        page={screen.kind}
+        signedIn={student !== null && student !== UNREADABLE}
+        contactEmail={contactEmail}
+      />
+    );
+  }
+
   // Nobody signed in: the header says so, with the way in.
   if (student === null || student === UNREADABLE) {
     return <ScreenTitle>{ar.practice.title}</ScreenTitle>;
@@ -81,7 +104,7 @@ export function PracticeApp({
   return (
     <Screen
       key={`${student.id}${hash}`}
-      screen={screenFromHash(hash)}
+      screen={screen}
       subjects={subjectsOf(subjects, student.subjects)}
       studentId={student.id}
       studentName={student.displayName}
@@ -122,14 +145,12 @@ function Screen({
   studentName,
   diagnosticAnswers,
 }: {
-  screen: PracticeScreen;
+  screen: Exclude<PracticeScreen, { kind: InfoPage }>;
   subjects: readonly PracticeSubject[];
   studentId: string;
   studentName: string;
   diagnosticAnswers: readonly Attempt[];
 }) {
-  if (screen.kind === "guide") return <GuideScreen />;
-
   const subject =
     screen.kind === "subjects"
       ? undefined

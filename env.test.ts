@@ -73,6 +73,16 @@ describe("parseEnv", () => {
     ).toEqual(["teacher@example.com", "second@example.com"]);
   });
 
+  it("reads the contact address, if there is one", () => {
+    const contact = (value: string | undefined) =>
+      parseEnv({ ...valid, CONTACT_EMAIL: value }).CONTACT_EMAIL;
+    expect(contact("contact@example.com")).toBe("contact@example.com");
+    expect(contact(undefined)).toBeUndefined();
+    // Set, but left empty.
+    expect(contact("")).toBeUndefined();
+    expect(() => contact("not an address")).toThrow(/- CONTACT_EMAIL: /);
+  });
+
   it("refuses an empty allowlist or one with a malformed email", () => {
     expect(() => parseEnv({ ...valid, TEACHER_EMAILS: undefined })).toThrow(
       /- TEACHER_EMAILS: /,

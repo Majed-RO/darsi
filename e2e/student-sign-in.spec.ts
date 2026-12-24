@@ -5,6 +5,7 @@ import { isEasyPin } from "@/domain/pin";
 import { ar } from "@/messages/ar";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
+import { signOut } from "./helpers/menu";
 import { seedWaitingAnswers, syncLine } from "./helpers/offline";
 import {
   digitsOf,
@@ -104,7 +105,7 @@ test("a student opens the slip's link, signs in with the temporary PIN and choos
 
   // Switching student: the phone lists the student, and tapping the name
   // opens the PIN screen with no code to type.
-  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signOut(page);
   await expect(
     page.getByRole("heading", { name: text.students.heading }),
   ).toBeVisible();
@@ -232,7 +233,7 @@ test("switching student in one tab updates the practice app in another", async (
   await expect(status).toHaveText(ar.sync.waiting.two);
 
   // Sara switches in the first tab: the second stops showing her.
-  await page.getByRole("link", { name: ar.practice.student.notYou }).click();
+  await signOut(page);
   await expect(
     page.getByRole("heading", { name: text.students.heading }),
   ).toBeVisible();

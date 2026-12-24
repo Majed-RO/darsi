@@ -242,11 +242,21 @@ export const ar = {
       back: "اكتب رمزك السري",
     },
   },
+  // The side menu, opened from the header of the student's pages. Its links
+  // are named after the pages they open.
+  menu: {
+    title: "القائمة",
+    open: "افتح القائمة",
+    close: "أغلق القائمة",
+  },
   practice: {
     title: "التدريب",
     // Who is practising, at the top of the practice app.
     student: {
-      notYou: "لست أنت؟ بدّل الطالب",
+      // In the side menu: one step for both, since signing out leads to the
+      // phone's list of students.
+      signOut: "تسجيل الخروج أو تبديل الطالب",
+      signOutOffline: "تسجيل الخروج يحتاج إلى إنترنت.",
       nobody: "لم يدخل أحد على هذا الجهاز بعد.",
       // The phone's storage can't be read, so who is signed in isn't known.
       unreadable: "تعذّرت معرفة الطالب على هذا الجهاز.",
@@ -372,19 +382,49 @@ export const ar = {
         // Every skill is known, so there's none to start with.
         allRight: "شكرًا! أصبت في كل الأسئلة. يمكنك التدرّب على أي مهارة.",
         lessons: "تصفّح الدروس",
-        // How to add Darsi's icon to the phone's home screen; not shown in
-        // the app opened from it, nor on a computer. The names between « » are
-        // the ones browsers give it in their menus, with the English one for a
-        // phone set to English.
-        addToHome: {
-          android:
-            "لفتح دَرْسي بلمسة واحدة، افتح قائمة المتصفح ⋮ واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». قد يظهر الخيار باسم «التثبيت وإنشاء اختصار» (Install and create shortcut).",
-          ios: "لفتح دَرْسي بلمسة واحدة، افتح الصفحة في سفاري، واضغط زر المشاركة، ثم اختر «إضافة إلى الشاشة الرئيسية».",
-          // Under either.
-          online:
-            "افتح دَرْسي وأنت متصل بالإنترنت أول مرة، حتى يتمكن من حفظ محتوى التدريب على جهازك.",
-        },
       },
+    },
+    // Installing Darsi: a page of the side menu, and a tip at the end of the
+    // starting point.
+    install: {
+      title: "تثبيت التطبيق",
+      // The phone decides whether a new app's icon goes on the home screen or
+      // only in its list of apps, so no text promises the home screen.
+      about: "بعد التثبيت، تجد أيقونة دَرْسي بين تطبيقات جهازك.",
+      // Where the browser offers to install it.
+      button: "تثبيت دَرْسي",
+      // The student agreed: the phone is adding the icon, or has added it.
+      accepted: "ستجد أيقونة دَرْسي بين تطبيقات جهازك بعد لحظات.",
+      toHomeScreen:
+        "إذا لم تظهر على الشاشة الرئيسية، فافتح قائمة التطبيقات، واضغط مطوّلًا على أيقونة دَرْسي، ثم اسحبها إلى الشاشة الرئيسية.",
+      installed: "دَرْسي مثبّت على هذا الجهاز.",
+      onComputer: "افتح دَرْسي على هاتفك لتثبيته عليه.",
+      // Where it doesn't: the steps, by the kind of phone. The names between
+      // « » are the ones browsers give it in their menus, with the English one
+      // for a phone set to English.
+      steps: {
+        android:
+          "لفتح دَرْسي بلمسة واحدة، افتح قائمة المتصفح ⋮ واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». قد يظهر الخيار باسم «التثبيت وإنشاء اختصار» (Install and create shortcut).",
+        ios: "لفتح دَرْسي بلمسة واحدة، افتح الصفحة في سفاري، واضغط زر المشاركة، ثم اختر «إضافة إلى الشاشة الرئيسية».",
+      },
+      // Under the button or the steps.
+      online:
+        "افتح دَرْسي وأنت متصل بالإنترنت أول مرة، حتى يتمكن من حفظ محتوى التدريب على جهازك.",
+    },
+    about: {
+      title: "عن دَرْسي",
+      lines: [
+        "دَرْسي مكان لتعلّم الدروس والتدرّب عليها بالعربية، خطوةً بخطوة.",
+        "نبدأ مما تعلّمته من قبل، ثم نتدرّب على كل مهارة، مع تلميحات تساعدك على التفكير.",
+        "يعمل التدريب حتى دون إنترنت، وتُرسل إجاباتك عند عودة الاتصال.",
+        "دَرْسي يساند مدرستك ومعلّمك، ولا يحلّ محلهما، ولا يعطي علامات مدرسية.",
+      ],
+    },
+    contact: {
+      title: "تواصل معنا",
+      about: "لديك سؤال أو اقتراح، أو واجهت مشكلة في دَرْسي؟ اكتب إلينا:",
+      // Nobody at Darsi needs it, and an email isn't the place for it.
+      pin: "لا تكتب رمزك السري في الرسالة. وإذا نسيته، فأخبر معلّمك.",
     },
     // A subject: its units, each with its skills in order.
     subject: {

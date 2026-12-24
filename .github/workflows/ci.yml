@@ -111,6 +111,9 @@ jobs:
       # The build needs an allowlist; the server under test gets the test
       # teachers' list from playwright.config.ts.
       TEACHER_EMAILS: teacher-a+clerk_test@example.com,teacher-b+clerk_test@example.com
+      # Built into the contact page; the tests expect this placeholder
+      # (e2e/helpers/contact.ts).
+      CONTACT_EMAIL: contact@example.com
     services:
       postgres:
         image: postgres:18

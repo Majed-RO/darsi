@@ -3,7 +3,7 @@
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
-import { isInstalledApp, mobileSystem } from "@/client/installed-app";
+import { isInstalledApp } from "@/client/installed-app";
 import { randomSeed } from "@/client/random-seed";
 import { addAnswer, getStore } from "@/client/store";
 import { requestSync } from "@/client/sync";
@@ -25,6 +25,7 @@ import { withName } from "@/messages/with-name";
 import { Button } from "@/ui/button";
 import { NumberText } from "@/ui/number-text";
 
+import { useWayToInstall } from "./install-darsi";
 import { AnswerForm, QuestionText, SaveFailed } from "./question-parts";
 import { BackLink, ScreenTitle } from "./screen-parts";
 
@@ -367,20 +368,19 @@ function Result({
         )}
       </Button>
       {/* The student now has a reason to come back. */}
-      <AddToHomeTip />
+      <InstallTip />
     </section>
   );
 }
 
-/** How to add Darsi to this phone's home screen, unless it's open from there. */
-function AddToHomeTip() {
-  const system = mobileSystem();
-  if (system === undefined || isInstalledApp()) return null;
-  const { addToHome } = text.result;
+/** How to install Darsi on this device, unless it's open as an app already. */
+function InstallTip() {
+  const way = useWayToInstall();
+  // Undefined on a computer whose browser doesn't offer to install it.
+  if (way === undefined || isInstalledApp()) return null;
   return (
     <div className="flex flex-col gap-2 text-sm leading-relaxed text-muted-foreground">
-      <p>{addToHome[system]}</p>
-      <p>{addToHome.online}</p>
+      {way}
     </div>
   );
 }

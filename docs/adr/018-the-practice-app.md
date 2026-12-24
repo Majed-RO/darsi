@@ -1,7 +1,7 @@
 # ADR 018: The practice app: the student's subjects, screens in one page, and lessons inside it
 
 - **Status:** Accepted
-- **Date:** 2026-12-10
+- **Date:** 2026-12-10; the header and the side menu added on 2026-12-23
 
 ## Context
 
@@ -27,7 +27,8 @@ The practice app is where students read lessons and, later, practise. Several ea
   | Address | Screen |
   |---|---|
   | `/practice` | The student's subjects, always first, even with one subject |
-  | `/practice#guide` | How learning in Darsi works: one guide for every subject, opened from the first screen and from each subject |
+  | `/practice#guide` | How learning in Darsi works: one guide for every subject, opened from the menu, the first screen and each subject |
+  | `/practice#install`, `#about`, `#contact` | Installing Darsi ([ADR 013](013-limited-offline.md)), what Darsi is, and how to write to us: opened from the menu |
   | `/practice#palestine/math/grade-7` | A subject: its units as headings, each with what to do next in it and its skills in order, with where the student is in each ([ADR 016](016-mastery-and-the-learning-path.md)) |
   | `/practice#palestine/math/grade-7/<unit>` | A unit's starting point: a welcome, its diagnostic's questions, then where to start ([ADR 020](020-the-diagnostic.md)) |
   | `/practice#palestine/math/grade-7/<unit>/<skill>` | A skill's lesson, with its quick check |
@@ -35,6 +36,14 @@ The practice app is where students read lessons and, later, practise. Several ea
 - **The addresses follow the content's folders** and are read and written by `domain/practice-address.ts`, with a property test that every screen's address opens the same screen. An address the app doesn't recognize, or a subject that isn't the student's, opens the first screen; a lesson that no longer exists opens its subject.
 - **Links change the hash, so the phone's back button walks back up** screen by screen. Each new screen opens at the top with the focus on its title, as a new page would, so a screen reader starts there.
 - **Prerequisite skills are marked "من صف سابق" (from an earlier grade), and draft units as drafts** (drafts only exist outside production).
+
+### The header and the side menu
+
+- **The student's pages share one header** (`app/(student)/app-header.tsx`), the sign-in page included: Darsi's icon and name, and a button that opens the side menu. The installed app has no bar of the browser's, so this is its only one. It scrolls away with the page, so a question keeps its room on a small phone.
+- **The menu holds what isn't practice:** the guide and Darsi's other pages, then who is signed in and the way to sign out or switch student. The pages are screens of `/practice`, so they open offline, and before anyone signs in. Signing out needs the sign-in page, so offline the menu says so instead of leading to a page that can't open.
+- **On the sign-in page, its links wait for a sign-in or sign-out in progress,** through the same lock that keeps two tabs apart ([ADR 005](005-student-sign-in.md)). Leaving in the middle could end the session on the server while the phone still names its student, and the next one to pick up a shared phone would see their practice. The browser's own back button can still leave at any moment.
+- **It's the browser's own `<dialog>`** (`side-menu.tsx`): it holds the focus, closes with Escape or the phone's back gesture where the browser supports it, and gives the focus back, with no library to load.
+- **The contact address is a setting,** `CONTACT_EMAIL`, read when the app is built, so it isn't in the code. Without it, there's no contact page and no link to one.
 
 ### Lessons inside the page
 

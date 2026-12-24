@@ -5,6 +5,7 @@
 //
 //   /practice                                                  the student's subjects
 //   /practice#guide                                            how learning in Darsi works
+//   /practice#install, #about, #contact                        the side menu's other pages
 //   /practice#palestine/math/grade-7                           a subject: its units and skills
 //   /practice#palestine/math/grade-7/<unit>                    a unit's starting point: its diagnostic
 //   /practice#palestine/math/grade-7/<unit>/<skill>            a skill's lesson
@@ -30,18 +31,22 @@ type OnSkill = {
   reviewFor?: string;
 };
 
+/**
+ * The pages about Darsi itself, the same for everyone, signed in or not. Each
+ * one's kind is its whole address: no subject's has fewer than three parts.
+ */
+const PAGES = ["guide", "install", "about", "contact"] as const;
+export type InfoPage = (typeof PAGES)[number];
+
 export type PracticeScreen =
   | { kind: "subjects" }
-  | { kind: "guide" }
+  | { kind: InfoPage }
   | { kind: "subject"; place: ContentPlace }
   | { kind: "starting-point"; place: ContentPlace; unit: string }
   | ({ kind: "lesson" } & OnSkill)
   | ({ kind: "practice" } & OnSkill);
 
 const SUBJECTS: PracticeScreen = { kind: "subjects" };
-
-/** The guide's whole address: no subject's has fewer than three parts. */
-const GUIDE = "#guide";
 
 /** The last part of a practice round's address. */
 const PRACTICE = "practice";
@@ -51,7 +56,8 @@ const REVIEW_FOR = "review-for";
 
 /** The screen an address's hash ("#…", or "" for none) names. */
 export function screenFromHash(hash: string): PracticeScreen {
-  if (hash === GUIDE) return { kind: "guide" };
+  const page = PAGES.find((name) => hash === `#${name}`);
+  if (page) return { kind: page };
 
   const [curriculum, subject, gradeFolder, unit, skill, ...rest] = hash
     .replace(/^#/, "")
@@ -78,6 +84,13 @@ export function screenFromHash(hash: string): PracticeScreen {
   };
 }
 
+/** Whether a screen is one of the pages about Darsi itself. */
+export function isInfoPage(
+  screen: PracticeScreen,
+): screen is { kind: InfoPage } {
+  return PAGES.some((name) => name === screen.kind);
+}
+
 /** What follows a skill in its address, or undefined if it's not known. */
 function skillAddressEnd(
   rest: readonly string[],
@@ -98,7 +111,10 @@ export function hashOf(screen: PracticeScreen): string {
     case "subjects":
       return "#";
     case "guide":
-      return GUIDE;
+    case "install":
+    case "about":
+    case "contact":
+      return `#${screen.kind}`;
     case "subject":
       return `#${placePath(screen.place)}`;
     case "starting-point":

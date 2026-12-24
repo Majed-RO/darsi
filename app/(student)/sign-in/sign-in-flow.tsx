@@ -8,7 +8,7 @@ import {
   whenReachable,
 } from "@/client/connection";
 import { latestRead } from "@/client/latest-read";
-import { oneTabAtATime } from "@/client/one-tab-at-a-time";
+import { oneTabAtATime, SIGN_IN_LOCK } from "@/client/one-tab-at-a-time";
 import { hashPinForLock } from "@/client/pin-lock-hash";
 import { endedInHash } from "@/client/session-ended";
 import {
@@ -72,10 +72,9 @@ import {
 //
 // What signs a student in or out, on the server and on the phone, runs in
 // one tab at a time, so the phone's current student is always the server's.
+// The side menu's links wait for it as well (side-menu.tsx).
 
 const text = ar.studentSignIn;
-
-const SIGN_IN_LOCK = "darsi-sign-in";
 
 /** Opens the practice app as a new page (see above). */
 function openPractice() {
