@@ -107,7 +107,9 @@ export function AnswerForm({
               onClick={() => setChosen(value)}
               className="flex min-h-12 items-center justify-center rounded-lg border-2 bg-background px-4 py-2 text-xl font-medium transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
             >
-              {label}
+              {/* One child: a sentence's words and expressions are several
+                  elements, and each would become a column of the button. */}
+              <span>{label}</span>
             </button>
           ))}
         </div>

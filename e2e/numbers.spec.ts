@@ -246,12 +246,11 @@ test("a number line runs left to right, each negative's minus on the right of it
   await expectNoSeriousA11yProblems(page);
 
   // Two wrong answers show the worked solution, with the move drawn from a
-  // to the sum.
+  // to the sum. The option that adds, as if b were positive, is wrong.
   const wrong = page
     .getByRole("group", { name: round.options })
     .getByRole("button")
-    .filter({ hasNotText: new RegExp(`^${formatInteger(a + b)}$`) })
-    .first();
+    .filter({ hasText: "نجمع" });
   for (let i = 0; i < 2; i++) {
     await wrong.click();
     await page.getByRole("button", { name: round.check }).click();
