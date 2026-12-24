@@ -11,8 +11,9 @@ import templates, { addNegative } from "./templates";
  */
 function resultsShown(numbers: Numbers<"a" | "b">): number[] {
   return optionExpressions(addNegative, numbers).map((calculation) => {
-    const [, x, sign, y, result] =
-      /^(\d+) ([+-]) (\d+) = (-?\d+)$/.exec(calculation) ?? [];
+    const match = /^(\d+) ([+-]) (\d+) = (-?\d+)$/.exec(calculation);
+    if (!match) throw new Error(`Not a calculation: "${calculation}"`);
+    const [, x, sign, y, result] = match;
     const calculated =
       sign === "+" ? Number(x) + Number(y) : Number(x) - Number(y);
     expect(Number(result), calculation).toBe(calculated);
