@@ -1,5 +1,7 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
+import { hashPinForLock } from "@/client/pin-lock-hash";
+
 /**
  * The practice app's sync line, in its header. Scoped there because a page
  * still loading shows another status, the "جارٍ التحميل…" placeholder.
@@ -95,12 +97,17 @@ export async function seedWaitingAnswers(
   );
 }
 
+/** The PIN of the student `storeStudent` stores. */
+export const STORED_PIN = "2580";
+
 /**
  * Makes a synthetic student the phone's current one, as a sign-in would
  * leave them (client/store.ts), with these subjects; `undefined` stands for
  * a phone that signed in before subjects were sent. The practice app reads
  * only the phone, so its screens can be tested without a server session.
- * Call it on a practice page, which creates the store, then reload.
+ * Call it on a practice page, which creates the store, then reload. As after
+ * a sign-in, the app lock is open in this tab (client/app-lock.ts); any other
+ * tab asks for the student's PIN, `STORED_PIN`.
  */
 export async function storeStudent(
   page: Page,
@@ -108,30 +115,38 @@ export async function storeStudent(
     { curriculum: string; subject: string; grade: number }[] | undefined,
 ): Promise<void> {
   await storeCreated(page);
-  await page.evaluate(async (subjects) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("darsi");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    const tx = db.transaction(["students", "device"], "readwrite");
-    const id = crypto.randomUUID();
-    tx.objectStore("students").put({
-      id,
-      signInCode: "48291735",
-      displayName: "سلمى",
-      className: "7A",
-      subjects,
-      pinLockHash: "not-checked-yet",
-      signedInAt: new Date().toISOString(),
-    });
-    tx.objectStore("device").put(id, "currentStudentId");
-    await new Promise((resolve, reject) => {
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-    db.close();
-  }, subjects);
+  const pinLockHash = await hashPinForLock(STORED_PIN);
+  await page.evaluate(
+    async ({ subjects, pinLockHash }) => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open("darsi");
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const tx = db.transaction(["students", "device"], "readwrite");
+      const id = crypto.randomUUID();
+      tx.objectStore("students").put({
+        id,
+        signInCode: "48291735",
+        displayName: "سلمى",
+        className: "7A",
+        subjects,
+        pinLockHash,
+        signedInAt: new Date().toISOString(),
+      });
+      tx.objectStore("device").put(id, "currentStudentId");
+      await new Promise((resolve, reject) => {
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+      db.close();
+      sessionStorage.setItem(
+        "darsi-unlocked",
+        JSON.stringify({ studentId: id, lastUsedAt: Date.now() }),
+      );
+    },
+    { subjects, pinLockHash },
+  );
 }
 
 /** Every path the service workers have stored in the browser's caches. */

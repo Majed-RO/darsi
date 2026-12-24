@@ -22,6 +22,7 @@ Each significant technical decision is recorded here, in the pull request that f
 | [018](018-the-practice-app.md) | The practice app: the student's subjects, screens in one page, and lessons inside it | Accepted |
 | [019](019-practice-rounds.md) | Practice rounds: levels worked out from attempts, a second try, and Darsi's answer keypad | Accepted |
 | [020](020-the-diagnostic.md) | The diagnostic: a few questions that find where a student starts in a unit | Accepted |
+| [021](021-the-app-lock.md) | The app lock: the student's PIN on every opening, checked on the phone | Accepted |
 
 Numbers are reserved in advance for decisions that are already known, so the list has gaps until the pull requests that implement them are merged.
 

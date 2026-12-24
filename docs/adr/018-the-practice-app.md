@@ -36,6 +36,7 @@ The practice app is where students read lessons and, later, practise. Several ea
 
 - **The addresses follow the content's folders** and are read and written by `domain/practice-address.ts`, with a property test that every screen's address opens the same screen. An address the app doesn't recognize, or a subject that isn't the student's, opens the first screen; a lesson that no longer exists opens its subject.
 - **Links change the hash, so the phone's back button walks back up** screen by screen. Each new screen opens at the top with the focus on its title, as a new page would, so a screen reader starts there.
+- **The student's screens are behind their PIN** ([ADR 021](021-the-app-lock.md)); the pages about Darsi itself aren't.
 - **Prerequisite skills are marked "من صف سابق" (from an earlier grade), and draft units as drafts** (drafts only exist outside production).
 
 ### The header and the side menu

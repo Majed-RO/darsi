@@ -5,7 +5,12 @@ import { withName } from "@/messages/with-name";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
 import { offerInstall } from "./helpers/install";
-import { storeStudent, syncLine, waitForOfflineCopy } from "./helpers/offline";
+import {
+  STORED_PIN,
+  storeStudent,
+  syncLine,
+  waitForOfflineCopy,
+} from "./helpers/offline";
 import {
   answerNumber,
   rightAnswer,
@@ -13,6 +18,7 @@ import {
   signedInStudent,
   toArabicIndic,
 } from "./helpers/practice";
+import { unlock } from "./helpers/students";
 
 // A student opens their subject for the first time: a welcome, then a few
 // questions that find where to start in the unit, then the lesson to start
@@ -246,6 +252,8 @@ test("answers given in another tab meanwhile count from the next answer on", asy
   for (const tab of [page, other]) {
     await tab.goto("/practice#palestine/math/grade-7/order-of-operations");
     await tab.reload();
+    // A new tab asks for the student's PIN.
+    if (tab === other) await unlock(tab, "سلمى", STORED_PIN);
     await tab.getByRole("button", { name: text.welcome.begin }).click();
     await expectQuestion(tab, 1);
   }

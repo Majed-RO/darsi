@@ -1,6 +1,6 @@
 # ADR 005: Student sign-in with a personal code and a PIN the student chooses
 
-- **Status:** Accepted
+- **Status:** Accepted; the app lock it left for later is [ADR 021](021-the-app-lock.md)
 - **Date:** 2026-12-07
 
 ## Context

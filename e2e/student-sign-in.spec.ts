@@ -247,7 +247,7 @@ test("switching student in one tab updates the practice app in another", async (
   );
 
   // Huda signs in with a new code: the second tab now shows her, with none
-  // of Sara's answers.
+  // of Sara's answers, and asks for her PIN, since it was typed in the first.
   await page.getByRole("button", { name: text.students.newCode }).click();
   await tap(page, digitsOf(huda!));
   await expect(greeting(page, "هدى")).toBeVisible();
@@ -256,6 +256,7 @@ test("switching student in one tab updates the practice app in another", async (
   await tap(page, ownPin(huda!));
   await expect(page).toHaveURL(/\/practice$/);
   await expect(currentStudent(other, "هدى")).toBeVisible();
+  await expect(greeting(other, "هدى")).toBeVisible();
   await expect(status).toHaveText(ar.sync.allSent);
 });
 
