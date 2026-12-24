@@ -32,7 +32,6 @@ import {
   itemTemplateSchema,
   itemText,
   type Numbers,
-  singleNumber,
 } from "@/domain/item";
 import { MAX_SEED } from "@/domain/rng";
 
@@ -207,21 +206,6 @@ function shows(line: Line, option: Line): boolean {
         piece.every((token, i) => math[start + i] === token),
       ),
     ),
-  );
-}
-
-/**
- * For a choice: the position of the option that shows `value` alone, so a test
- * can work out the value itself and find the option that shows it. -1 if
- * none does.
- */
-export function optionShowing(
-  template: ItemTemplate,
-  numbers: Numbers,
-  value: number,
-): number {
-  return (template.options ?? []).findIndex(
-    (text) => singleNumber(itemText(template, numbers, text).line) === value,
   );
 }
 

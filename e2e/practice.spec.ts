@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { ROUND_LENGTH } from "@/domain/practice-round";
 import { ar } from "@/messages/ar";
@@ -36,6 +36,38 @@ const text = ar.practice.round;
  */
 function shown(page: Page) {
   return page.getByRole("main").locator('[role="status"]');
+}
+
+/**
+ * How an answer's text is drawn, character by character in reading order: on
+ * how many lines, and the characters drawn on a higher line than the one
+ * before them, which a sentence never has.
+ */
+async function readingOrder(
+  option: Locator,
+): Promise<{ lines: number; climbs: string[] }> {
+  return option.evaluate((button) => {
+    const half = parseFloat(getComputedStyle(button).fontSize) / 2;
+    const climbs: string[] = [];
+    let lines = 0;
+    let last: number | undefined;
+    const texts = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode as Text;
+      for (let i = 0; i < text.length; i++) {
+        const range = document.createRange();
+        range.setStart(text, i);
+        range.setEnd(text, i + 1);
+        const box = range.getBoundingClientRect();
+        if (box.width === 0 || /\s/.test(text.data[i]!)) continue;
+        const middle = box.top + box.height / 2;
+        if (last === undefined || middle > last + half) lines++;
+        else if (middle < last - half) climbs.push(text.data.slice(i));
+        last = middle;
+      }
+    }
+    return { lines, climbs };
+  });
 }
 
 test("a student practises a round, with a second try, and the answers go to the server", async ({
@@ -314,19 +346,35 @@ test("a choice question is answered with its buttons", async ({ page }) => {
   test.slow();
   await signedInStudent(page, "هدى");
 
-  // The sample's demo skill asks for a sum, with three options.
+  // The sample's demo skill asks for a sum, with three options, each a
+  // sentence: only the right one takes the negative number's size from a.
   await page.goto(
     "/practice#palestine/math/grade-7/negatives-demo/read-expressions/practice",
   );
   const options = page.getByRole("group", { name: text.options });
   await expect(options.getByRole("button")).toHaveCount(3);
   const [a, b] = await questionNumbers(page);
-  const sum = String(a! + b!).replace(/[0-9]/g, toArabicIndic);
-  const right = options.getByRole("button", { name: sum, exact: true });
+  const calculation = `نطرح ${toArabicIndic(String(-b!))} من ${toArabicIndic(String(a))}،`;
+  const right = options.getByRole("button").filter({ hasText: calculation });
   const wrong = options
     .getByRole("button")
-    .filter({ hasNotText: new RegExp(`^${sum}$`) })
+    .filter({ hasNotText: calculation })
     .first();
+  await expect(right).toHaveCount(1);
+
+  // Each is read as one sentence, however narrow its button: a word or an
+  // expression is never drawn above the one before it.
+  for (const width of [312, 240, 180]) {
+    await options.evaluate((group, px) => {
+      (group as HTMLElement).style.width = `${px}px`;
+    }, width);
+    for (const option of await options.getByRole("button").all()) {
+      const { lines, climbs } = await readingOrder(option);
+      expect(climbs, `at ${width} px`).toEqual([]);
+      if (width === 180) expect(lines).toBeGreaterThan(1);
+    }
+  }
+  await options.evaluate((group) => group.removeAttribute("style"));
 
   // Choosing marks the button, and "check" sends it. Each wrong option is a
   // misconception's answer, so its message comes before "try again".
