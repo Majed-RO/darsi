@@ -29,6 +29,7 @@ import {
 // online.
 
 const SYNC = "/api/sync";
+const SUBJECT = "/practice#palestine/math/grade-7";
 const round = ar.practice.round;
 const signInText = ar.studentSignIn;
 
@@ -123,6 +124,35 @@ async function resetPin(
   await page.getByRole("button", { name: ar.teacher.student.reset }).click();
   await page.getByRole("button", { name: ar.teacher.student.resetYes }).click();
   return readSlip(page, name);
+}
+
+/** The teacher deletes students, each deletion ending on their class page. */
+async function deleteStudents(
+  page: Page,
+  classUrl: string,
+  names: string[],
+): Promise<void> {
+  await page.goto(classUrl);
+  for (const name of names) {
+    await page
+      .getByRole("list", { name: ar.teacher.students.title })
+      .getByRole("link", { name: new RegExp(name) })
+      .click();
+    await page
+      .getByRole("link", { name: ar.teacher.student.deleteLink })
+      .click();
+    await page
+      .getByRole("button", { name: ar.teacher.deleteStudent.confirm })
+      .click();
+    await expect(page).toHaveURL(classUrl);
+  }
+}
+
+/** The skills in this state, by their icons, on the subject's screen. */
+function skillIcon(page: Page, state: keyof typeof ar.practice.skillState) {
+  return page.getByRole("button", {
+    name: ar.practice.skillState[state].title,
+  });
 }
 
 /** The page's sync finding that the student's session has ended. */
@@ -223,6 +253,8 @@ test("a switched-out student's waiting answers are sent when they sign in again"
   await answerOne(page);
   await expect(syncLine(page)).toContainText(ar.sync.waiting.one);
   const [lailasAnswer] = await savedIds(page);
+  await page.goto(SUBJECT);
+  await expect(skillIcon(page, "practising")).toHaveCount(1);
 
   // She switches student: the phone keeps her answer, and lists it.
   await signOut(page);
@@ -234,10 +266,14 @@ test("a switched-out student's waiting answers are sent when they sign in again"
   );
 
   // Sara signs in with her code: none of Laila's answers is hers, or sent
-  // with hers.
+  // with hers, and nothing of Laila's progress shows.
   await signInWithCode(page, sara!, "سارة");
   await expect(syncLine(page)).toHaveText(ar.sync.allSent);
   expect(sent).toEqual([]);
+  await page.goto(SUBJECT);
+  await expect(skillIcon(page, "not-started").first()).toBeVisible();
+  await expect(skillIcon(page, "practising")).toHaveCount(0);
+  await expect(headerName(page, "ليلى")).toHaveCount(0);
 
   // Laila signs in again, and her answer is sent.
   await signOut(page);
@@ -402,21 +438,7 @@ test("students the teacher deleted leave the phone once it's back online, waitin
   await expect(syncLine(page)).toContainText(ar.sync.waiting.one);
   await waitForOfflineCopy(page);
 
-  // The teacher deletes them both, each deletion ending on the class page.
-  await page.goto(classUrl);
-  for (const name of ["منى", "خالد"]) {
-    await page
-      .getByRole("list", { name: ar.teacher.students.title })
-      .getByRole("link", { name: new RegExp(name) })
-      .click();
-    await page
-      .getByRole("link", { name: ar.teacher.student.deleteLink })
-      .click();
-    await page
-      .getByRole("button", { name: ar.teacher.deleteStudent.confirm })
-      .click();
-    await expect(page).toHaveURL(classUrl);
-  }
+  await deleteStudents(page, classUrl, ["منى", "خالد"]);
 
   // Offline, the phone can't know: everything stays.
   await context.setOffline(true);
@@ -427,6 +449,40 @@ test("students the teacher deleted leave the phone once it's back online, waitin
 
   // Back online, both students leave the phone with their answers, and the
   // sign-in page opens on the code screen, since nobody is left to list.
+  await context.setOffline(false);
+  await expect(
+    page.getByRole("heading", { name: signInText.code.heading }),
+  ).toBeVisible();
+  await expect.poll(() => storeKeys(page, "students")).toEqual([]);
+  expect(await savedIds(page)).toEqual([]);
+});
+
+test("students the teacher deleted leave the sign-in page's list when the connection returns", async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  const [mona, khaled] = await newStudents(page, "منى", "خالد");
+  await addMath7(page);
+  const classUrl = page.url();
+  await firstSignIn(page, mona!, "منى");
+  await page.goto(`${MULTIPLY}/practice`);
+  await answerOne(page);
+  await signOut(page);
+  await signInWithCode(page, khaled!, "خالد");
+  await signOut(page);
+  const names = ["منى", "خالد"].map((name) =>
+    page.getByRole("button", { name }),
+  );
+  for (const name of names) await expect(name).toBeVisible();
+
+  // The phone stays on its list, which the teacher's deletion doesn't reach.
+  const teacher = await context.newPage();
+  await deleteStudents(teacher, classUrl, ["منى", "خالد"]);
+  await teacher.close();
+  await context.setOffline(true);
+  for (const name of names) await expect(name).toBeVisible();
+
   await context.setOffline(false);
   await expect(
     page.getByRole("heading", { name: signInText.code.heading }),

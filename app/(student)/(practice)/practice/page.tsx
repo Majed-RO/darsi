@@ -10,6 +10,7 @@ import { practiceSubjects } from "@/domain/practice-content";
 import { env } from "@/env";
 import { ar } from "@/messages/ar";
 
+import { appVersion } from "./app-version";
 import { PracticeApp } from "./practice-app";
 
 export const metadata: Metadata = { title: ar.practice.title };
@@ -23,12 +24,23 @@ const subjects = practiceSubjects(
   misconceptionLibrariesSchema.parse(misconceptionsJson),
 );
 
+// The units' content versions, inside them, cover their item templates too.
+const version = appVersion(env.VERCEL_GIT_COMMIT_SHA, [
+  catalogJson,
+  unitsJson,
+  misconceptionsJson,
+]);
+
 // The practice app: a static page the service worker caches, so it opens
 // offline.
 export default function Practice() {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-6 pt-4 pb-6">
-      <PracticeApp subjects={subjects} contactEmail={env.CONTACT_EMAIL} />
+      <PracticeApp
+        subjects={subjects}
+        contactEmail={env.CONTACT_EMAIL}
+        version={version}
+      />
     </main>
   );
 }

@@ -42,6 +42,15 @@ const schema = z.object({
     (value) => (value === "" ? undefined : value),
     z.email().optional(),
   ),
+  // The commit being built, which Vercel sets itself. It names the version on
+  // the page about Darsi; elsewhere, only the content names it.
+  VERCEL_GIT_COMMIT_SHA: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z
+      .string()
+      .regex(/^[0-9a-f]{40}$/, "must be a commit's full SHA")
+      .optional(),
+  ),
 });
 
 export type Env = z.infer<typeof schema>;

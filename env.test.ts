@@ -83,6 +83,18 @@ describe("parseEnv", () => {
     expect(() => contact("not an address")).toThrow(/- CONTACT_EMAIL: /);
   });
 
+  it("reads the commit being built, if there is one", () => {
+    const commit = (value: string | undefined) =>
+      parseEnv({ ...valid, VERCEL_GIT_COMMIT_SHA: value })
+        .VERCEL_GIT_COMMIT_SHA;
+    const sha = "0123456789abcdef0123456789abcdef01234567";
+    expect(commit(sha)).toBe(sha);
+    expect(commit(undefined)).toBeUndefined();
+    // A deployment without a commit.
+    expect(commit("")).toBeUndefined();
+    expect(() => commit("main")).toThrow(/- VERCEL_GIT_COMMIT_SHA: /);
+  });
+
   it("refuses an empty allowlist or one with a malformed email", () => {
     expect(() => parseEnv({ ...valid, TEACHER_EMAILS: undefined })).toThrow(
       /- TEACHER_EMAILS: /,

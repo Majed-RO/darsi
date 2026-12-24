@@ -1,7 +1,7 @@
 # ADR 013: Limited offline: the service worker and the phone-side store
 
 - **Status:** Accepted; for changes made in another tab, superseded by [ADR 005](005-student-sign-in.md)
-- **Date:** 2026-12-04; only the practice page's static files kept from 2026-12-13; the home page's address offline and installing Darsi added on 2026-12-23
+- **Date:** 2026-12-04; only the practice page's static files kept from 2026-12-13; the home page's address offline and installing Darsi added on 2026-12-23; a downloaded update used at the next opening from 2026-12-24
 
 ## Context
 
@@ -38,7 +38,12 @@ Several constraints shape how:
   - Where the browser offers to install the app (`beforeinstallprompt`, in Chrome and browsers built on it), a button opens the phone's install window (`client/install-offer.ts`). The offer works once: if the student closes the window, the written steps come back until the browser makes another. The phone decides whether the new icon goes on its home screen or only in its list of apps, and a page can't change that, so the text that follows says how to move it.
   - Everywhere else the steps are written, for Android or for an iPhone or iPad, whose browsers have no such offer. A computer without an offer shows no steps.
 - **The practice app is one page.** Its screens (lessons, diagnostic, practice, progress) switch inside `/practice`. The address changes with `history.pushState` (for example `/practice?skill=…`), which Next.js supports without a server request, so every screen works offline and the Android back button still works.
-- **Updates wait for the next opening.** The worker doesn't skip waiting: after a deployment, the new version downloads in the background and takes over once every practice page is closed, never under an open page. The old version's files are removed then.
+- **Updates wait for the next opening.** After a deployment, the new version downloads in the background while the practice app is open, and is used the next time it opens, never under a page in use. The old version's files are removed then.
+  - The browser itself changes versions only once every practice page is closed. On a phone that can take weeks: a tab stays in the browser, and swiping the browser away doesn't always close it.
+  - So each time the practice page loads, before it shows anything, it asks a downloaded version to take over (`client/update.ts`), then loads again at the same address. The new version is already on the phone, so this works offline too.
+  - The new version's worker decides (`client/service-worker/sw.ts`), since only a worker knows every page that's open: it refuses while the practice app is open in another tab, which may be in the middle of a round. The sign-in and teacher pages don't count.
+  - If it takes more than 3 seconds, the page opens on the version it has, and the next opening tries again.
+  - A page about Darsi ends with the version it runs, the code's commit and a hash of the content, since new lessons can come with the same code.
 - **No worker in development.** `pnpm dev` doesn't register one, and it removes any worker left from a production run on the same address.
 - **The phone-side store is IndexedDB, through `idb`** (`client/store.ts`). `idb` is a small typed wrapper (about 1 KB) over the browser's API.
   - The database `darsi` has two stores:
@@ -52,7 +57,8 @@ Several constraints shape how:
 - **The sync line** at the top of the practice app shows whether the phone is offline (`navigator.onLine`) and how many of the current student's answers are waiting. The counted word follows Arabic's plural forms, picked by `messages/plural.ts`.
 - **Tests:**
   - unit tests of the store with `fake-indexeddb`, of the allowlist, of reading the page's files (on a small fake build) and of the plural forms;
-  - end-to-end tests on a production build with Playwright's offline mode: the page must come from the service worker with no failed request, and a control proves that a page that was never saved doesn't open. The browser's cache must hold only allowed paths, and no script with Clerk's code.
+  - end-to-end tests on a production build with Playwright's offline mode: the page must come from the service worker with no failed request, and a control proves that a page that was never saved doesn't open. The browser's cache must hold only allowed paths, and no script with Clerk's code;
+  - end-to-end tests of an update, through a small server in front of the test one that changes the practice page and `sw.js` as a new build would (`e2e/helpers/deployments.ts`).
 
 ## Consequences
 
@@ -62,7 +68,10 @@ Several constraints shape how:
 - On Wi-Fi without internet, where a request can wait long before failing, the plain address takes as long to open the practice app. `/practice` and the icon open at once.
 - The phone keeps only what the practice page loads: 31 URLs, about 920 kB uncompressed (fonts included) when this was set, instead of every static file of the app. Before, it kept the teacher pages' code too, Clerk's included, because the build's file patterns can't tell which file belongs to which page.
 - The page's lists are Next.js's internal files, not a public API. If a Next.js update moves or reshapes them, the build stops with a message naming the list, rather than leaving the phone without the practice app; reading them is then updated, with a short trial on a build with Vercel's adapter.
-- A deployment reaches a phone at its second opening: the first downloads the new version, the next one uses it. The page (about 3 KB) is downloaded again with every deployment, and the static files only when they change.
+- A deployment reaches a phone at its second opening: the first downloads the new version, the next one uses it. An app left open in the background, never loaded again, stays on its version until then. A phone on a version from before this rule changes once, the old way, when all its practice pages are closed.
+- The page that asks is always older than the worker that answers, so their message (`client/update-request.ts`) must keep its form.
+- A page that opened after the 3 seconds may keep running the old code while the new version takes over. All its code is loaded by then, so nothing it needs is missing; loading parts of the practice app later, on demand, would change that.
+- The practice page (about 3 KB) is downloaded again with every deployment, and the static files only when they change.
 - Local and CI builds have no build adapter, so the end-to-end tests don't see Vercel's layout; the build's check of the list is what catches a page missing there.
 - The build has a second step, and its output only exists in production builds. Serwist's config function deletes `public/sw.js` when it's loaded, so only the build should load `serwist.config.ts`.
 - "Online" isn't proof that the server answers: a phone on Wi-Fi without internet counts as online. The sync itself will show when the server can't be reached.

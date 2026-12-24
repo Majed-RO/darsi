@@ -138,6 +138,12 @@ test("before signing in, the sign-in page has the menu too", async ({
   ).toBeVisible();
   await openFromMenu(page, about.title);
   await expect(page).toHaveURL(/\/practice#about$/);
+  // Which version the phone runs: the content's part, after the code's one
+  // where the build knows it.
+  await expect(page.getByText(about.version)).toBeVisible();
+  await expect(
+    page.getByText(/^([0-9a-f]{7}-)?[0-9a-f]{7}$/, { exact: true }),
+  ).toBeVisible();
 
   // Nobody is signed in: the menu leads back to the sign-in.
   const menu = await openMenu(page);
