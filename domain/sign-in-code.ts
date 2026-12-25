@@ -4,8 +4,8 @@
 // to right (ADR 011). The number means nothing by itself; the server stores
 // it on the student's row.
 
-import { toWesternDigits } from "./digits";
-import { type RandomInt, randomDigits } from "./random";
+import { toWesternDigits } from "./digits.ts";
+import { type RandomInt, randomDigits } from "./random.ts";
 
 export const SIGN_IN_CODE_LENGTH = 8;
 

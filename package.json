@@ -21,6 +21,7 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset",
     "content:build": "node scripts/content/cli.ts",
+    "report": "node scripts/report/cli.ts",
     "postinstall": "prisma generate",
     "prepare": "husky"
   },
