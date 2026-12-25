@@ -6,9 +6,9 @@ Darsi is an Arabic, mobile-first learning and practice platform for school stude
 
 <table>
   <tr>
-    <td><img src="docs/images/subject.png" width="240" alt="A subject's screen in Arabic: one skill mastered, and the next step suggested with its reason"></td>
-    <td><img src="docs/images/feedback.png" width="240" alt="A practice question after a wrong answer: a message about the likely mistake, and Darsi's own number keypad for another try"></td>
-    <td><img src="docs/images/solution.png" width="240" alt="The same question after a second wrong answer: the right answer and the worked solution, step by step"></td>
+    <td><img src="docs/images/subject.png" width="200" alt="A subject's screen in Arabic: one skill mastered, and the next step suggested with its reason"></td>
+    <td><img src="docs/images/feedback.png" width="200" alt="A practice question after a wrong answer: a message about the likely mistake, and Darsi's own number keypad for another try"></td>
+    <td><img src="docs/images/solution.png" width="200" alt="The same question after a second wrong answer: the right answer and the worked solution, step by step"></td>
   </tr>
   <tr>
     <td>What the student knows, and what to do next</td>
@@ -46,23 +46,16 @@ Darsi is a working prototype. It isn't open to the public, and there's no public
 
 ## Architecture
 
-Darsi is one Next.js application. Its top-level folders are layers, and each may import only what the arrows show:
+Darsi is one Next.js application. Its top-level folders are layers, with strict rules about what each may import:
 
-```mermaid
-flowchart TD
-  app["<b>app/</b><br/>thin routes and screens"]
-  server["<b>server/</b><br/>use cases and the database"]
-  client["<b>client/</b><br/>the phone's store and sync"]
-  ui["<b>ui/</b><br/>shared components"]
-  content["<b>content</b><br/>lessons and questions, as files"]
-  domain["<b>domain/</b><br/>pure rules"]
-
-  app --> server & client & ui & domain
-  server --> domain & content
-  client --> domain & content
-  ui --> domain
-  content -. types only .-> domain
-```
+| Layer | What it holds | May import |
+|---|---|---|
+| `app/` | Thin routes and screens | `server/`, `client/`, `ui/`, `domain/` |
+| `server/` | Use cases and the database | `domain/`, the content |
+| `client/` | The phone's store and sync, in the browser only | `domain/`, the content |
+| `ui/` | Shared components | `domain/` |
+| `domain/` | Pure rules, shared by the phone and the server | No other layer |
+| The content | Lessons and question templates, as files | Types from `domain/` |
 
 The phone checks an answer, and later the server checks it again. Both run the same code from `domain/`, which has no database, network, clock or randomness of its own. ESLint enforces these rules, and the rules have their own tests ([ADR 002](docs/adr/002-modular-monolith-with-a-pure-domain-layer.md)).
 
