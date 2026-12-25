@@ -71,6 +71,7 @@ Node 24 (`nvm use`) and pnpm (pinned in `package.json`). Copy `.env.example` to 
 | `pnpm test:e2e` | Playwright on a production build (run `pnpm exec playwright install chromium` once). Needs the keys of a Clerk development instance in `.env.local`; it creates its test users there |
 | `pnpm db:migrate` | Creates and applies a migration after a schema change |
 | `pnpm db:seed` | Fills the local database with synthetic data |
+| `pnpm report` | Saves an evaluation report of one student's practice in `private/evaluation/`. A person runs it, in a terminal of their own: an AI never runs it on real answers, nor reads a report ([ADR 022](docs/adr/022-the-evaluation-report.md)) |
 | `pnpm format` | Formats every file with Prettier |
 | `pnpm build` | Production build |
 
