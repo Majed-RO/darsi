@@ -53,6 +53,18 @@ test("the home page leads to the student and teacher pages", async ({
   await expect(page).toHaveURL(/^[^?]*\/teacher\/sign-in(\?|$)/);
 });
 
+test("search engines are asked not to list anything", async ({ request }) => {
+  for (const path of [
+    ...pages.map((page) => page.path),
+    "/teacher/sign-in",
+    "/manifest.webmanifest",
+    "/no-such-page",
+  ]) {
+    const response = await request.get(path);
+    expect(response.headers()["x-robots-tag"], path).toBe("noindex");
+  }
+});
+
 test("the web app manifest and its icons are served", async ({ request }) => {
   const response = await request.get("/manifest.webmanifest");
   expect(response.ok()).toBe(true);
