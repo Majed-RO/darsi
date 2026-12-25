@@ -24,8 +24,8 @@ The screenshots show the sample content in this repository and an invented stude
 - **Works offline.** Answers are saved on the phone, sent when the connection returns, and checked again by the server. An answer sent twice is stored once.
 - **Adapts with clear rules.** Darsi finds where a student should start, recognises common mistakes, and suggests the next step with its reason. The rules are plain, tested code, with no AI while students use the app.
 - **Arabic first.** The screens run right to left, and math is drawn as in Arabic school books, negative numbers included.
-- **Private by design.** Students need no email or phone number, each teacher reaches only their own classes, and deleting a student removes all their data.
-- **Tested.** About 2,000 automated tests, including offline journeys in a real browser, run on every pull request.
+- **Private by design.** Students need no email or phone number, each teacher reaches only their own classes, and deleting a student removes all their data: from the server at once, and from a phone the next time Darsi opens there online.
+- **Tested.** About 2,000 automated tests, including offline journeys in a real browser, run before a change is merged.
 
 ## Status
 
@@ -40,7 +40,7 @@ Darsi is a working prototype. It isn't open to the public, and there's no public
 - review a skill a week after mastering it
 - do all of this offline once they've signed in and the app is saved on the phone; answers wait there and are sent when the connection returns
 
-**Teachers can** create classes, add a subject and students, hand each student their code and a one-time PIN, reset a PIN, and delete a student with all their data.
+**Teachers can** create classes, add a subject and students, hand each student their code and a one-time PIN, reset a PIN, and delete a student with all their data (a phone that's offline removes its copy once Darsi opens there online).
 
 **Known limitations:**
 
@@ -119,12 +119,12 @@ The app runs on [content-sample/](content-sample/), a small set written for this
 | Integration | Use cases on a real PostgreSQL database, including isolation between teachers | `pnpm test:int` |
 | End to end | Students' and teachers' journeys in a browser, offline ones and accessibility checks included | `pnpm test:e2e` |
 
-The integration and end-to-end tests need the local database. The end-to-end tests also need the Clerk keys and, once, `pnpm exec playwright install chromium`; they create their own test users in your Clerk development instance.
+The integration and end-to-end tests need the local database. The end-to-end tests also need the Clerk keys and, once, `pnpm exec playwright install chromium`; they create their own test users in your Clerk development instance. They start the app themselves on port 3000, so stop `pnpm dev` or `pnpm start` first.
 
 ## How the project is run
 
 - Changes go through pull requests with [conventional](https://www.conventionalcommits.org) titles, one feature each.
-- CI runs the static checks and the unit, integration and end-to-end tests on every pull request, and CodeQL scans the code.
+- CI runs the static checks and the unit, integration and end-to-end tests on every pull request, and CodeQL scans the code. Pull requests from forks skip the end-to-end tests, which need Clerk's keys.
 - [CodeRabbit](https://coderabbit.ai) reviews the features, and its findings are fixed or answered before the merge.
 - Technical decisions are recorded as ADRs in the pull request that first implements them.
 - Security problems are reported privately, as [SECURITY.md](SECURITY.md) explains.
