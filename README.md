@@ -11,13 +11,21 @@ Darsi is an Arabic, mobile-first learning and practice platform for school stude
     <td><img src="docs/images/solution.png" width="200" alt="The same question after a second wrong answer: the right answer and the worked solution, step by step"></td>
   </tr>
   <tr>
-    <td>What the student knows, and what to do next</td>
-    <td>A message about the likely mistake, then another try</td>
-    <td>The worked solution after two wrong tries</td>
+    <td width="33%">What the student knows, and what to do next</td>
+    <td width="33%">A message about the likely mistake, then another try</td>
+    <td width="33%">The worked solution after two wrong tries</td>
   </tr>
 </table>
 
 The screenshots show the sample content in this repository and an invented student.
+
+## Highlights
+
+- **Works offline.** Answers are saved on the phone, sent when the connection returns, and checked again by the server. An answer sent twice is stored once.
+- **Adapts with clear rules.** Darsi finds where a student should start, recognises common mistakes, and suggests the next step with its reason. The rules are plain, tested code, with no AI while students use the app.
+- **Arabic first.** The screens run right to left, and math is drawn as in Arabic school books, negative numbers included.
+- **Private by design.** Students need no email or phone number, each teacher reaches only their own classes, and deleting a student removes all their data.
+- **Tested.** About 2,000 automated tests, including offline journeys in a real browser, run on every pull request.
 
 ## Status
 
@@ -123,7 +131,12 @@ The integration and end-to-end tests need the local database. The end-to-end tes
 
 ## How this was built
 
-Darsi is built by one developer, with an AI assistant as a pair programmer. The developer planned the product and made its decisions, first in private planning documents and then in the public ADRs. The assistant wrote much of the code, the tests and the documentation under that direction, and drafted the teaching content. The developer reviews the work and merges every pull request.
+Darsi is built by one developer, [Majed-RO](https://github.com/Majed-RO), with an AI assistant as a pair programmer.
+
+- **The developer** chose the problem and set the scope, made the product and technical decisions, reviews the code and the teaching content, tries the app on a phone, and merges every pull request.
+- **The assistant** wrote much of the code, the tests and the documentation under that direction, proposed options for many of the decisions, and drafted the teaching content.
+
+The decisions were planned in private documents, and the technical ones are recorded in the public ADRs.
 
 Students never interact with AI in the app, and nothing about them is sent to one. A person reviews all teaching content before students see it.
 
