@@ -63,57 +63,76 @@ export type Misconceptions = {
   matches: Match[];
 };
 
-/** @param answers all the student's answers, in order. */
+/**
+ * @param answers all the student's answers, in order. Counted by the names
+ *   alone, so with several subjects they carry it (`withSubjectNames`).
+ */
 export function misconceptionsOf(
   answers: readonly StoredAnswer[],
 ): Misconceptions {
   const questions = questionsOf(answers);
   const day = dayCounter(answers);
-  const nextOf = nextQuestions(questions);
-  const matches = questions.flatMap((question, i) =>
-    matchesIn(question).map(({ misconception, secondTry }): Match => ({
-      misconception,
-      skill: question.first.skill,
-      level: question.first.level,
-      day: day(question.first),
-      ...(secondTry && { secondTry }),
-      ...(nextOf[i] && { next: nextOf[i] }),
-      again: questions
-        .slice(i + 1)
-        .filter(
-          (q) =>
-            sameSubject(q.first, question.first) &&
-            q.tries.some((a) => a.misconceptionId === misconception),
+  const laterThan = laterQuestions(answers, questions);
+  const matches = questions.flatMap((question) =>
+    matchesIn(question).map(({ misconception, answer, secondTry }): Match => {
+      const later = laterThan(answer);
+      const next = nextOf(answer, later);
+      return {
+        misconception,
+        skill: answer.skill,
+        level: answer.level,
+        day: day(answer),
+        ...(secondTry && { secondTry }),
+        ...(next && { next }),
+        again: later.filter((q) =>
+          q.tries.some((a) => a.misconceptionId === misconception),
         ).length,
-    })),
+      };
+    }),
   );
   return {
     rows: rowsOf(matches, answers),
     ambiguous: ambiguousOf(answers),
     after: (["matched", "ambiguous", "unmatched", "right"] as const).map(
-      (kind) => afterRow(kind, questions, nextOf),
+      (kind) => afterRow(kind, questions, laterThan),
     ),
     matches,
   };
 }
 
-/** Each question's next one on the same skill, if there is one. */
-function nextQuestions(questions: readonly Question[]): (Next | undefined)[] {
-  return questions.map((question, i) => {
-    const next = questions
-      .slice(i + 1)
-      .find(
-        (q) =>
-          q.first.skill === question.first.skill &&
-          sameSubject(q.first, question.first),
-      );
-    if (!next) return undefined;
-    const change = next.first.level - question.first.level;
-    return {
-      level: change === 0 ? "same" : change > 0 ? "higher" : "lower",
-      outcome: next.outcome,
-    };
-  });
+/** The questions of its subject that were first answered after an answer. */
+type LaterThan = (answer: StoredAnswer) => Question[];
+
+/**
+ * Two phones can answer in turns, so a question that comes later in the list
+ * may have been answered before another's second try, and before its message.
+ */
+function laterQuestions(
+  answers: readonly StoredAnswer[],
+  questions: readonly Question[],
+): LaterThan {
+  const place = new Map(answers.map((a, i) => [a.id, i]));
+  return (answer) =>
+    questions.filter(
+      ({ first }) =>
+        first.itemKey !== answer.itemKey &&
+        place.get(first.id)! > place.get(answer.id)! &&
+        sameSubject(first, answer),
+    );
+}
+
+/** The first of the later questions on the answer's skill, if there is one. */
+function nextOf(
+  answer: StoredAnswer,
+  later: readonly Question[],
+): Next | undefined {
+  const next = later.find((q) => q.first.skill === answer.skill);
+  if (!next) return undefined;
+  const change = next.first.level - answer.level;
+  return {
+    level: change === 0 ? "same" : change > 0 ? "higher" : "lower",
+    outcome: next.outcome,
+  };
 }
 
 /** A skill's ID and a misconception's are unique within their subject only. */
@@ -125,16 +144,26 @@ function sameSubject(a: StoredAnswer, b: StoredAnswer): boolean {
  * The misconceptions a question matched. The same one on both tries counts
  * once, as in the app's own rule for a repeated mistake.
  */
-function matchesIn({
-  first,
-  second,
-  tries,
-}: Question): Pick<Match, "misconception" | "secondTry">[] {
+function matchesIn({ first, second, tries }: Question): (Pick<
+  Match,
+  "misconception" | "secondTry"
+> & {
+  /** The answer that matched it first, which showed its message. */
+  answer: StoredAnswer;
+})[] {
   const ids = new Set(tries.flatMap((a) => a.misconceptionId ?? []));
   return [...ids].map((misconception) =>
-    first.misconceptionId === misconception
-      ? { misconception, secondTry: secondTryOf(misconception, second) }
-      : { misconception },
+    // Without its first try, a question's second one stands in as the first.
+    first.misconceptionId === misconception && first !== second
+      ? {
+          misconception,
+          answer: first,
+          secondTry: secondTryOf(misconception, second),
+        }
+      : {
+          misconception,
+          answer: tries.find((a) => a.misconceptionId === misconception)!,
+        },
   );
 }
 
@@ -149,21 +178,29 @@ function secondTryOf(
   return second.misconceptionId === misconception ? "same" : "wrong";
 }
 
-/** What a question showed, for comparing what came after; one kind each. */
-function kindOf({ tries, outcome }: Question): AfterRow["after"] | undefined {
-  if (tries.some((a) => a.misconceptionId !== null)) return "matched";
-  if (tries.some((a) => a.ambiguousMisconceptionIds.length > 0)) {
-    return "ambiguous";
-  }
-  if (tries.some((a) => !a.correct)) return "unmatched";
+/**
+ * What a question showed, for comparing what came after; one kind each, with
+ * the first answer that showed it.
+ */
+function kindOf({
+  first,
+  tries,
+  outcome,
+}: Question): { kind: AfterRow["after"]; answer: StoredAnswer } | undefined {
+  const matched = tries.find((a) => a.misconceptionId !== null);
+  if (matched) return { kind: "matched", answer: matched };
+  const several = tries.find((a) => a.ambiguousMisconceptionIds.length > 0);
+  if (several) return { kind: "ambiguous", answer: several };
+  const wrong = tries.find((a) => !a.correct);
+  if (wrong) return { kind: "unmatched", answer: wrong };
   // Right after a hint is neither a mistake nor an answer without help.
-  return outcome === "clean" ? "right" : undefined;
+  return outcome === "clean" ? { kind: "right", answer: first } : undefined;
 }
 
 function afterRow(
   after: AfterRow["after"],
   questions: readonly Question[],
-  nextOf: readonly (Next | undefined)[],
+  laterThan: LaterThan,
 ): AfterRow {
   const row: AfterRow = {
     after,
@@ -174,14 +211,15 @@ function afterRow(
       lower: { questions: 0, clean: 0 },
     },
   };
-  questions.forEach((question, i) => {
-    if (kindOf(question) !== after) return;
+  for (const question of questions) {
+    const shown = kindOf(question);
+    if (shown?.kind !== after) continue;
     row.questions += 1;
-    const next = nextOf[i];
-    if (!next) return;
+    const next = nextOf(shown.answer, laterThan(shown.answer));
+    if (!next) continue;
     row.next[next.level].questions += 1;
     if (next.outcome === "clean") row.next[next.level].clean += 1;
-  });
+  }
   return row;
 }
 

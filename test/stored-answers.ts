@@ -2,8 +2,9 @@
 // unless time is moved on.
 
 import type { UnitBundle } from "@/domain/content";
-import type { Level } from "@/domain/item";
+import type { ItemTemplate, Level } from "@/domain/item";
 import type { StoredAnswer } from "@/scripts/report/answers";
+import type { KnownContent } from "@/scripts/report/known-content";
 
 const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -29,6 +30,34 @@ export const UNIT: UnitBundle = {
     prerequisites,
     lesson: {} as UnitBundle["skills"][number]["lesson"],
   })),
+};
+
+/** Today's content: the unit, a template for each skill, two misconceptions. */
+export const CONTENT: KnownContent = {
+  units: [UNIT],
+  templates: UNIT.skills.map(({ id }) => ({
+    curriculum: UNIT.curriculum,
+    subject: UNIT.subject,
+    grade: UNIT.grade,
+    unit: UNIT.unit,
+    skill: id,
+    templates: [{ id: "two-numbers" } as ItemTemplate],
+  })),
+  misconceptions: [
+    {
+      curriculum: UNIT.curriculum,
+      subject: UNIT.subject,
+      entries: ["added", "swapped"].map((id) => ({
+        id,
+        title: id,
+        belief: id,
+        review: [],
+        reviewed: true,
+        source: "teaching",
+        retired: false,
+      })),
+    },
+  ],
 };
 
 /** One try at a question. */

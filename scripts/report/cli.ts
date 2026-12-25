@@ -13,6 +13,7 @@ import { waitForDatabase, connectOnce } from "../deploy/wait-for-database.ts";
 import { askHidden } from "./ask-hidden.ts";
 import { loadContent } from "./content.ts";
 import { isDatabaseAddress, readAnswers } from "./database.ts";
+import { editorOf } from "./editor-terminal.ts";
 import { reportText } from "./markdown.ts";
 import { matchReview } from "./match-review.ts";
 import { ReportError } from "./report-error.ts";
@@ -41,9 +42,10 @@ async function run(args: readonly string[]): Promise<void> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     throw new ReportError("Run this yourself, in a terminal.");
   }
-  if (process.env.TERM_PROGRAM === "vscode") {
+  const editor = editorOf(process.env);
+  if (editor) {
     throw new ReportError(
-      "Run this in a terminal outside the editor, whose extensions, AI ones among them, may read its terminals.",
+      `This is a terminal of ${editor}, whose extensions, AI ones among them, may read it. Use a terminal outside any editor: only those of VS Code and JetBrains are recognized.`,
     );
   }
   const root = process.env.CONTENT_DIR?.trim();

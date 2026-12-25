@@ -13,6 +13,7 @@ import {
 } from "../../domain/item.ts";
 import { mathToSource } from "../../domain/math-expression.ts";
 import type { MisconceptionLibrary } from "../../domain/misconception-library.ts";
+import type { NumberLine } from "../../domain/number-line.ts";
 import { inOrder, type StoredAnswer } from "./answers.ts";
 
 export type MatchReviewInput = {
@@ -70,8 +71,31 @@ function questionAndAnswer(
   }
   return [
     `  Question: ${plainText(item.question.line)}`,
+    ...(item.question.numberLine
+      ? [`  Drawing:  ${drawingText(item.question.numberLine)}`]
+      : []),
     `  Answer:   ${given}`,
   ];
+}
+
+/** A number line in words, since a question can ask what's marked on it. */
+export function drawingText({
+  from,
+  to,
+  step,
+  points,
+  arcs,
+}: NumberLine): string {
+  return [
+    `number line from ${from} to ${to}, a number every ${step}`,
+    ...points.map(
+      ({ at, label }) => `point at ${at}${label ? "" : " (number not shown)"}`,
+    ),
+    ...arcs.map(
+      (arc) =>
+        `${arc.arrow ? "move" : "distance"} from ${arc.from} to ${arc.to}${arc.label ? "" : " (length not shown)"}`,
+    ),
+  ].join("; ");
 }
 
 /** The question the student had, or undefined if the template makes another. */

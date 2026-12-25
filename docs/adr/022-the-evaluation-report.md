@@ -15,22 +15,23 @@ Two things make this delicate. The rows are a child's answers, so a report about
 
 ### What it may read
 
-- **Its own database user** (`scripts/report/reader.sql`) can read a student's ID and sign-in code, and the answers. It can't read names or PINs, and can't write. The script checks this first, and refuses a user that can do more, such as the app's own. It also reads in a read-only transaction.
+- **Its own database user** (`scripts/report/reader.sql`) can read a student's ID and sign-in code, and the answers. It can't read names or PINs, and can't write. The script checks this first, and refuses a user that may read another table, read more of a student, or change a row of any table, such as the app's own. It also reads in a read-only transaction.
 - **The database address and the student's code are asked for in the terminal,** and not shown. They're never arguments, which stay in the shell's history. An error of the database is told by its code only, since its message can hold the address.
-- **A person runs it.** It refuses to run without a terminal, or in an editor's terminal, which the editor's extensions may read.
+- **A person runs it.** It refuses to run without a terminal, or in the terminal of VS Code, an editor built on it, or a JetBrains IDE, which the editor's extensions may read. Another editor's terminal looks like any other, so keeping out of it is up to the person.
 
 ### What it saves
 
 - **One Markdown file in `private/evaluation/`,** which Git ignores. There's no option to save elsewhere, and a link in its place is refused. An earlier report is never overwritten.
 - **Counts, the content's own IDs and day numbers** ("day 3"). Never a name, a code, an ID of a student or an answer, a date or time of practice, a question or an answer.
-- **`--matches` shows the questions and answers** that matched a misconception, to judge whether each match is right. It prints them to the terminal and writes no file, though the terminal itself may keep them until it's closed.
+- **Only names found in today's content.** The sync keeps an answer whose unit, skill, template, misconception or content version the server doesn't know, and these come from the phone, so one could be made to hold anything, a sign-in code included. Such an answer is counted under a name like "unknown skill 1". The cost: a unit, skill or template since removed from the content is shown that way too.
+- **`--matches` shows the questions and answers** that matched a misconception, to judge whether each match is right. A question is made again from its template, so one whose template has changed since can't be shown, nor its answer; the output says so. It prints them to the terminal and writes no file, though the terminal itself may keep them until it's closed.
 
 ### How it works things out
 
 - **Progress comes from the app's own rules** (`domain/mastery.ts`, `domain/diagnostic.ts`), never from a copy of them. Mastery over time replays the answers in order, so a skill mastered, lost and mastered again shows each step.
 - **With today's content and rules.** A skill's top level isn't stored with each answer, so after a content change the report can differ from what the student saw then. It says so, and counts the answers from each content version. A mixed history isn't refused: correcting one typo already makes a new version.
 - **Sessions are guessed from the answers:** 30 minutes or more without one starts a new session. Nothing records when Darsi is opened. Days are counted in Palestine time.
-- **What followed a misconception is told as observed sequences:** the second try, the next question on the skill, compared at the same level or with its change of level shown, and whether the misconception matched again. The next question after a wrong answer that matched nothing, and after a right one, is counted beside it. Fewer than 10 cases are marked too few to read, and each table says that it isn't evidence of the message's effect.
+- **What followed a misconception is told as observed sequences:** the second try, the next question on the skill, compared at the same level or with its change of level shown, and whether the misconception matched again. The next question after a wrong answer that matched nothing, and after a right one, is counted beside it. "Next" and "again" count from the answer that matched, since two phones can answer in turns. A figure from fewer than 10 cases is marked too few to read, each by its own count, and each table says that it isn't evidence of the message's effect.
 
 ## Consequences
 

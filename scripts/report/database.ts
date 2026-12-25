@@ -68,6 +68,11 @@ export async function readAnswers(
   }
 }
 
+/**
+ * Refuses a user that may read more of a student than their ID and code, read
+ * any table but the two the report needs, or change a row of any table.
+ * PostgreSQL's own tables, and those an extension brings, aren't the app's.
+ */
 async function refuseWiderUser(client: Client): Promise<void> {
   const { rows } = await client.query<{ wider: boolean }>(`
     SELECT EXISTS (
@@ -76,13 +81,30 @@ async function refuseWiderUser(client: Client): Promise<void> {
         AND NOT attisdropped AND attname NOT IN ('id', 'signInCode')
         AND has_column_privilege(attrelid, attnum, 'SELECT')
     )
-    OR has_any_column_privilege('"Student"', 'INSERT, UPDATE')
-    OR has_any_column_privilege('"Attempt"', 'INSERT, UPDATE')
-    OR has_table_privilege('"Student"', 'DELETE, TRUNCATE')
-    OR has_table_privilege('"Attempt"', 'DELETE, TRUNCATE') AS wider`);
+    OR EXISTS (
+      SELECT FROM pg_class
+      WHERE relkind IN ('r', 'p', 'v', 'm', 'f')
+        AND relnamespace NOT IN (
+          SELECT oid FROM pg_namespace
+          WHERE nspname LIKE 'pg\\_%' OR nspname = 'information_schema'
+        )
+        AND NOT EXISTS (
+          SELECT FROM pg_depend
+          WHERE classid = 'pg_class'::regclass AND objid = pg_class.oid
+            AND deptype = 'e'
+        )
+        AND (
+          has_any_column_privilege(oid, 'INSERT, UPDATE')
+          OR has_table_privilege(oid, 'DELETE, TRUNCATE')
+          OR (
+            oid NOT IN ('"Student"'::regclass, '"Attempt"'::regclass)
+            AND has_any_column_privilege(oid, 'SELECT')
+          )
+        )
+    ) AS wider`);
   if (rows[0]?.wider !== false) {
     throw new ReportError(
-      "This database user may read names or PINs, or change rows. Use the report's own user (scripts/report/reader.sql).",
+      "This database user may read more than the report needs, such as names or PINs, or change rows. Use the report's own user (scripts/report/reader.sql).",
     );
   }
 }

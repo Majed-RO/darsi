@@ -5,11 +5,18 @@
 import type { UnitBundle } from "../../domain/content.ts";
 import type { Level } from "../../domain/item.ts";
 import {
+  dayCounter,
   inOrder,
   questionsOf,
   sessionsOf,
   type StoredAnswer,
 } from "./answers.ts";
+import {
+  type KnownContent,
+  subjectPrefix,
+  withKnownNames,
+  withSubjectNames,
+} from "./known-content.ts";
 import {
   type AfterRow,
   type Match,
@@ -40,38 +47,38 @@ export type ReportInput = {
   answers: readonly StoredAnswer[];
   /** Stored answers that today's rules can't read, so they're left out. */
   unreadable: number;
-  /** Today's units, of every subject. */
-  units: readonly UnitBundle[];
   topLevelOf: (unit: UnitBundle, skill: string) => Level;
-};
+} & KnownContent;
 
 export function reportText({
   answers: given,
   unreadable,
-  units,
   topLevelOf,
+  ...content
 }: ReportInput): string {
-  const answers = inOrder(given);
+  const answers = withKnownNames(inOrder(given), content);
+  const named = withSubjectNames(answers);
   const sessions = sessionRows(sessionsOf(answers), questionsOf(answers));
-  const own = units.filter((unit) => answers.some((a) => isIn(a, unit)));
-  const misconceptions = misconceptionsOf(answers);
+  const own = content.units.filter((u) => answers.some((a) => isIn(a, u)));
+  const misconceptions = misconceptionsOf(named);
   return (
     [
       "# Evaluation report",
       "One student's practice, from the answers the server has. Counts and observed sequences: they describe what happened, and prove nothing about what caused it.",
       contentSection(answers, own),
       practiceSection(answers, sessions),
-      checkingSection(checkingOf(answers), unreadable),
+      checkingSection(checkingOf(named), unreadable),
       syncSection(syncOf(answers)),
       ...own.map((unit) =>
         skillsSection(
+          subjectPrefix(answers)(unit) + unit.unit,
           unitSummary(unit, (skill) => topLevelOf(unit, skill), answers),
         ),
       ),
       hintsSection(sessions),
       misconceptionsSection(misconceptions),
       storiesSection(misconceptions.matches),
-      unmatchedSection(unmatchedOf(answers)),
+      unmatchedSection(unmatchedOf(named)),
       LIMITS,
     ].join("\n\n") + "\n"
   );
@@ -93,21 +100,21 @@ function contentSection(
   answers: readonly StoredAnswer[],
   units: readonly UnitBundle[],
 ): string {
-  const versions = Map.groupBy(
-    answers,
-    (a) => `${a.unit}, version ${a.contentVersion}`,
-  );
-  const today = new Set(
-    units.map((u) => `${u.unit}, version ${u.contentVersion}`),
-  );
+  const prefix = subjectPrefix(answers);
+  const versions = Map.groupBy(answers, (a) => {
+    const today = units.some(
+      (u) => isIn(a, u) && u.contentVersion === a.contentVersion,
+    );
+    return `${prefix(a)}${a.unit}, ${today ? `today's version (${a.contentVersion})` : a.contentVersion}`;
+  });
   return section("Content", [
     "Progress and mastery are worked out again with today's content and rules. If either changed during the test, they can differ from what the student saw then.",
     list(
       [...versions].map(
-        ([version, own]) =>
-          `${version}: ${count(own.length, "answer")}${today.has(version) ? " (today's)" : ""}`,
+        ([version, own]) => `${version}: ${count(own.length, "answer")}`,
       ),
     ),
+    "A name such as \"unknown skill 1\" stands for one that today's content doesn't have. It isn't shown, since it came from a phone and could be anything.",
     outsideToday(answers.filter((a) => !units.some((u) => isIn(a, u))).length),
   ]);
 }
@@ -122,7 +129,8 @@ function practiceSection(
   answers: readonly StoredAnswer[],
   sessions: readonly SessionRow[],
 ): string {
-  const days = new Set(sessions.map((s) => s.day));
+  // Not the sessions' days: one that goes on past midnight has two.
+  const days = new Set(answers.map(dayCounter(answers)));
   const kinds = Map.groupBy(answers, (a) => a.kind);
   return section("Practice", [
     list([
@@ -204,12 +212,10 @@ const RESULTS = {
   "start-here": "start here",
 };
 
-function skillsSection({
-  unit,
-  diagnostic,
-  skills,
-  toLearn,
-}: UnitSummary): string {
+function skillsSection(
+  unit: string,
+  { diagnostic, skills, toLearn }: UnitSummary,
+): string {
   const start = diagnostic.start
     ? `\`${diagnostic.start}\``
     : "no skill, since each is passed or assumed";
@@ -296,10 +302,14 @@ function misconceptionsSection({
   ambiguous,
   after,
 }: Misconceptions): string {
+  // Each figure has its own cases: 10 matches can have a single second try.
+  const share = (part: number, cases: number) =>
+    `${part} of ${cases}${cases < ENOUGH ? " (too few)" : ""}`;
   const next = ({ questions, clean }: { questions: number; clean: number }) =>
-    `${clean} of ${questions}`;
+    share(clean, questions);
   return section("Misconceptions", [
     CAUTION,
+    `"Too few": a figure from fewer than ${ENOUGH} cases, too few to read.`,
     table(
       [
         "Misconception",
@@ -308,16 +318,14 @@ function misconceptionsSection({
         "Second try right",
         "Next question, same level, right without help",
         "Matched again later",
-        "",
       ],
       rows.map((r) => [
         `\`${r.misconception}\``,
         r.questions,
         r.diagnostic,
-        next({ questions: r.secondTry.given, clean: r.secondTry.right }),
+        share(r.secondTry.right, r.secondTry.given),
         next(r.next),
-        `${r.again} of ${r.questions}`,
-        few(r.questions),
+        share(r.again, r.questions),
       ]),
     ),
     "### Answers that matched several misconceptions",
@@ -330,16 +338,15 @@ function misconceptionsSection({
     ),
     "### The next question on the same skill",
     CAUTION,
-    'Each cell: right without help, of the questions that came next. A question can have no next one. "Too few" is judged on those at the same level.',
+    "Each cell: right without help, of the questions that came next. A question can have no next one.",
     table(
-      ["After", "Questions", "Same level", "Higher level", "Lower level", ""],
+      ["After", "Questions", "Same level", "Higher level", "Lower level"],
       after.map((row) => [
         AFTER[row.after],
         row.questions,
         next(row.next.same),
         next(row.next.higher),
         next(row.next.lower),
-        few(row.next.same.questions),
       ]),
     ),
   ]);

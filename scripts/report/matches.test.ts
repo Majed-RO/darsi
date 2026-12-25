@@ -50,6 +50,40 @@ describe("misconceptionsOf", () => {
     expect(misconceptionsOf(all).matches[0]).toMatchObject({ secondTry });
   });
 
+  it("follows the answer that matched, not the question's first try", () => {
+    const [first, second, before, after] = new Answers()
+      .question("add", 1, WRONG, ADDED)
+      .question("add", 1, ADDED)
+      .question("add", 2, ADDED).all;
+    // Another phone's question, answered between the two tries.
+    const { matches, after: rows } = misconceptionsOf([
+      first!,
+      before!,
+      second!,
+      after!,
+    ]);
+    expect(matches[0]).toEqual({
+      misconception: "added",
+      skill: "add",
+      level: 1,
+      day: 1,
+      next: { level: "higher", outcome: "unfinished" },
+      again: 1,
+    });
+    expect(rows[0]).toMatchObject({
+      after: "matched",
+      questions: 3,
+      next: { same: { questions: 0 }, higher: { questions: 2 } },
+    });
+  });
+
+  it("tells no second try when the first one is missing", () => {
+    const [, second] = new Answers().question("add", 1, WRONG, ADDED).all;
+    expect(misconceptionsOf([second!]).matches[0]).not.toHaveProperty(
+      "secondTry",
+    );
+  });
+
   it("counts each misconception, the diagnostic's answers apart", () => {
     const { all } = new Answers()
       .diagnose("add", ADDED, matched("swapped"))

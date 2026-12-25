@@ -22,9 +22,14 @@ import { reportText } from "./markdown.ts";
 import { ReportError } from "./report-error.ts";
 
 const appUrl = process.env.DATABASE_URL!;
+
+// Users belong to the server, not to one database, so this one outlives the
+// test's database. Its name isn't the real user's, which a person creates with
+// a password, perhaps on this same server.
+const READER = "report_reader_test";
 const readerUrl = (() => {
   const url = new URL(appUrl);
-  url.username = "report_reader";
+  url.username = READER;
   return url.toString();
 })();
 
@@ -33,16 +38,18 @@ const timeZone = process.env.TZ;
 beforeAll(async () => {
   // Not UTC, as on the computer of whoever runs the report.
   process.env.TZ = "Asia/Hebron";
-  // Users belong to the server, not to one database, so it may be there from
-  // another run.
+  // It may be there from another run.
   await db.$executeRawUnsafe(`
-    DO $$ BEGIN CREATE ROLE report_reader LOGIN;
+    DO $$ BEGIN CREATE ROLE ${READER} LOGIN;
     EXCEPTION WHEN duplicate_object THEN NULL; END $$`);
   const grants = await readFile(
     new URL("./reader.sql", import.meta.url),
     "utf8",
   );
-  for (const grant of grants.replace(/^--.*$/gm, "").split(";")) {
+  for (const grant of grants
+    .replace(/^--.*$/gm, "")
+    .replace(/\breport_reader\b/g, READER)
+    .split(";")) {
     if (grant.trim()) await db.$executeRawUnsafe(grant);
   }
 });
@@ -54,6 +61,8 @@ afterAll(() => {
 
 const SECRET_NAME = "Zanzibar";
 const SECRET_CODE = "98127634";
+
+const WIDER = "may read more than the report needs";
 
 /** A student with a name and a code found nowhere else, and their answers. */
 async function studentWith(
@@ -131,9 +140,28 @@ describe("readAnswers", () => {
 
   it("refuses a user that can do more, such as the app's own", async () => {
     await studentWith({});
-    await expect(readAnswers(appUrl, SECRET_CODE)).rejects.toThrow(
-      "may read names or PINs",
-    );
+    await expect(readAnswers(appUrl, SECRET_CODE)).rejects.toThrow(WIDER);
+  });
+
+  it.each([
+    'SELECT ("displayName") ON "Student"',
+    'SELECT ("tokenHash") ON "StudentSession"',
+    'SELECT ON "Class"',
+    'UPDATE ON "Subject"',
+    'UPDATE ("name") ON "Class"',
+    'INSERT ON "Attempt"',
+    'DELETE ON "Workspace"',
+    'TRUNCATE ON "Student"',
+  ])("refuses the report's user once it's also granted %s", async (grant) => {
+    await studentWith({});
+    await db.$executeRawUnsafe(`GRANT ${grant} TO ${READER}`);
+    try {
+      await expect(readAnswers(readerUrl, SECRET_CODE)).rejects.toThrow(WIDER);
+    } finally {
+      await db.$executeRawUnsafe(`REVOKE ${grant} FROM ${READER}`);
+    }
+    const { answers } = await readAnswers(readerUrl, SECRET_CODE);
+    expect(answers).toHaveLength(1);
   });
 
   it("says when no student has the code", async () => {
@@ -184,11 +212,22 @@ describe("the saved report", () => {
       { answer: 987654, answeredAt: "2026-12-23T08:00:00.000Z" },
       { answer: "right", seed: 1, answeredAt: "2026-12-23T08:01:00.000Z" },
     );
+    // A phone can send any unit's name, and the server keeps it.
+    const [row] = await db.attempt.findMany();
+    await db.attempt.create({
+      data: {
+        ...row!,
+        id: "00000000-0000-4000-8000-000000000003",
+        numbers: {},
+        unit: SECRET_CODE,
+      },
+    });
     const read = await readAnswers(readerUrl, SECRET_CODE);
     const content = await loadContent("content-sample");
     const text = reportText({ ...read, ...content });
 
-    expect(text).toContain("Answers: 2 (practice 2)");
+    expect(text).toContain("Answers: 3 (practice 3)");
+    expect(text).toContain("unknown unit 1");
     expect(text).toContain("| `multiply` | `multiply-two` |");
     for (const secret of [
       SECRET_NAME,

@@ -41,8 +41,26 @@ const choice: ItemTemplate<"a"> = {
   solution: ["الحل"],
 };
 
+const marked: ItemTemplate<"a"> = {
+  ...choice,
+  id: "marked",
+  kind: "number",
+  answerOf: ({ a }) => a,
+  question: {
+    text: "ما العدد عند النقطة؟",
+    numberLine: {
+      from: -10,
+      to: 10,
+      step: 2,
+      points: [{ at: "a", label: false }],
+      arcs: [{ from: 0, to: 4, arrow: true }],
+    },
+  },
+  options: undefined,
+};
+
 const templates = [
-  { ...UNIT, skill: "add", templates: [typed, choice] },
+  { ...UNIT, skill: "add", templates: [typed, choice, marked] },
 ] as unknown as SkillTemplates[];
 
 const review = (template: ItemTemplate, given: Try) => {
@@ -100,6 +118,14 @@ describe("matchReview", () => {
       answer: encodeAnswer("choice", 1),
     });
     expect(shown).toContain("Answer:   العدد الآخر");
+  });
+
+  it("tells what the question's number line shows", () => {
+    const { a } = generateItem(marked as ItemTemplate, 7).numbers;
+    const [shown] = review(marked as ItemTemplate, { answer: "5" });
+    expect(shown).toContain(
+      `  Drawing:  number line from -10 to 10, a number every 2; point at ${a} (number not shown); move from 0 to 4\n`,
+    );
   });
 
   it("doesn't guess at a question whose template has changed", () => {
