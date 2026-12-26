@@ -14,6 +14,7 @@ import {
   MAX_NUMBER_NAME_LENGTH,
   MAX_TEMPLATE_MISCONCEPTIONS,
   skillTemplatesProblems,
+  solutionSteps,
   TemplateError,
   templatesFileSchema,
   topLevel,
@@ -102,6 +103,66 @@ const trueFalse = {
   hints: ["ابدأ بالضرب.", "`3 × 4 = 12`"],
   solution: ["`2 + 3 × 4 = 14`"],
 } satisfies ItemTemplate;
+
+const isLarger = {
+  id: "is-it-larger",
+  version: 1,
+  level: 1,
+  reviewed: true,
+  kind: "true-false",
+  ranges: { a: [0, 9], b: [0, 9] },
+  generate: (random) => ({ a: random.int(0, 9), b: random.int(0, 9) }),
+  answerOf: ({ a, b }) => a > b,
+  question: "هل `{a}` أكبر من `{b}`؟",
+  misconceptions: [],
+  hints: ["قارن بين العددين.", "أيهما بعد الآخر عند العدّ؟"],
+  solution: ["نقارن `{a}` بالعدد `{b}`."],
+  conclusion: {
+    true: "العدد `{a}` أكبر من `{b}`.",
+    false: "العدد `{a}` ليس أكبر من `{b}`.",
+  },
+} satisfies ItemTemplate<"a" | "b">;
+
+const compareSizes = {
+  id: "compare-sizes",
+  version: 1,
+  level: 1,
+  reviewed: true,
+  kind: "compare",
+  ranges: { a: [0, 9], b: [0, 9] },
+  generate: (random) => ({ a: random.int(0, 9), b: random.int(0, 9) }),
+  answerOf: ({ a, b }) => (a > b ? ">" : a < b ? "<" : "="),
+  question: "قارن: `{a}` و`{b}`",
+  misconceptions: [],
+  hints: ["أيهما أكبر؟", "أيهما بعد الآخر عند العدّ؟"],
+  solution: ["نقارن `{a}` بالعدد `{b}`."],
+  conclusion: {
+    "<": "إذن `{a} < {b}`.",
+    "=": "إذن `{a} = {b}`.",
+    ">": "إذن `{a} > {b}`.",
+  },
+} satisfies ItemTemplate<"a" | "b">;
+
+const signOf = {
+  id: "sign-of",
+  version: 1,
+  level: 1,
+  reviewed: true,
+  kind: "choice",
+  ranges: { a: [-9, 9] },
+  generate: (random) => ({ a: random.int(-9, 9) }),
+  answerOf: ({ a }) => (a > 0 ? 0 : a < 0 ? 1 : 2),
+  question: "ما نوع العدد `{a}`؟",
+  options: ["موجب", "سالب", "صفر"],
+  misconceptions: [],
+  hints: ["انظر إلى الإشارة.", "أين يقع العدد على خط الأعداد؟"],
+  solution: ["نبحث عن مكان العدد من الصفر."],
+  conclusion: [
+    "العدد `{a}` على يمين الصفر، فهو موجب.",
+    "العدد `{a}` على يسار الصفر، فهو سالب.",
+    "العدد هو الصفر نفسه.",
+  ],
+} satisfies ItemTemplate<"a">;
 
 // Templates with named numbers can be used wherever any template is expected.
 const templates: ItemTemplate[] = [
@@ -329,6 +390,48 @@ describe("checkAnswer", () => {
   });
 });
 
+describe("solutionSteps", () => {
+  it("ends a true/false solution with the conclusion for the item's answer", () => {
+    const [step] = isLarger.solution;
+    expect(solutionSteps(isLarger, { a: 5, b: 3 })).toEqual([
+      step,
+      isLarger.conclusion.true,
+    ]);
+    expect(solutionSteps(isLarger, { a: 3, b: 3 })).toEqual([
+      step,
+      isLarger.conclusion.false,
+    ]);
+  });
+
+  it("ends a comparison's solution with the finished comparison", () => {
+    const last = (a: number, b: number) =>
+      solutionSteps(compareSizes, { a, b }).at(-1);
+    expect(last(3, 5)).toBe(compareSizes.conclusion["<"]);
+    expect(last(4, 4)).toBe(compareSizes.conclusion["="]);
+    expect(last(5, 3)).toBe(compareSizes.conclusion[">"]);
+  });
+
+  it("ends a choice's solution with the conclusion for its right option", () => {
+    const last = (a: number) => solutionSteps(signOf, { a }).at(-1);
+    expect(last(4)).toBe(signOf.conclusion[0]);
+    expect(last(-4)).toBe(signOf.conclusion[1]);
+    expect(last(0)).toBe(signOf.conclusion[2]);
+  });
+
+  it("gives the template's own steps without one", () => {
+    expect(solutionSteps(trueFalse, {})).toEqual(trueFalse.solution);
+    expect(solutionSteps(addThenMultiply, { a: 2, b: 3, c: 4 })).toEqual(
+      addThenMultiply.solution,
+    );
+  });
+
+  it("is a form the schema accepts", () => {
+    expect(itemTemplateSchema.safeParse(isLarger).success).toBe(true);
+    expect(itemTemplateSchema.safeParse(compareSizes).success).toBe(true);
+    expect(itemTemplateSchema.safeParse(signOf).success).toBe(true);
+  });
+});
+
 describe("collidingMisconceptions", () => {
   it("groups the misconceptions that give the same answer on an item", () => {
     expect(
@@ -448,6 +551,31 @@ describe("itemProblems", () => {
     expect(itemProblems(changed({ solution: ["`{a} -{b}`"] }), 1)[0]).toMatch(
       /can't be read/,
     );
+  });
+
+  it("reports a conclusion that can't be filled, on the items it's shown on", () => {
+    const template: ItemTemplate = {
+      ...isLarger,
+      conclusion: { ...isLarger.conclusion, false: "`{z}`" },
+    };
+    const larger = { ...template, generate: () => ({ a: 5, b: 3 }) };
+    const equal = { ...template, generate: () => ({ a: 3, b: 3 }) };
+    expect(itemProblems(larger, 1)).toEqual([]);
+    expect(itemProblems(equal, 1)).toEqual([
+      'seed 1: step 2 of the solution: "{z}" names no number of this item',
+    ]);
+  });
+
+  it("reports an answer that throws once, with a conclusion too", () => {
+    const template: ItemTemplate = {
+      ...isLarger,
+      answerOf: () => {
+        throw new Error("boom");
+      },
+    };
+    expect(itemProblems(template, 1)).toEqual([
+      "seed 1: the template failed: Error: boom",
+    ]);
   });
 
   it("reports two options that read the same", () => {
@@ -713,6 +841,35 @@ describe("itemTemplateSchema", () => {
       /./,
     ],
     ["a solution without steps", { solution: [] }, /./],
+    [
+      "a conclusion on a number question",
+      { conclusion: { true: "صحيح.", false: "خطأ." } },
+      /a number question has no conclusion/,
+    ],
+    [
+      "a choice's conclusion without a text for each option",
+      { kind: "choice", options: ["نعم", "لا"], conclusion: ["نعم."] },
+      /a text for each option/,
+    ],
+    [
+      "a choice's conclusion that isn't a list",
+      {
+        kind: "choice",
+        options: ["نعم", "لا"],
+        conclusion: { 0: "نعم.", 1: "لا." },
+      },
+      /a text for each option/,
+    ],
+    [
+      "a conclusion for one answer only",
+      { kind: "true-false", conclusion: { true: "صحيح." } },
+      /a text for each answer: true, false/,
+    ],
+    [
+      "a comparison's conclusion with another kind's answers",
+      { kind: "compare", conclusion: { true: "صحيح.", false: "خطأ." } },
+      /a text for each answer: <, =, >/,
+    ],
     [
       "a generator that isn't a function",
       { generate: 3 },

@@ -21,6 +21,7 @@ import {
   itemProblems,
   itemText,
   type SkillTemplates,
+  solutionSteps,
   type TemplateText,
   topLevel,
 } from "@/domain/item";
@@ -120,7 +121,7 @@ export function example(template: ItemTemplate, seed: number): Example {
         };
       }),
       hints: template.hints.map(fill),
-      solution: template.solution.map(fill),
+      solution: solutionSteps(template, item.numbers).map(fill),
     };
   } catch (error) {
     return { seed, ok: false, problem: String(error) };

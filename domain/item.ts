@@ -33,6 +33,7 @@ import {
   type Answer,
   type AnswerKind,
   type AnswerOf,
+  COMPARE_SIGNS,
   DIDNT_KNOW,
   type Given,
   isAnswerOf,
@@ -133,6 +134,15 @@ interface TemplateBase<Name extends string> {
   solution: readonly TemplateText[];
 }
 
+/**
+ * The answers a conclusion names, for the kinds that always have the same
+ * ones. A choice's are its options.
+ */
+const CONCLUSION_ANSWERS = {
+  "true-false": ["true", "false"],
+  compare: COMPARE_SIGNS,
+} as const;
+
 type ByKind<Name extends string, K extends AnswerKind> = TemplateBase<Name> & {
   kind: K;
   answerOf(numbers: Numbers<Name>): AnswerOf[K];
@@ -145,7 +155,20 @@ type ByKind<Name extends string, K extends AnswerKind> = TemplateBase<Name> & {
          */
         options: readonly string[];
       }
-    : { options?: never });
+    : { options?: never }) & {
+    /**
+     * The worked solution's last step, a text for each answer: whether the
+     * statement is true, the finished comparison, or why this option is the
+     * right one (a list, in the options' order). The other steps serve every
+     * answer, so they can't say it. Each text must fit every item with that
+     * answer. A number question has none: its steps name the answer.
+     */
+    conclusion?: K extends keyof typeof CONCLUSION_ANSWERS
+      ? Readonly<Record<(typeof CONCLUSION_ANSWERS)[K][number], TemplateText>>
+      : K extends "choice"
+        ? readonly TemplateText[]
+        : never;
+  };
 
 /**
  * An item template whose numbers have the given names. Its methods are
@@ -286,6 +309,21 @@ export function itemText(
   return fillItemText(text, textValues(template, numbers));
 }
 
+/**
+ * The worked solution's steps for an item, not filled yet: the template's,
+ * then its conclusion for the item's answer, if it has one.
+ */
+export function solutionSteps(
+  template: ItemTemplate,
+  numbers: Numbers,
+): readonly TemplateText[] {
+  // A list's entries are looked up by their position, as text too.
+  const conclusion = template.conclusion as
+    Readonly<Record<string, TemplateText>> | undefined;
+  const last = conclusion?.[String(template.answerOf(numbers))];
+  return last === undefined ? template.solution : [...template.solution, last];
+}
+
 function fillItemText(text: TemplateText, values: TextValues): ItemText {
   if (typeof text === "string") return { line: fillText(text, values) };
   return {
@@ -396,7 +434,13 @@ export function itemProblems(template: ItemTemplate, seed: number): string[] {
       );
   };
 
-  run(() => checkAnswerValue(template.answerOf(item.numbers), "the answer"));
+  // A template that can't give its answer is reported here, once; its
+  // conclusion, which depends on the answer, is then left out below.
+  const steps =
+    run(() => {
+      checkAnswerValue(template.answerOf(item.numbers), "the answer");
+      return solutionSteps(template, item.numbers);
+    }) ?? template.solution;
   const misconceptions: readonly Misconception<string, unknown>[] =
     template.misconceptions;
   for (const m of misconceptions) {
@@ -428,7 +472,7 @@ export function itemProblems(template: ItemTemplate, seed: number): string[] {
       text: m.message,
       may: "nothing" as const,
     })),
-    ...template.solution.map((text, i) => ({
+    ...steps.map((text, i) => ({
       where: `step ${i + 1} of the solution`,
       text,
       may: "anything" as const,
@@ -633,6 +677,10 @@ export const itemTemplateSchema = z
       ),
     hints: z.tuple([hidingTemplateText, hidingTemplateText]),
     solution: z.array(anyTemplateText).min(1),
+    // Its form depends on the kind, so it's checked below.
+    conclusion: z
+      .union([z.array(anyTemplateText), z.record(z.string(), anyTemplateText)])
+      .optional(),
   })
   .superRefine((template, ctx) => {
     if (ANSWER_PLACEHOLDER in template.ranges) {
@@ -666,6 +714,41 @@ export const itemTemplateSchema = z
         path: ["options"],
         message: "a choice has 2 to 4 options, and no other kind has any",
       });
+    }
+    if (template.conclusion && template.kind === "choice") {
+      if (
+        !Array.isArray(template.conclusion) ||
+        template.conclusion.length !== template.options?.length
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["conclusion"],
+          message:
+            "a choice's conclusion is a list with a text for each option, in the options' order",
+        });
+      }
+    } else if (template.conclusion) {
+      const answers: readonly string[] =
+        template.kind === "true-false" || template.kind === "compare"
+          ? CONCLUSION_ANSWERS[template.kind]
+          : [];
+      const given = Object.keys(template.conclusion);
+      if (answers.length === 0) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["conclusion"],
+          message: "a number question has no conclusion",
+        });
+      } else if (
+        given.length !== answers.length ||
+        !answers.every((answer) => given.includes(answer))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["conclusion"],
+          message: `the conclusion has a text for each answer: ${answers.join(", ")}`,
+        });
+      }
     }
     const ids = template.misconceptions.map((m) => m.id);
     for (const [i, id] of ids.entries()) {
