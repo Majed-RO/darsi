@@ -496,6 +496,26 @@ export function itemProblems(template: ItemTemplate, seed: number): string[] {
       problems.push(at(`${where}'s number line shows the answer, ${answer}`));
     }
   }
+  // The conclusions for the other answers aren't filled, since they needn't
+  // fit this item's numbers, but the names they use are checked on every item:
+  // a mistake in one for an answer too rare for the seeds tried would
+  // otherwise show only as an error on a student's screen.
+  if (template.conclusion) {
+    const others = Object.entries<TemplateText>(template.conclusion).filter(
+      ([, text]) => !steps.includes(text),
+    );
+    run(() => {
+      const values = textValues(template, item.numbers);
+      for (const [of, text] of others) {
+        for (const name of namesOf(text)) {
+          if (Object.hasOwn(values, name)) continue;
+          problems.push(
+            at(`the conclusion for ${of}: "${name}" names no number`),
+          );
+        }
+      }
+    });
+  }
   if (item.options) {
     const shown = new Set(
       item.options.map((option) => JSON.stringify(option.text)),
@@ -504,6 +524,15 @@ export function itemProblems(template: ItemTemplate, seed: number): string[] {
       problems.push(at("two options read the same"));
   }
   return problems;
+}
+
+/** The names of the numbers a text uses, in its math and its number line. */
+function namesOf(text: TemplateText): Set<string> {
+  if (typeof text === "string") return placeholdersOf(text);
+  return new Set([
+    ...placeholdersOf(text.text),
+    ...namesInNumberLine(text.numberLine),
+  ]);
 }
 
 /**

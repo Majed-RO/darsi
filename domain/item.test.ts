@@ -553,16 +553,58 @@ describe("itemProblems", () => {
     );
   });
 
-  it("reports a conclusion that can't be filled, on the items it's shown on", () => {
+  it("reports a conclusion whose math can't be read, whatever the item's answer", () => {
+    const template: ItemTemplate = {
+      ...isLarger,
+      conclusion: { ...isLarger.conclusion, false: "`{a} -{b}`" },
+    };
+    const larger = { ...template, generate: () => ({ a: 5, b: 3 }) };
+    const equal = { ...template, generate: () => ({ a: 3, b: 3 }) };
+    expect(itemProblems(equal, 1)).toHaveLength(1);
+    expect(itemProblems(equal, 1)[0]).toMatch(
+      /^seed 1: step 2 of the solution: .*can't be read/,
+    );
+    expect(itemProblems(larger, 1)).toHaveLength(1);
+  });
+
+  it("reports a conclusion's unknown number on every item, whatever its answer", () => {
     const template: ItemTemplate = {
       ...isLarger,
       conclusion: { ...isLarger.conclusion, false: "`{z}`" },
     };
     const larger = { ...template, generate: () => ({ a: 5, b: 3 }) };
     const equal = { ...template, generate: () => ({ a: 3, b: 3 }) };
-    expect(itemProblems(larger, 1)).toEqual([]);
+    expect(itemProblems(larger, 1)).toEqual([
+      'seed 1: the conclusion for false: "z" names no number',
+    ]);
+    // Reported once, as the step it is, on an item that shows it.
     expect(itemProblems(equal, 1)).toEqual([
       'seed 1: step 2 of the solution: "{z}" names no number of this item',
+    ]);
+  });
+
+  it("reports an unknown number in a conclusion's number line, or in a choice's list", () => {
+    const drawn: ItemTemplate = {
+      ...isLarger,
+      generate: () => ({ a: 5, b: 3 }),
+      conclusion: {
+        ...isLarger.conclusion,
+        false: {
+          text: "انظر إلى الخط.",
+          numberLine: { from: 0, to: 9, points: [{ at: "z" }] },
+        },
+      },
+    };
+    expect(itemProblems(drawn, 1)).toEqual([
+      'seed 1: the conclusion for false: "z" names no number',
+    ]);
+    const listed: ItemTemplate = {
+      ...signOf,
+      generate: () => ({ a: 4 }),
+      conclusion: [...signOf.conclusion.slice(0, 2), "العدد `{zero}`."],
+    };
+    expect(itemProblems(listed, 1)).toEqual([
+      'seed 1: the conclusion for 2: "zero" names no number',
     ]);
   });
 
