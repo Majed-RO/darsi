@@ -601,7 +601,11 @@ function Shown({
       {shown?.kind === "wrong" && (
         <p className="flex flex-wrap items-center gap-2">
           {text.wrong}
-          <RightAnswer template={template} item={question.item} />
+          {/* One child: an answer's words and expressions are several
+              elements, and each would become a column of the line. */}
+          <span>
+            <RightAnswer template={template} item={question.item} />
+          </span>
         </p>
       )}
     </div>
@@ -633,7 +637,10 @@ function Hint({ number, hint }: { number: number; hint: ItemText }) {
     >
       <strong className="me-1 inline-flex gap-1">
         {text.hint.label}
-        <NumberText value={number} />
+        <span>
+          <NumberText value={number} />
+          {text.hint.afterNumber}
+        </span>
       </strong>
       <ItemTextView text={hint} />
     </li>

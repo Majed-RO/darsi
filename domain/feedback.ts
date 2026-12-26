@@ -30,6 +30,7 @@ import {
   itemText,
   type Level,
   type Numbers,
+  solutionSteps,
 } from "./item.ts";
 import {
   type MisconceptionEntry,
@@ -157,7 +158,9 @@ export function workedSolution(
   template: ItemTemplate,
   numbers: Numbers,
 ): ItemText[] {
-  return template.solution.map((step) => itemText(template, numbers, step));
+  return solutionSteps(template, numbers).map((step) =>
+    itemText(template, numbers, step),
+  );
 }
 
 // ---------------------------------------------------------------------------

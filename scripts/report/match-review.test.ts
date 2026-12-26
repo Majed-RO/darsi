@@ -57,6 +57,7 @@ const marked: ItemTemplate<"a"> = {
     },
   },
   options: undefined,
+  conclusion: undefined,
 };
 
 const templates = [

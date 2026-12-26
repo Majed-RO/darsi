@@ -1,9 +1,11 @@
 "use client";
 
+import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { type Answer, COMPARE_SIGNS, type CompareSign } from "@/domain/answer";
 import type { Item } from "@/domain/item";
+import { mathToSource } from "@/domain/math-expression";
 import {
   NOTHING_TYPED,
   type TypedNumber,
@@ -105,7 +107,10 @@ export function AnswerForm({
               aria-pressed={chosen === value}
               disabled={saving}
               onClick={() => setChosen(value)}
-              className="flex min-h-12 items-center justify-center rounded-lg border-2 bg-background px-4 py-2 text-xl font-medium transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground"
+              className={cn(
+                "flex min-h-12 items-center justify-center rounded-lg border-2 bg-background px-4 py-2 font-medium transition-colors outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-50 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground",
+                hasLongOption(item) ? "text-base" : "text-xl",
+              )}
             >
               {/* One child: a sentence's words and expressions are several
                   elements, and each would become a column of the button. */}
@@ -128,6 +133,31 @@ export function AnswerForm({
       </div>
     </form>
   );
+}
+
+/** About as many characters as one line of a button holds in large text. */
+const ONE_LINE = 30;
+
+/**
+ * Whether one of a choice's options is a sentence too long for one line.
+ * All of them are then drawn at the size of the hints and messages, so none
+ * looks more important than the others. Options that are only numbers and
+ * expressions stay large, however long.
+ */
+export function hasLongOption(item: Item): boolean {
+  return (item.options ?? []).some(({ text: line }) => {
+    const written = line
+      .flatMap((part) => (part.type === "strong" ? part.children : [part]))
+      .map((part) =>
+        part.type === "math"
+          ? { words: false, length: mathToSource(part.tokens).length }
+          : { words: /\p{L}/u.test(part.text), length: part.text.length },
+      );
+    return (
+      written.some((part) => part.words) &&
+      written.reduce((total, part) => total + part.length, 0) > ONE_LINE
+    );
+  });
 }
 
 /** The buttons of a question answered by choosing, in the order shown. */

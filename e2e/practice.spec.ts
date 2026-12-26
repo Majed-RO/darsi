@@ -5,7 +5,7 @@ import { ar } from "@/messages/ar";
 import { withName } from "@/messages/with-name";
 
 import { expectNoSeriousA11yProblems } from "./helpers/axe";
-import { syncLine, waitForOfflineCopy } from "./helpers/offline";
+import { storeStudent, syncLine, waitForOfflineCopy } from "./helpers/offline";
 import {
   answerNumber,
   MULTIPLY,
@@ -389,4 +389,40 @@ test("a choice question is answered with its buttons", async ({ page }) => {
   await page.getByRole("button", { name: text.check }).click();
   await expect(shown(page)).toHaveText(text.right.secondTry[0]!);
   await expectNoSeriousA11yProblems(page);
+});
+
+test("a right answer that is a sentence is shown as one", async ({ page }) => {
+  await page.goto("/practice");
+  await storeStudent(page, [
+    { curriculum: "palestine", subject: "math", grade: 7 },
+  ]);
+  await page.goto("about:blank");
+  await page.goto(
+    "/practice#palestine/math/grade-7/negatives-demo/read-expressions/practice",
+  );
+  const options = page.getByRole("group", { name: text.options });
+  const [a, b] = await questionNumbers(page);
+  const size = toArabicIndic(String(-b!));
+  const right = `نطرح ${size} من ${toArabicIndic(String(a))}،`;
+  const wrong = options
+    .getByRole("button")
+    .filter({ hasNotText: right })
+    .first();
+
+  // The same wrong answer twice, so the right one is shown.
+  for (let tryNumber = 1; tryNumber <= 2; tryNumber++) {
+    await wrong.click();
+    await page.getByRole("button", { name: text.check }).click();
+  }
+  const line = shown(page).locator("p").filter({ hasText: text.wrong });
+  const answer = line.locator(":scope > *");
+  await expect(answer).toHaveCount(1);
+  await expect(answer).toContainText(right);
+  for (const width of [312, 240, 180]) {
+    await line.evaluate((p, px) => {
+      p.style.width = `${px}px`;
+    }, width);
+    const { climbs } = await readingOrder(line);
+    expect(climbs, `at ${width} px`).toEqual([]);
+  }
 });

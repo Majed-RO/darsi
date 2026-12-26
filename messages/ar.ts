@@ -620,11 +620,12 @@ export const ar = {
         "لا بأس يا {name}، المحاولة الثانية فرصة جديدة.",
       ],
       wrong: "لا بأس، نتعلّم من الأخطاء. الإجابة الصحيحة هي:",
-      // Two hints, on request, one at a time: "تلميح ١".
+      // Two hints, on request, one at a time: "تلميح ١:", then its text.
       hint: {
         ask: "اطلب تلميحًا",
         another: "تلميح آخر",
         label: "تلميح",
+        afterNumber: ":",
       },
       // The worked solution, after a second wrong answer.
       solution: "طريقة الحل:",
